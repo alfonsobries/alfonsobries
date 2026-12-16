@@ -227,7 +227,7 @@ private struct AssistantWelcome: View {
             VStack(spacing: 4) {
                 ForEach(suggestions, id: \.1) { icon, title, text in
                     Button { pick(text) } label: {
-                        Label { Text(title) } icon: { Image(systemName: icon).foregroundStyle(.secondary).frame(width: 26) }
+                        HStack(spacing: 12) { Image(systemName: icon).foregroundStyle(.secondary).frame(minWidth: 26); Text(title).multilineTextAlignment(.leading) }
                             .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
                             .contentShape(.rect)
                     }

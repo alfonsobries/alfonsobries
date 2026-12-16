@@ -29,6 +29,7 @@ struct ExpensesScreen: View {
     @State private var editing: Editing?
     @State private var isShowingOptions = false
     @State private var removed: Expense?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     enum Editing: Identifiable {
         case new, expense(Expense)
@@ -106,7 +107,7 @@ struct ExpensesScreen: View {
             HStack {
                 arrow("chevron.left", "Mes anterior") { store.move(by: -1) }
                 Spacer()
-                Text(Format.month(store.month)).font(.headline)
+                Text(Format.month(store.month)).font(.headline).multilineTextAlignment(.center)
                 Spacer()
                 arrow("chevron.right", "Mes siguiente") { store.move(by: 1) }.disabled(store.isCurrentMonth)
             }
@@ -115,7 +116,7 @@ struct ExpensesScreen: View {
                 Text(Format.money(store.summary?.total ?? 0, cents: false))
                     .font(.system(size: 46, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                     .contentTransition(.numericText(value: store.summary?.total ?? 0)).redacted(reason: store.summary == nil ? .placeholder : [])
-                if let comparison { Text(comparison).font(.subheadline).foregroundStyle(.secondary) }
+                if let comparison { Text(comparison).multilineTextAlignment(.center).font(.subheadline).foregroundStyle(.secondary) }
             }
             .frame(maxWidth: .infinity)
 
@@ -128,8 +129,8 @@ struct ExpensesScreen: View {
                                 Circle().fill(CategoryPalette.color(item.id)).frame(width: 9, height: 9)
                                 Text(item.category?.name ?? "Sin categoría").lineLimit(1)
                                 Spacer()
-                                Text(item.share.formatted(.percent.precision(.fractionLength(0)))).foregroundStyle(.secondary)
-                                Text(Format.money(item.total, cents: false)).fontWeight(.medium).frame(minWidth: 72, alignment: .trailing)
+                                if !typeSize.isAccessibilitySize { Text(item.share.formatted(.percent.precision(.fractionLength(0)))).foregroundStyle(.secondary) }
+                                Text(Format.money(item.total, cents: false)).fontWeight(.medium).fixedSize().frame(minWidth: 72, alignment: .trailing)
                             }
                             .font(.subheadline).monospacedDigit().frame(minHeight: 34).contentShape(.rect)
                         }

@@ -174,4 +174,42 @@ final class Tour: XCTestCase {
         tap("Chats")
         shot("machine-history", wait: 2)
     }
+
+    /// Every screen at a glance, for checking a look: dark, large text.
+    func testGlance() {
+        shot("g-chat", wait: 2)
+        app.tabBars.buttons["Apps"].tap()
+        shot("g-apps", wait: 2.5)
+        for (name, file) in [("Aires", "g-climate"), ("Cajas", "g-boxes"), ("Gastos", "g-expenses"), ("Traductor", "g-translator")] {
+            app.buttons[name].firstMatch.tap()
+            shot(file, wait: 2.5)
+            tap("Cerrar")
+            Thread.sleep(forTimeInterval: 1)
+        }
+        app.tabBars.buttons["Chat"].tap()
+        tap("Chats")
+        let code = app.staticTexts["Script de respaldo"].firstMatch
+        if code.waitForExistence(timeout: 4) { code.tap(); shot("g-code", wait: 2) }
+    }
+
+    /// What a phone that had everything shows once the network is gone.
+    func testOffline() throws {
+        guard settings["TOUR_IS_OFFLINE"] != nil else { throw XCTSkip("Needs the API to be down") }
+        app.tabBars.buttons["Apps"].tap()
+        for (name, file) in [("Aires", "o-climate"), ("Cajas", "o-boxes"), ("Gastos", "o-expenses")] {
+            app.buttons[name].firstMatch.tap()
+            shot(file, wait: 2.5)
+            if name == "Aires" { app.switches.firstMatch.tap(); shot("o-climate-change", wait: 2); app.alerts.buttons.firstMatch.tap() }
+            tap("Cerrar")
+            Thread.sleep(forTimeInterval: 1)
+        }
+        app.tabBars.buttons["Chat"].tap()
+        let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        field.tap()
+        field.typeText("Hola")
+        tap("Enviar")
+        shot("o-chat", wait: 2.5)
+        tap("Chats")
+        shot("o-history", wait: 1.5)
+    }
 }

@@ -10,7 +10,9 @@ struct BoxesScreen: View {
 
     enum Sheet: String, Identifiable { case new, scan, labels; var id: String { rawValue } }
 
-    private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var columns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: 14), count: typeSize.isAccessibilitySize ? 1 : 2) }
 
     var body: some View {
         NavigationStack(path: $path) {

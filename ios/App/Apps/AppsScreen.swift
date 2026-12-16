@@ -8,6 +8,7 @@ struct AppsScreen: View {
 
     @Environment(Router.self) private var router
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var climate: ClimateStore
     @State private var boxes: BoxStore
     @State private var expenses: ExpenseStore
@@ -30,14 +31,15 @@ struct AppsScreen: View {
             ScrollView {
                 VStack(spacing: 28) {
                     VStack(spacing: 14) {
-                        HStack(spacing: 14) {
+                        let pair = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 14)) : AnyLayout(HStackLayout(spacing: 14))
+                        pair {
                             widget(.climate) { ClimateWidget(store: climate) }
                             widget(.boxes) { BoxesWidget(store: boxes) }
                         }
                         widget(.expenses) { ExpensesWidget(store: expenses) }
                     }
 
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 4), spacing: 24) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: typeSize.isAccessibilitySize ? 2 : 4), spacing: 24) {
                         ForEach(MiniApp.allCases) { app in
                             Button { open(app, from: "icon") } label: {
                                 VStack(spacing: 7) {
