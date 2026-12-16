@@ -17,8 +17,8 @@ it('lists chat and image models cheapest first with the active one', function ()
     expect($image['active'])->toBe('flare-low');
 
     $chatIds = array_column($chat['models'], 'id');
-    expect($chatIds[0])->toBe('gpt-5-mini');
-    expect($chatIds)->toContain('claude-haiku-4-5', 'claude-sonnet-5');
+    expect($chatIds[0])->toBe('gpt-5-4-mini');
+    expect($chatIds)->toContain('claude-haiku-5-5', 'claude-sonnet-5-5');
 
     $imageIds = array_column($image['models'], 'id');
     expect($imageIds[0])->toBe('flare-low');
@@ -56,7 +56,7 @@ it('is only available to alfonso', function () {
         ->assertForbidden();
 
     $this->actingAs($saida)
-        ->putJson(route('api.ai-models.update'), ['kind' => 'chat', 'id' => 'gpt-5-mini'])
+        ->putJson(route('api.ai-models.update'), ['kind' => 'chat', 'id' => 'gpt-5-4-mini'])
         ->assertForbidden();
 });
 

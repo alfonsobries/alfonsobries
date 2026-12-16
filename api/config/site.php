@@ -18,8 +18,8 @@ return [
     // Names each chat after its first exchange. Runs on every new chat, so the
     // cheapest model that writes a decent title.
     'chat_titler' => [
-        'provider' => env('CHAT_TITLER_PROVIDER', 'openai'),
-        'model' => env('CHAT_TITLER_MODEL', 'gpt-5-mini'),
+        'provider' => env('CHAT_TITLER_PROVIDER', 'anthropic'),
+        'model' => env('CHAT_TITLER_MODEL', 'claude-haiku-5-5'),
     ],
     'expireCacheKey' => 'frontend-expired',
     'expireResumeKey' => 'resume-expired',
@@ -47,22 +47,22 @@ return [
          * `cost` and `blurb` are the human-readable comparison.
          */
         'models' => [
-            'gpt-5-mini' => [
+            'gpt-5-4-mini' => [
                 'provider' => 'openai',
-                'model' => 'gpt-5-mini',
-                'label' => 'GPT-5 mini',
+                'model' => 'gpt-5.4-mini',
+                'label' => 'GPT-5.4 mini',
                 'price' => 1,
                 'cost' => '$',
-                'blurb' => 'Cheapest and fast — plenty for translations and everyday questions.',
+                'blurb' => 'El más barato y rápido. Alcanza para traducir y preguntas del día a día.',
                 'recommended' => true,
             ],
-            'claude-haiku-4-5' => [
+            'claude-haiku-5-5' => [
                 'provider' => 'anthropic',
-                'model' => 'claude-haiku-4-5',
-                'label' => 'Claude Haiku 4.5',
+                'model' => 'claude-haiku-5-5',
+                'label' => 'Claude Haiku 5.5',
                 'price' => 2,
                 'cost' => '$',
-                'blurb' => 'Claude\'s quick model — cheap, fast, nice writing.',
+                'blurb' => 'El Claude rápido: barato y escribe bonito.',
                 'recommended' => false,
             ],
             'gpt-5-1' => [
@@ -71,16 +71,16 @@ return [
                 'label' => 'GPT-5.1',
                 'price' => 6,
                 'cost' => '$$',
-                'blurb' => 'The current default — smarter, a bit slower and pricier.',
+                'blurb' => 'El de siempre: más listo, un poco más lento y caro.',
                 'recommended' => false,
             ],
-            'claude-sonnet-5' => [
+            'claude-sonnet-5-5' => [
                 'provider' => 'anthropic',
-                'model' => 'claude-sonnet-5',
-                'label' => 'Claude Sonnet 5',
+                'model' => 'claude-sonnet-5-5',
+                'label' => 'Claude Sonnet 5.5',
                 'price' => 12,
                 'cost' => '$$$',
-                'blurb' => 'Best writing quality, priciest — rarely needed here.',
+                'blurb' => 'El que mejor escribe y el más caro. Casi nunca hace falta.',
                 'recommended' => false,
             ],
         ],

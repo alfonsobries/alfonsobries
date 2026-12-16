@@ -34,7 +34,7 @@ class IllustrateMoods extends Command
 
     private const IMAGE_OPTIONS = ['model' => 'gpt-image-2.6-flare', 'quality' => 'low'];
 
-    private const REVIEWER_MODEL = 'gpt-5-mini';
+    private const REVIEWER_MODEL = 'gpt-5.4-mini';
 
     public function handle(ImageManager $images, IllustrationProcessor $processor): int
     {
