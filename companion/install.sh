@@ -83,9 +83,9 @@ uninstall() {
   stop_agent
   tailscale serve --http=$public_port --set-path=/companion off 2>/dev/null || true
   tailscale serve --http=$public_port --set-path=/api off 2>/dev/null || true
-  command rm -f "$plist" "$config/companion.py" "$config/password"
+  command rm -f "$plist" "$config/companion.py" "$config/password" "$config/phone.md"
   rmdir "$config" 2>/dev/null || true
-  echo "Listo. Tus conversaciones siguen en OpenCode."
+  echo "Listo. Tus conversaciones siguen en OpenCode y tus archivos en Descargas/iPhone."
 }
 
 case "${1:-install}" in

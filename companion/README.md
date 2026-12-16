@@ -1,10 +1,10 @@
 # Mac companion
 
-Lets the iOS app chat with the local model on a Mac and turn that model on and off.
+Lets the iOS app chat with the local model on a Mac and turn that model on and off, and sends files between the two.
 
 It runs `opencode serve` and a small control server, both bound to `127.0.0.1`, and publishes them on the tailnet with `tailscale serve`. Both ask for the same password. Nothing is reachable from outside the tailnet.
 
-**Whoever has the pairing code can run commands on the Mac from the tailnet.** Treat it like an SSH key.
+**Whoever has the pairing code can run commands on the Mac and read its files from the tailnet.** Treat it like an SSH key.
 
 ## Requirements
 
@@ -29,6 +29,7 @@ On the phone: Ajustes, Mi Mac, Escanear código.
 - `~/.config/alfonsobries-companion`: the password and the program
 - `~/Library/LaunchAgents/com.alfonsobries.companion.plist`: starts it at login
 - `~/Library/Logs/alfonsobries-companion.log`: its log
+- `~/Downloads/iPhone`: the files sent from the phone, up to 512 MB each. Uninstalling keeps them
 - Two `tailscale serve` paths on port 8712
 
 Conversations live in OpenCode, so they also show up there.
