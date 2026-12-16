@@ -84,8 +84,7 @@ it('switches the same units back on when someone returns', function () {
 
     $this->actingAs($this->saida)
         ->postJson(route('api.presence.store'), ['state' => 'home'])
-        ->assertOk()
-        ->assertJsonPath('data.switched_off', []);
+        ->assertOk();
 
     expect($this->carrier->units['101']['power'])->toBeTrue()
         ->and($this->carrier->units['101']['temperature'])->toEqual(23.0)
@@ -101,6 +100,7 @@ it('switches off again on the next absence', function () {
     leave($this->saida);
     $this->artisan('climate:enforce');
     app(ClimateAutomation::class)->recordPresence($this->alfonso, Presence::Home);
+    app(ClimateAutomation::class)->welcome($this->alfonso);
 
     leave($this->alfonso);
     $this->artisan('climate:enforce');
@@ -130,6 +130,7 @@ it('does nothing when switched off, and forgets a pending restore', function () 
     app(ClimateAutomation::class)->configure(['enabled' => false]);
 
     app(ClimateAutomation::class)->recordPresence($this->saida, Presence::Home);
+    app(ClimateAutomation::class)->welcome($this->saida);
 
     expect($this->carrier->units['101']['power'])->toBeFalse();
 
@@ -173,6 +174,7 @@ it('tells who got home when switching back on', function () {
     $this->artisan('climate:enforce');
 
     app(ClimateAutomation::class)->recordPresence($this->saida, Presence::Home);
+    app(ClimateAutomation::class)->welcome($this->saida);
 
     Notification::assertSentTo($this->alfonso, ClimateAutomationNotification::class, function (ClimateAutomationNotification $notification) {
         return $notification->switchedOn
@@ -183,4 +185,38 @@ it('tells who got home when switching back on', function () {
         return $notification->switchedOn
             && $notification->body($this->saida) === 'Llegaste a casa, así que volví a prender 2 aires.';
     });
+});
+
+it('ignores a report that happened before the last one', function () {
+    $this->actingAs($this->alfonso)->postJson(route('api.presence.store'), ['state' => 'home'])->assertOk();
+
+    $this->actingAs($this->alfonso)
+        ->postJson(route('api.presence.store'), ['state' => 'away', 'occurred_at' => now()->subMinutes(20)->toIso8601String()])
+        ->assertOk();
+
+    expect($this->alfonso->fresh()->presence)->toBe(Presence::Home);
+});
+
+it('counts the grace period from when the phone left, not from when it could report it', function () {
+    leave($this->alfonso);
+
+    $this->actingAs($this->saida)
+        ->postJson(route('api.presence.store'), ['state' => 'away', 'occurred_at' => now()->subMinutes(6)->toIso8601String()])
+        ->assertOk();
+
+    $this->artisan('climate:enforce')->assertSuccessful();
+
+    expect($this->carrier->units['101']['power'])->toBeFalse();
+});
+
+it('tells when each phone last reported, even when nothing changed', function () {
+    $this->actingAs($this->alfonso)->postJson(route('api.presence.store'), ['state' => 'home'])->assertOk();
+    $changedAt = $this->alfonso->fresh()->presence_changed_at;
+
+    $this->travel(2)->hours();
+
+    $this->actingAs($this->alfonso)->postJson(route('api.presence.store'), ['state' => 'home'])->assertOk();
+
+    expect($this->alfonso->fresh()->presence_changed_at->equalTo($changedAt))->toBeTrue()
+        ->and($this->alfonso->fresh()->presence_reported_at->gt($changedAt))->toBeTrue();
 });
