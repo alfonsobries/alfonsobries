@@ -53,11 +53,11 @@ nonisolated final class API: Sendable {
         try Self.decode(Envelope<Value>.self, from: await data(method, path, body: body)).data
     }
 
-    func perform(_ method: String, _ path: String, _ body: [String: JSON] = [:]) async throws {
-        _ = try await data(method, path, body: body)
+    func perform(_ method: String, _ path: String, _ body: [String: JSON] = [:], timeout: TimeInterval? = nil) async throws {
+        _ = try await data(method, path, body: body, timeout: timeout)
     }
 
-    func data(_ method: String, _ path: String, query: [String: String?] = [:], body: [String: JSON]? = nil) async throws -> Data {
+    func data(_ method: String, _ path: String, query: [String: String?] = [:], body: [String: JSON]? = nil, timeout: TimeInterval? = nil) async throws -> Data {
         var components = URLComponents(url: baseURL.appending(path: path), resolvingAgainstBaseURL: false)!
         let items = query.compactMap { key, value in value.map { URLQueryItem(name: key, value: $0) } }
         if !items.isEmpty {
@@ -68,6 +68,7 @@ nonisolated final class API: Sendable {
 
         var request = URLRequest(url: components.url!)
         request.httpMethod = method
+        if let timeout { request.timeoutInterval = timeout }
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("es", forHTTPHeaderField: "Accept-Language")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
