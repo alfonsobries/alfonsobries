@@ -130,7 +130,7 @@ class ExpenseRecorder
             $attributes['emoji'] = $this->emoji($data['emoji']);
         }
 
-        if (filled($data['paid_by'] ?? null) && in_array($data['paid_by'], User::MOOD_MEMBERS, true)) {
+        if (filled($data['paid_by'] ?? null) && in_array($data['paid_by'], User::PARENTS, true)) {
             $attributes['paid_by'] = $data['paid_by'];
         }
 

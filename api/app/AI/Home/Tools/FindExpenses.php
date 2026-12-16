@@ -48,7 +48,7 @@ class FindExpenses implements Tool
                 ->where('description', 'like', "%{$search}%")
                 ->orWhere('merchant', 'like', "%{$search}%")
                 ->orWhere('note', 'like', "%{$search}%")))
-            ->when(in_array($paidBy, User::MOOD_MEMBERS, true), fn (Builder $query) => $query->where('paid_by', $paidBy))
+            ->when(in_array($paidBy, User::PARENTS, true), fn (Builder $query) => $query->where('paid_by', $paidBy))
             ->when($request->integer('category_id'), fn (Builder $query, int $id) => $query->where('expense_category_id', $id))
             ->when($request->integer('payment_account_id'), fn (Builder $query, int $id) => $query->where('payment_account_id', $id))
             ->latest('spent_at')
@@ -68,7 +68,7 @@ class FindExpenses implements Tool
             'search' => $schema->string()->description('Words in the description, merchant or note.'),
             'from' => $schema->string()->description('First local day, YYYY-MM-DD.'),
             'to' => $schema->string()->description('Last local day (inclusive), YYYY-MM-DD.'),
-            'paid_by' => $schema->string()->enum(User::MOOD_MEMBERS),
+            'paid_by' => $schema->string()->enum(User::PARENTS),
             'category_id' => $schema->integer(),
             'payment_account_id' => $schema->integer(),
             'limit' => $schema->integer()->description('Up to 40; defaults to 15.'),

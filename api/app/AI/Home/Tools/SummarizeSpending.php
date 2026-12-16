@@ -41,7 +41,7 @@ class SummarizeSpending implements Tool
         $paidBy = $request->string('paid_by')->toString();
 
         $summary = $this->report->summarize($from, $to, array_filter([
-            'paid_by' => in_array($paidBy, User::MOOD_MEMBERS, true) ? $paidBy : null,
+            'paid_by' => in_array($paidBy, User::PARENTS, true) ? $paidBy : null,
             'category_id' => $request->integer('category_id') ?: null,
             'payment_account_id' => $request->integer('payment_account_id') ?: null,
         ]));
@@ -73,7 +73,7 @@ class SummarizeSpending implements Tool
         return [
             'from' => $schema->string()->description('First local day, YYYY-MM-DD.')->required(),
             'to' => $schema->string()->description('Last local day (inclusive), YYYY-MM-DD.')->required(),
-            'paid_by' => $schema->string()->enum(User::MOOD_MEMBERS),
+            'paid_by' => $schema->string()->enum(User::PARENTS),
             'category_id' => $schema->integer(),
             'payment_account_id' => $schema->integer(),
         ];

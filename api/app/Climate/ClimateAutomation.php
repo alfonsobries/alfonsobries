@@ -204,7 +204,7 @@ class ClimateAutomation
      */
     private function parents(): Collection
     {
-        return User::query()->whereIn('family_member', User::MOOD_MEMBERS)->orderBy('family_member')->get();
+        return User::query()->whereIn('family_member', User::PARENTS)->orderBy('family_member')->get();
     }
 
     private function notifyParents(ClimateAutomationNotification $notification): void

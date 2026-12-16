@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\AI\BoxItemDescriber;
-use App\Models\BehaviorIllustration;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -36,7 +35,7 @@ class BoxItemDescriptionController extends Controller
         try {
             $response = (new BoxItemDescriber)->prompt(
                 'Name this object.',
-                [Image::fromStorage($validated['image_path'], BehaviorIllustration::DISK)],
+                [Image::fromStorage($validated['image_path'], TempFileController::DISK)],
                 Lab::from((string) config('site.box_item_describer.provider')),
                 (string) config('site.box_item_describer.model'),
                 self::TIMEOUT,

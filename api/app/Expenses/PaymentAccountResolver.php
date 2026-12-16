@@ -28,7 +28,7 @@ class PaymentAccountResolver
     public function resolve(string $name, ?string $kind = null, ?string $owner = null): PaymentAccount
     {
         $name = Str::limit(trim($name), 37, '');
-        $owner = in_array($owner, User::MOOD_MEMBERS, true) ? $owner : null;
+        $owner = in_array($owner, User::PARENTS, true) ? $owner : null;
         $needle = Str::lower(Str::ascii($name));
 
         $existing = PaymentAccount::active()

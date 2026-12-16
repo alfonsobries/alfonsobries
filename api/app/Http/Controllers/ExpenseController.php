@@ -32,7 +32,7 @@ class ExpenseController extends Controller
         $validated = $request->validate([
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date'],
-            'paid_by' => ['nullable', Rule::in(User::MOOD_MEMBERS)],
+            'paid_by' => ['nullable', Rule::in(User::PARENTS)],
             'category_id' => ['nullable', 'integer'],
             'payment_account_id' => ['nullable', 'integer'],
             'search' => ['nullable', 'string', 'max:80'],
@@ -132,7 +132,7 @@ class ExpenseController extends Controller
             'merchant' => ['sometimes', 'nullable', 'string', 'max:77'],
             'note' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'emoji' => ['sometimes', 'nullable', 'string', 'max:16'],
-            'paid_by' => ['sometimes', Rule::in(User::MOOD_MEMBERS)],
+            'paid_by' => ['sometimes', Rule::in(User::PARENTS)],
             'category_id' => ['sometimes', 'nullable', 'integer', 'exists:expense_categories,id'],
             'payment_account_id' => ['sometimes', 'nullable', 'integer', 'exists:payment_accounts,id'],
             'spent_at' => ['sometimes', 'date'],

@@ -25,7 +25,7 @@ class AssistantFactory extends Factory
             'emoji' => '🤖',
             'description' => $this->faker->sentence(),
             'instructions' => 'You are a helpful assistant.',
-            'members' => User::MOOD_MEMBERS,
+            'members' => User::PARENTS,
             'copyable_output' => false,
             'sort_order' => 0,
             'is_active' => true,

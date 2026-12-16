@@ -18,12 +18,6 @@ Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
     return (int) $user->id === (int) $id;
 });
 
-// The app listens here while an AI behavior illustration generates; any
-// family member may subscribe (the device already gates with Face ID).
-Broadcast::channel('behavior-illustration.{id}', function ($user, $id) {
-    return $user->isFamilyMember();
-});
-
 // Assistant replies stream here. Conversations are personal, so only the
 // owner may subscribe.
 Broadcast::channel('conversation.{id}', function ($user, $id) {
@@ -33,10 +27,10 @@ Broadcast::channel('conversation.{id}', function ($user, $id) {
 
 // A person's home chat — their own turns and the assistant's answers.
 Broadcast::channel('home.{id}', function ($user, $id) {
-    return $user->hasMood() && (int) $user->id === (int) $id;
+    return $user->isParent() && (int) $user->id === (int) $id;
 });
 
 // The couple's shared expenses: any change from either partner.
 Broadcast::channel('expenses', function ($user) {
-    return $user->hasMood();
+    return $user->isParent();
 });

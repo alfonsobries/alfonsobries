@@ -9,6 +9,9 @@ use Illuminate\Support\Str;
 
 class TempFileController extends Controller
 {
+    /** Where uploads land, and where whatever they are attached to keeps them. */
+    public const DISK = 's3';
+
     /**
      * A presigned URL so the app can PUT an image (or a voice note) straight to S3; the
      * returned key is later handed to whatever resource attaches the file.
@@ -42,7 +45,7 @@ class TempFileController extends Controller
 
     private function makeClient(): S3Client
     {
-        $disk = config('filesystems.disks.s3');
+        $disk = config('filesystems.disks.'.self::DISK);
 
         $config = [
             'version' => 'latest',

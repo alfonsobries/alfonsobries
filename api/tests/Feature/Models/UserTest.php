@@ -10,8 +10,6 @@ beforeEach(function () {
 it('recognizes each family member from the family_member column', function () {
     expect(User::factory()->make(['family_member' => 'alfonso'])->isAlfonso())->toBeTrue();
     expect(User::factory()->make(['family_member' => 'saida'])->isSaida())->toBeTrue();
-    expect(User::factory()->make(['family_member' => 'regina'])->isRegina())->toBeTrue();
-    expect(User::factory()->make(['family_member' => 'andres'])->isAndres())->toBeTrue();
 });
 
 it('treats anyone without a family_member as not family', function () {
@@ -21,11 +19,11 @@ it('treats anyone without a family_member as not family', function () {
     expect($user->isAlfonso())->toBeFalse();
 });
 
-it('only gives the parents a mood', function () {
-    expect(User::factory()->make(['family_member' => 'alfonso'])->hasMood())->toBeTrue();
-    expect(User::factory()->make(['family_member' => 'saida'])->hasMood())->toBeTrue();
-    expect(User::factory()->make(['family_member' => 'regina'])->hasMood())->toBeFalse();
-    expect(User::factory()->make(['family_member' => null])->hasMood())->toBeFalse();
+it('only counts Alfonso and Saida as parents', function () {
+    expect(User::factory()->make(['family_member' => 'alfonso'])->isParent())->toBeTrue();
+    expect(User::factory()->make(['family_member' => 'saida'])->isParent())->toBeTrue();
+    expect(User::factory()->make(['family_member' => 'regina'])->isParent())->toBeFalse();
+    expect(User::factory()->make(['family_member' => null])->isParent())->toBeFalse();
 });
 
 it('maps an Apple sub to the right family member', function () {

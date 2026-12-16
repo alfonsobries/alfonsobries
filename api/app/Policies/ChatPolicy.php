@@ -29,6 +29,6 @@ class ChatPolicy
 
     private function owns(User $user, Chat $chat): bool
     {
-        return $user->hasMood() && $chat->user_id === $user->id;
+        return $user->isParent() && $chat->user_id === $user->id;
     }
 }

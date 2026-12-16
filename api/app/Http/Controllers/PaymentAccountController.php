@@ -89,7 +89,7 @@ class PaymentAccountController extends Controller
             'emoji' => [$presence, 'string', 'max:16'],
             'kind' => [$presence, Rule::in(PaymentAccount::KINDS)],
             'last4' => ['sometimes', 'nullable', 'digits:4'],
-            'owner' => ['sometimes', 'nullable', Rule::in(User::MOOD_MEMBERS)],
+            'owner' => ['sometimes', 'nullable', Rule::in(User::PARENTS)],
         ];
     }
 

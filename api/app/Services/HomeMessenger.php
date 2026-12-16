@@ -3,8 +3,8 @@
 namespace App\Services;
 
 use App\Events\HomeMessageUpdated;
+use App\Http\Controllers\TempFileController;
 use App\Jobs\GenerateHomeReply;
-use App\Models\BehaviorIllustration;
 use App\Models\Chat;
 use App\Models\HomeMessage;
 use App\Models\User;
@@ -49,12 +49,12 @@ class HomeMessenger
         ]);
 
         foreach ($imagePaths as $path) {
-            $message->addMediaFromDisk($path, BehaviorIllustration::DISK)->toMediaCollection('images');
+            $message->addMediaFromDisk($path, TempFileController::DISK)->toMediaCollection('images');
         }
 
         if ($audioPath !== null) {
             $message
-                ->addMediaFromDisk($audioPath, BehaviorIllustration::DISK)
+                ->addMediaFromDisk($audioPath, TempFileController::DISK)
                 ->withCustomProperties(['duration' => $audioDuration])
                 ->toMediaCollection('audio');
         }

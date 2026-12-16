@@ -4,7 +4,6 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use NotificationChannels\Expo\ExpoPushToken;
 
 class DeviceToken extends Model
 {
@@ -13,7 +12,6 @@ class DeviceToken extends Model
      */
     protected $fillable = [
         'user_id',
-        'expo_token',
         'apns_token',
         'apns_environment',
         'platform',
@@ -26,7 +24,6 @@ class DeviceToken extends Model
     protected function casts(): array
     {
         return [
-            'expo_token' => ExpoPushToken::class,
             'last_used_at' => 'datetime',
         ];
     }

@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * A tiny key-value store for runtime app settings that must survive deploys
- * without an env change — e.g. the active illustrator model.
+ * without an env change — e.g. the active chat model.
  */
 class Setting extends Model
 {

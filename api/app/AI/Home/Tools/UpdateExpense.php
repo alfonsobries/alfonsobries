@@ -62,7 +62,7 @@ class UpdateExpense implements Tool
             'category_id' => $schema->integer(),
             'payment_account_id' => $schema->integer(),
             'emoji' => $schema->string()->description('Name from the emoji catalog.'),
-            'paid_by' => $schema->string()->enum(User::MOOD_MEMBERS),
+            'paid_by' => $schema->string()->enum(User::PARENTS),
             'spent_at' => $schema->string()->description('Local date (YYYY-MM-DD) or datetime.'),
             'note' => $schema->string(),
         ];

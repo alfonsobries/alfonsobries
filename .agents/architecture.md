@@ -20,28 +20,26 @@
 - Resume PDF via Spatie Browsershot + Puppeteer.
 - Testing: Pest with SQLite in-memory DB. Formatting: Pint, Laravel preset.
 
-## app/ - Expo + React Native + NativeWind
+## ios/ - SwiftUI
 
-Purpose: a private, growing set of utilities for Alfonso and his family (not a public
-product) - e.g. shared expenses, tools for the kids.
+Purpose: a private app for two people - a chat, plus small apps for the air conditioners,
+storage boxes, expenses and translations. `ios/README.md` has the layout.
 
-- Expo Router (`app/src/app/`) with a file-based routes tree.
-- Styling: NativeWind (Tailwind classes) with semantic tokens from `app/tokens.json`.
-- Art: family avatars and brand art live in `app/assets/`; `app/.claude/agents/icons.md`
-  says which file is whose.
-- API access: `ApiRouterProvider` exposes `useApiRouter()` -> `route('api.status')`,
-  resolving absolute URLs against `EXPO_PUBLIC_API_URL`; requests go through the axios
-  client in `app/src/api/client.ts`. The typed route map lives in
-  `app/src/api/ziggy.gen.{js,d.ts}` (committed).
-- Auth: Sign in with Apple only. `AuthProvider` (`app/src/api/auth.tsx`) exchanges the
-  Apple identity token at `POST /api/auth/apple` for a Sanctum bearer token, persisted in
-  `expo-secure-store`. The root layout gates routes with `Stack.Protected`. The stored
-  token is what "signed in" means and survives a launch with no network - only an API
-  response that rejects it signs the user out. Credential setup: `docs/apple-sign-in.md`.
-- Offline: reads render from an on-disk cache and writes the device can decide on its own
-  are queued and replayed on reconnect (`app/src/offline/`). Before building any app
-  feature, read `app/.claude/agents/offline.md` - it decides which of the three
-  categories the feature falls into.
+- API access: `API` (`ios/App/Core/API.swift`) sends a Sanctum bearer token kept in the
+  keychain. Chats and expenses update live over Reverb private channels.
+- Auth: Sign in with Apple only. The API exchanges the Apple identity token at
+  `POST /api/auth/apple`. Only an API response that rejects the token signs someone out;
+  being offline never does. Credential setup: `docs/apple-sign-in.md`.
+- Offline: screens open with the last data from an on-disk cache. Writes need the network
+  and roll back with a message when they fail.
+- Push: the API talks to Apple's push service directly (`api/app/Notifications/Apns`).
+- Presence: the phones report leaving and reaching the house; `api/app/Climate` decides
+  what happens to the air conditioners.
+
+## companion/ - the Mac side
+
+A chat can also run on a Mac's local model. The app talks straight to that Mac over
+Tailscale; nothing from those chats goes through the API.
 
 ## Data flow
 

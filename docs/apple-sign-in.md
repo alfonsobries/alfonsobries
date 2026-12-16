@@ -1,14 +1,14 @@
 # Sign in with Apple
 
-The mobile app (`app/`) authenticates with **Sign in with Apple**. The flow is a
+The iOS app (`ios/`) authenticates with **Sign in with Apple**. The flow is a
 native token exchange:
 
-1. The app gets an Apple **identity token** (a signed JWT) via
-   `expo-apple-authentication`.
+1. The app gets an Apple **identity token** (a signed JWT) from
+   AuthenticationServices.
 2. It POSTs the token to the API at `POST /api/auth/apple`.
 3. The API verifies the token against Apple's public keys, finds-or-creates the
    user by their Apple id, and returns a **Sanctum** bearer token.
-4. The app stores that token in the device keychain (`expo-secure-store`) and
+4. The app stores that token in the device keychain and
    sends it as `Authorization: Bearer <token>` on every request.
 
 Because the API only _verifies_ tokens Apple already signed, most of the setup is
@@ -26,21 +26,8 @@ This is all that's required for the current iOS app.
 2. Open (or create) the App ID for the bundle identifier `com.alfonsobries.app`.
 3. Enable the **Sign In with Apple** capability and save.
 
-The app already declares the entitlement — `app.json` sets
-`ios.usesAppleSignIn: true` and loads the `expo-apple-authentication` plugin — so
-a fresh native build (`expo prebuild` / EAS build) picks it up automatically.
-
-The provisioning profile also has to carry the capability. Run one EAS build
-**without** frozen credentials so EAS enables it on the App ID and regenerates the
-profile:
-
-```bash
-cd app && eas build -p ios --local --profile local
-```
-
-After that, the frozen `pnpm local:build` reuses the updated profile. Skipping
-this step fails the build with _"Provisioning profile … doesn't include the
-com.apple.developer.applesignin entitlement"_.
+The app already declares the entitlement in `ios/project.yml`. With automatic signing, Xcode
+regenerates the provisioning profile the next time it builds for a device.
 
 ### 2. Point the API at the bundle identifier
 
@@ -95,8 +82,4 @@ The API accepts a token whose `aud` matches either `APPLE_CLIENT_ID` or
   `identityToken` (not the authorization code).
 - **Build fails: "Provisioning profile … doesn't include the
   com.apple.developer.applesignin entitlement"** — the profile predates the
-  capability. Run `cd app && eas build -p ios --local --profile local` (no
-  `--freeze-credentials`) once to enable it on the App ID and regenerate the
-  profile, then the frozen build works.
-- **The Apple button doesn't appear** — Sign in with Apple only runs on iOS
-  devices/simulators (iOS 13+). The login screen shows a note on other platforms.
+  capability. Build once with `-allowProvisioningUpdates` so Xcode renews it.

@@ -16,7 +16,7 @@ permissions:
 # Runner selection (forks always hosted; otherwise repo var CI_RUNNER, default ubuntu-latest).
 # Apply to every job that must run when GitHub-hosted minutes are exhausted - including
 # the path-filter gate. If `changes` stays on ubuntu-latest and hosted billing is blocked,
-# api/website/app/docs never start despite an online self-hosted runner.
+# api/website/docs never start despite an online self-hosted runner.
 # Flip: gh variable set CI_RUNNER --repo alfonsobries/alfonsobries --body self-hosted|ubuntu-latest
 
 jobs:
@@ -28,7 +28,6 @@ jobs:
     outputs:
       api: ${{ steps.filter.outputs.api }}
       website: ${{ steps.filter.outputs.website }}
-      app: ${{ steps.filter.outputs.app }}
       ios: ${{ steps.filter.outputs.ios }}
       companion: ${{ steps.filter.outputs.companion }}
       docs: ${{ steps.filter.outputs.docs }}
@@ -43,9 +42,6 @@ jobs:
               - '.github/**'
             website:
               - 'website/**'
-              - '.github/**'
-            app:
-              - 'app/**'
               - '.github/**'
             ios:
               - 'ios/**'
@@ -97,27 +93,6 @@ jobs:
       - uses: ./.github/actions/setup-pnpm
         with:
           working-directory: ./website
-      - name: Typecheck
-        run: pnpm typecheck
-      - name: Lint
-        run: pnpm lint
-      - name: Format check
-        run: pnpm format:check
-
-  app:
-    name: App (Expo)
-    needs: changes
-    if: needs.changes.outputs.app == 'true'
-    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.CI_RUNNER || 'ubuntu-latest') }}
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: ./app
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-pnpm
-        with:
-          working-directory: ./app
       - name: Typecheck
         run: pnpm typecheck
       - name: Lint

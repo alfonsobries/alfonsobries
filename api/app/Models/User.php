@@ -4,7 +4,6 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Climate\Presence;
-use App\Family\KidEmotion;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,7 +12,6 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
-use NotificationChannels\Expo\ExpoPushToken;
 
 class User extends Authenticatable
 {
@@ -54,8 +52,6 @@ class User extends Authenticatable
      */
     protected $casts = [
         'email_verified_at' => 'datetime',
-        'mood' => 'integer',
-        'emotion' => KidEmotion::class,
         'telegram_chat_id' => 'integer',
         'presence' => Presence::class,
         'presence_changed_at' => 'datetime',
@@ -63,27 +59,11 @@ class User extends Authenticatable
     ];
 
     /**
-     * Bounds of the 1–9 mood scale, with 5 as the neutral centre.
-     */
-    public const MOOD_MIN = 1;
-
-    public const MOOD_MAX = 9;
-
-    public const MOOD_NEUTRAL = 5;
-
-    /**
-     * The family members who have a mood — only the parents.
+     * The two people who use the app.
      *
      * @var list<string>
      */
-    public const MOOD_MEMBERS = ['alfonso', 'saida'];
-
-    /**
-     * The kids — the family members whose behaviors are tracked.
-     *
-     * @var list<string>
-     */
-    public const KID_MEMBERS = ['regina', 'andres'];
+    public const PARENTS = ['alfonso', 'saida'];
 
     /**
      * Which family member an Apple sign-in identity maps to, so a login can be
@@ -114,7 +94,7 @@ class User extends Authenticatable
 
     public function isParent(): bool
     {
-        return in_array($this->family_member, self::MOOD_MEMBERS, true);
+        return in_array($this->family_member, self::PARENTS, true);
     }
 
     public function isAlfonso(): bool
@@ -127,40 +107,9 @@ class User extends Authenticatable
         return $this->family_member === 'saida';
     }
 
-    public function isRegina(): bool
-    {
-        return $this->family_member === 'regina';
-    }
-
-    public function isAndres(): bool
-    {
-        return $this->family_member === 'andres';
-    }
-
     public function isFamilyMember(): bool
     {
         return $this->family_member !== null;
-    }
-
-    public function hasMood(): bool
-    {
-        return in_array($this->family_member, self::MOOD_MEMBERS, true);
-    }
-
-    public function hasEmotion(): bool
-    {
-        return in_array($this->family_member, self::KID_MEMBERS, true);
-    }
-
-    /**
-     * Whether both parents currently sit above the neutral face — the mood
-     * gate some rewards ask for.
-     */
-    public static function parentsAreContent(): bool
-    {
-        return self::whereIn('family_member', self::MOOD_MEMBERS)
-            ->get()
-            ->every(fn (self $parent): bool => $parent->mood > self::MOOD_NEUTRAL);
     }
 
     /**
@@ -188,20 +137,7 @@ class User extends Authenticatable
     }
 
     /**
-     * The Expo push tokens to deliver notifications to.
-     *
-     * @return Collection<int, ExpoPushToken>
-     */
-    public function routeNotificationForExpo(): Collection
-    {
-        return $this->deviceTokens
-            ->whereNotNull('expo_token')
-            ->map(fn (DeviceToken $device): ExpoPushToken => ExpoPushToken::make((string) $device->expo_token))
-            ->values();
-    }
-
-    /**
-     * The iPhones that registered with Apple's push service directly.
+     * The iPhones to deliver notifications to.
      *
      * @return Collection<int, DeviceToken>
      */

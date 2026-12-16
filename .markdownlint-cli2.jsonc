@@ -20,7 +20,6 @@
     ".agents/**",
     ".claude/skills/**",
     "api/vendor/**",
-    "app/**",
     "website/**",
     "**/dist/**",
     "**/build/**",

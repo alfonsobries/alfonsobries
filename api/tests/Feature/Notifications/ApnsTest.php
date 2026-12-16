@@ -15,12 +15,12 @@ beforeEach(function () {
     $this->token = str_repeat('ab', 32);
 });
 
-it('registers an iPhone and retires its old token', function () {
-    DeviceToken::create(['user_id' => $this->saida->id, 'expo_token' => 'ExponentPushToken[abcdefghijklmnopqrstuv]']);
-
-    $this->actingAs($this->saida)
-        ->postJson(route('api.push-tokens.store'), ['apns_token' => $this->token, 'environment' => 'production'])
-        ->assertCreated();
+it('registers an iPhone once', function () {
+    foreach ([1, 2] as $_) {
+        $this->actingAs($this->saida)
+            ->postJson(route('api.push-tokens.store'), ['apns_token' => $this->token, 'environment' => 'production'])
+            ->assertCreated();
+    }
 
     expect(DeviceToken::sole()->apns_token)->toBe($this->token);
 });
