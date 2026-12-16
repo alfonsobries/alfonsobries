@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Models\BehaviorIllustration;
 use App\Models\Box;
 use App\Models\BoxItem;
 use Illuminate\Http\JsonResponse;
@@ -86,7 +85,7 @@ class BoxItemController extends Controller
         }
 
         $item
-            ->addMediaFromDisk($path, BehaviorIllustration::DISK)
+            ->addMediaFromDisk($path, TempFileController::DISK)
             ->toMediaCollection('sticker');
     }
 }

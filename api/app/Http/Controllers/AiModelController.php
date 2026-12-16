@@ -8,8 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 /**
- * The runtime AI model switch: which chat model and which image model the
- * whole app runs on. Only Alfonso can see or change it.
+ * The runtime AI model switch: which chat model the whole app runs on. Only Alfonso can see or change it.
  */
 class AiModelController extends Controller
 {

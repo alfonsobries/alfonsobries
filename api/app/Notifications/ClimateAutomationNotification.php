@@ -8,8 +8,6 @@ use App\Models\User;
 use App\Notifications\Apns\ApnsChannel;
 use App\Notifications\Apns\ApnsMessage;
 use Illuminate\Notifications\Notification;
-use NotificationChannels\Expo\ExpoChannel;
-use NotificationChannels\Expo\ExpoMessage;
 
 /**
  * Tells each parent the house switched its air conditioners off because
@@ -31,12 +29,7 @@ class ClimateAutomationNotification extends Notification
      */
     public function via(object $notifiable): array
     {
-        return [ExpoChannel::class, ApnsChannel::class];
-    }
-
-    public function toExpo(object $notifiable): ExpoMessage
-    {
-        return ExpoMessage::create($this->title())->body($this->body($notifiable));
+        return [ApnsChannel::class];
     }
 
     public function toApns(object $notifiable): ApnsMessage
@@ -76,7 +69,7 @@ class ClimateAutomationNotification extends Notification
     private function otherParentName(object $notifiable): string
     {
         $other = User::query()
-            ->whereIn('family_member', User::MOOD_MEMBERS)
+            ->whereIn('family_member', User::PARENTS)
             ->when($notifiable instanceof User, fn ($query) => $query->whereKeyNot($notifiable->getKey()))
             ->first();
 

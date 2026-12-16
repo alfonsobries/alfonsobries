@@ -2,7 +2,7 @@
 
 namespace App\Services\Telegram;
 
-use App\Models\BehaviorIllustration;
+use App\Http\Controllers\TempFileController;
 use App\Models\HomeMessage;
 use App\Models\User;
 use App\Services\HomeMessenger;
@@ -156,7 +156,7 @@ class TelegramHomeUpdates
     {
         $path = 'temp/telegram/'.Str::uuid7().'.'.$extension;
 
-        Storage::disk(BehaviorIllustration::DISK)->put($path, $this->bot->download($fileId));
+        Storage::disk(TempFileController::DISK)->put($path, $this->bot->download($fileId));
 
         return $path;
     }

@@ -29,7 +29,7 @@ class NativeAppSeeder extends Seeder
             throw new RuntimeException('This seeder is for local databases only.');
         }
 
-        User::whereIn('family_member', User::MOOD_MEMBERS)->delete();
+        User::whereIn('family_member', User::PARENTS)->delete();
 
         $alfonso = $this->person(900_001, 'Alfonso', 'alfonso');
         $saida = $this->person(900_002, 'Saida', 'saida');

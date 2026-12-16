@@ -48,11 +48,6 @@ return [
         'webhook_secret' => env('TELEGRAM_HOME_WEBHOOK_SECRET'),
     ],
 
-    'eas' => [
-        // Shared secret that signs the OTA-published webhook (see OtaUpdateController).
-        'notify_secret' => env('EAS_NOTIFY_SECRET'),
-    ],
-
     'carrier' => [
         // A Carrier Air Conditioner app account the units are shared with. Carrier
         // allows one session per account, so use one no phone signs in with.
@@ -63,7 +58,7 @@ return [
 
     'apple' => [
         // The iOS bundle identifier, used as the expected `aud` of the identity
-        // tokens issued by expo-apple-authentication.
+        // tokens the iOS app sends.
         'client_id' => env('APPLE_CLIENT_ID', 'com.alfonsobries.app'),
         // Optional Services ID for a future web/Android sign-in flow.
         'services_id' => env('APPLE_SERVICES_ID'),

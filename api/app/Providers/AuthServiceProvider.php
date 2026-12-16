@@ -27,6 +27,6 @@ class AuthServiceProvider extends ServiceProvider
         $this->registerPolicies();
 
         // The couple's shared space: the home chat and the household expenses.
-        Gate::define('useHome', fn (User $user): bool => $user->hasMood());
+        Gate::define('useHome', fn (User $user): bool => $user->isParent());
     }
 }

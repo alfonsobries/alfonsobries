@@ -7,11 +7,9 @@ use InvalidArgumentException;
 use RuntimeException;
 
 /**
- * The AI models selectable from the app settings, split into two kinds:
- * 'chat' (conversation/translation text models) and 'image' (illustrator
- * models). The active model per kind is a runtime setting so it can be
- * switched from the app without a deploy; the catalogs live in config
- * (site.chat.models and images.models).
+ * The AI models selectable from the app settings, by kind. The active model
+ * per kind is a runtime setting so it can be switched from the app without a
+ * deploy; the catalog lives in config (site.chat.models).
  */
 class ModelCatalog
 {
@@ -23,11 +21,6 @@ class ModelCatalog
             'models' => 'site.chat.models',
             'default' => 'site.chat.default_model',
             'setting' => 'chat_model',
-        ],
-        'image' => [
-            'models' => 'images.models',
-            'default' => 'images.default_model',
-            'setting' => 'illustrator_model',
         ],
     ];
 

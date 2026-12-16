@@ -22,8 +22,6 @@ class Assistant extends Model
 
     public const KIND_CHAT = 'chat';
 
-    public const KIND_ILLUSTRATOR = 'illustrator';
-
     /**
      * @var list<string>
      */
@@ -65,12 +63,7 @@ class Assistant extends Model
      */
     public function scopeActive(Builder $query): void
     {
-        $query->where('is_active', true);
-    }
-
-    public function isIllustrator(): bool
-    {
-        return $this->kind === self::KIND_ILLUSTRATOR;
+        $query->where('is_active', true)->where('kind', self::KIND_CHAT);
     }
 
     public function isVisibleTo(?string $member): bool

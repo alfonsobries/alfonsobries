@@ -22,7 +22,7 @@ class ExpenseSummaryController extends Controller
         $validated = $request->validate([
             'from' => ['required', 'date'],
             'to' => ['required', 'date', 'after:from'],
-            'paid_by' => ['nullable', Rule::in(User::MOOD_MEMBERS)],
+            'paid_by' => ['nullable', Rule::in(User::PARENTS)],
             'category_id' => ['nullable', 'integer'],
             'payment_account_id' => ['nullable', 'integer'],
         ]);

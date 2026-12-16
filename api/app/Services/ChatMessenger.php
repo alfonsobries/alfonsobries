@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
+use App\Http\Controllers\TempFileController;
 use App\Jobs\GenerateChatReply;
-use App\Models\BehaviorIllustration;
 use App\Models\ChatMessage;
 use App\Models\Conversation;
 use Throwable;
@@ -26,7 +26,7 @@ class ChatMessenger
 
         foreach ($imagePaths as $path) {
             $userMessage
-                ->addMediaFromDisk($path, BehaviorIllustration::DISK)
+                ->addMediaFromDisk($path, TempFileController::DISK)
                 ->toMediaCollection('attachments');
         }
 

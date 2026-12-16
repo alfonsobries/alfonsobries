@@ -6,7 +6,6 @@
 @.agents/aikit/pest.md
 @.agents/aikit/js.md
 @.agents/aikit/react.md
-@.agents/aikit/expo.md
 @.agents/index.md
 @.agents/commands.md
 @.agents/conventions.md

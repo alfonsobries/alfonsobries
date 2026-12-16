@@ -4,16 +4,11 @@ use App\Http\Controllers\AiModelController;
 use App\Http\Controllers\AppleAuthController;
 use App\Http\Controllers\ArticleController;
 use App\Http\Controllers\AssistantController;
-use App\Http\Controllers\BehaviorController;
-use App\Http\Controllers\BehaviorIllustrationController;
-use App\Http\Controllers\BehaviorLogController;
 use App\Http\Controllers\BoxController;
 use App\Http\Controllers\BoxItemController;
 use App\Http\Controllers\BoxItemDescriptionController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\ChatMessageController;
-use App\Http\Controllers\ChoreController;
-use App\Http\Controllers\ChoreLogController;
 use App\Http\Controllers\ClimateController;
 use App\Http\Controllers\ContactFormController;
 use App\Http\Controllers\ConversationController;
@@ -21,37 +16,23 @@ use App\Http\Controllers\DraftArticleController;
 use App\Http\Controllers\ExpenseCategoryController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExpenseSummaryController;
-use App\Http\Controllers\FamilyActivityController;
-use App\Http\Controllers\FamilyMoodController;
-use App\Http\Controllers\FavoriteIllustrationController;
 use App\Http\Controllers\HomeMessageController;
-use App\Http\Controllers\KidEmotionController;
 use App\Http\Controllers\LogoutController;
-use App\Http\Controllers\OtaUpdateController;
 use App\Http\Controllers\PaymentAccountController;
-use App\Http\Controllers\PhoneReportController;
-use App\Http\Controllers\PointEntryController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\PushTokenController;
 use App\Http\Controllers\ResumeControler;
-use App\Http\Controllers\RewardController;
 use App\Http\Controllers\SlugHistoryController;
 use App\Http\Controllers\StatusController;
 use App\Http\Controllers\TelegramHomeWebhookController;
 use App\Http\Controllers\TelegramLinkController;
 use App\Http\Controllers\TempFileController;
-use App\Http\Controllers\TestNotificationController;
 use App\Http\Controllers\TypoFormController;
-use App\Http\Controllers\VirtueDayController;
-use App\Http\Controllers\WorkoutController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/status', StatusController::class)->name('status');
-
-// Signed webhook (HMAC, no session) — hit by the publish script after `eas update`.
-Route::post('/ota/published', OtaUpdateController::class)->name('ota.published');
 
 // Secret-token webhook (no session) — Telegram updates for the home bot.
 Route::post('/telegram/home/webhook', TelegramHomeWebhookController::class)->name('telegram.home.webhook');
@@ -66,59 +47,7 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
 })->name('user');
 
 Route::middleware('auth:sanctum')->group(function () {
-    Route::get('/moods', [FamilyMoodController::class, 'index'])->name('moods.index');
-    Route::patch('/moods/{member}', [FamilyMoodController::class, 'update'])->name('moods.update');
-    Route::get('/kid-emotions', [KidEmotionController::class, 'index'])->name('kid-emotions.index');
-    Route::patch('/kid-emotions/{member}', [KidEmotionController::class, 'update'])->name('kid-emotions.update');
-
     Route::post('/push-tokens', [PushTokenController::class, 'store'])->name('push-tokens.store');
-    Route::post('/notifications/test', TestNotificationController::class)->name('notifications.test');
-
-    Route::get('/kids/{member}/behaviors', [BehaviorController::class, 'index'])->name('kids.behaviors.index');
-    Route::post('/behaviors', [BehaviorController::class, 'store'])->name('behaviors.store');
-    Route::patch('/behaviors/{behavior}', [BehaviorController::class, 'update'])->name('behaviors.update');
-    Route::delete('/behaviors/{behavior}', [BehaviorController::class, 'destroy'])->name('behaviors.destroy');
-    Route::post('/behaviors/{behavior}/logs', [BehaviorLogController::class, 'store'])->name('behaviors.logs.store');
-
-    Route::get('/behavior-logs', [BehaviorLogController::class, 'index'])->name('behavior-logs.index');
-    Route::delete('/behavior-logs/{behaviorLog}', [BehaviorLogController::class, 'destroy'])->name('behavior-logs.destroy');
-
-    Route::get('/kids/{member}/chores', [ChoreController::class, 'index'])->name('kids.chores.index');
-    Route::post('/chores', [ChoreController::class, 'store'])->name('chores.store');
-    Route::patch('/chores/{chore}', [ChoreController::class, 'update'])->name('chores.update');
-    Route::delete('/chores/{chore}', [ChoreController::class, 'destroy'])->name('chores.destroy');
-    Route::post('/chores/{chore}/logs', [ChoreLogController::class, 'store'])->name('chores.logs.store');
-
-    Route::get('/chore-logs', [ChoreLogController::class, 'index'])->name('chore-logs.index');
-    Route::delete('/chore-logs/{choreLog}', [ChoreLogController::class, 'destroy'])->name('chore-logs.destroy');
-    Route::post('/chore-logs/{choreLog}/review', [ChoreLogController::class, 'review'])->name('chore-logs.review');
-
-    Route::get('/kids/{member}/rewards', [RewardController::class, 'index'])->name('kids.rewards.index');
-    Route::post('/rewards', [RewardController::class, 'store'])->name('rewards.store');
-    Route::patch('/rewards/{reward}', [RewardController::class, 'update'])->name('rewards.update');
-    Route::delete('/rewards/{reward}', [RewardController::class, 'destroy'])->name('rewards.destroy');
-    Route::post('/rewards/{reward}/redeem', [RewardController::class, 'redeem'])->name('rewards.redeem');
-    Route::post('/rewards/{reward}/activate', [RewardController::class, 'activate'])->name('rewards.activate');
-
-    Route::get('/kids/{member}/points', [PointEntryController::class, 'index'])->name('kids.points.index');
-    Route::post('/kids/{member}/points', [PointEntryController::class, 'store'])->name('kids.points.store');
-
-    Route::get('/phone-reports', [PhoneReportController::class, 'index'])->name('phone-reports.index');
-    Route::post('/phone-reports', [PhoneReportController::class, 'store'])->name('phone-reports.store');
-
-    Route::get('/family-activities', [FamilyActivityController::class, 'index'])->name('family-activities.index');
-    Route::post('/family-activities', [FamilyActivityController::class, 'store'])->name('family-activities.store');
-    Route::patch('/family-activities/{familyActivity}', [FamilyActivityController::class, 'update'])->name('family-activities.update');
-    Route::delete('/family-activities/{familyActivity}', [FamilyActivityController::class, 'destroy'])->name('family-activities.destroy');
-    Route::post('/family-activities/{familyActivity}/redeem', [FamilyActivityController::class, 'redeem'])->name('family-activities.redeem');
-
-    Route::get('/virtue/days', [VirtueDayController::class, 'index'])->name('virtue.days.index');
-    Route::put('/virtue/days/{date}/resolution', [VirtueDayController::class, 'updateResolution'])->name('virtue.days.resolution');
-    Route::put('/virtue/days/{date}/habits/{habit}', [VirtueDayController::class, 'updateHabit'])->name('virtue.days.habit');
-    Route::get('/virtue/mascot/{set}/{stage}', [VirtueDayController::class, 'mascot'])->whereNumber('stage')->name('virtue.mascot');
-
-    Route::get('/workout', [WorkoutController::class, 'index'])->name('workout.index');
-    Route::put('/workout/{date}/{exercise}', [WorkoutController::class, 'update'])->name('workout.update');
 
     Route::get('/assistants', [AssistantController::class, 'index'])->name('assistants.index');
 
@@ -132,13 +61,6 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('/ai-models', [AiModelController::class, 'index'])->name('ai-models.index');
     Route::put('/ai-models', [AiModelController::class, 'update'])->name('ai-models.update');
-
-    Route::get('/illustration-favorites', [FavoriteIllustrationController::class, 'index'])->name('illustration-favorites.index');
-    Route::post('/illustration-favorites', [FavoriteIllustrationController::class, 'store'])->name('illustration-favorites.store');
-    Route::delete('/illustration-favorites/{favoriteIllustration}', [FavoriteIllustrationController::class, 'destroy'])->name('illustration-favorites.destroy');
-
-    Route::post('/behavior-illustrations', [BehaviorIllustrationController::class, 'store'])->name('behavior-illustrations.store');
-    Route::get('/behavior-illustrations/{behaviorIllustration}', [BehaviorIllustrationController::class, 'show'])->name('behavior-illustrations.show');
 
     Route::middleware('parent')->group(function () {
         Route::get('/climate', [ClimateController::class, 'index'])->name('climate.index');

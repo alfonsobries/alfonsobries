@@ -99,13 +99,6 @@ echo "   - API:     http://$IP:8000"
 echo "   - Health:  curl http://$IP:8000/api/status"
 echo "   - Horizon: http://$IP:8000/horizon"
 echo ""
-echo "📱 Mobile app (in another terminal):"
-if [ "$IP" != "127.0.0.1" ]; then
-    echo "   ./start-mobile.sh $IP"
-else
-    echo "   ./start-mobile.sh"
-fi
-echo ""
 echo "Logs:"
 echo "   - API:      logs/api.log"
 echo "   - Horizon:  logs/horizon.log"

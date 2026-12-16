@@ -13,14 +13,17 @@ Daily commands per project. Full reference: `commands.md` at the repo root.
 - `composer analyse` - PHPStan/Larastan
 - `composer fix` - Pint (write); `composer lint` for check-only
 
-## app/ (Expo)
+## ios/ (SwiftUI)
 
-- `pnpm start` - Expo dev server
-- `pnpm typecheck` / `pnpm lint` / `pnpm format`
-- `pnpm routes:generate` - regenerate the typed Ziggy route map after adding/renaming an `api.*` route
-- `pnpm svg:optimize` - compress SVGs in `app/assets/`
+- `xcodegen` - generate the project from `project.yml`
+- `xcodebuild -scheme Alfonso -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -skipMacroValidation test` -
+  build and unit tests
+
+## companion/ (Python)
+
+- `python3 -m unittest test_companion`
 
 ## Repo root
 
 - `pnpm lint:docs` / `pnpm format:docs` - Markdown lint/format
-- `./start-api.sh [ip]` and `./start-mobile.sh [ip]` - local API + app against it
+- `./start-api.sh [ip]` - local API, queue worker and scheduler
