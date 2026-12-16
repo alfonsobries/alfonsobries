@@ -34,6 +34,10 @@ final class PresenceMonitor: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private let manager = CLLocationManager()
     @ObservationIgnored private var api: API?
     @ObservationIgnored private var delivery: Task<Void, Never>?
+    /// There can only be one by this name, so it is opened once and kept.
+    @ObservationIgnored private lazy var monitor = Task { await CLMonitor("presence") }
+    @ObservationIgnored private var watcher: Task<Void, Never>?
+    @ObservationIgnored private var delivering: Report?
     @ObservationIgnored private var oneShot: CheckedContinuation<CLLocation, Error>?
 
     private static let region = "home"
@@ -64,10 +68,11 @@ final class PresenceMonitor: NSObject, CLLocationManagerDelegate {
     }
 
     func forget() {
-        manager.monitoredRegions.forEach(manager.stopMonitoring)
         delivery?.cancel()
+        delivering = nil
         api = nil
         home = nil
+        watch()
         lastReport = nil
         UserDefaults.standard.removeObject(forKey: Self.homeKey)
         UserDefaults.standard.removeObject(forKey: Self.reportKey)
@@ -92,13 +97,9 @@ final class PresenceMonitor: NSObject, CLLocationManagerDelegate {
     /// while the phone was off, are caught here.
     func check() {
         guard let home, authorization == .authorizedAlways || authorization == .authorizedWhenInUse else { return }
-        if isAlways, let region = manager.monitoredRegions.first(where: { $0.identifier == Self.region }) {
-            manager.requestState(for: region)
-        } else {
-            Task {
-                guard let location = try? await locate() else { return }
-                record(Self.place(of: location, home: home))
-            }
+        Task {
+            guard let location = try? await locate() else { return }
+            record(Self.place(of: location, home: home))
         }
         deliver()
     }
@@ -131,12 +132,45 @@ final class PresenceMonitor: NSObject, CLLocationManagerDelegate {
     }
 
     private func watch() {
-        manager.monitoredRegions.filter { $0.identifier == Self.region }.forEach(manager.stopMonitoring)
-        guard let home, isAlways, CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) else { return }
-        let region = CLCircularRegion(center: home.center, radius: max(home.radius, 100), identifier: Self.region)
-        region.notifyOnEntry = true
-        region.notifyOnExit = true
-        manager.startMonitoring(for: region)
+        guard home != nil, isAlways else {
+            manager.stopMonitoringSignificantLocationChanges()
+            if watcher != nil { Task { await monitor.value.remove(Self.region) } }
+            return
+        }
+
+        // A second signal for the crossings the zone misses. Both wake the app.
+        manager.startMonitoringSignificantLocationChanges()
+
+        if watcher == nil {
+            watcher = Task {
+                await drawZone()
+                do {
+                    for try await event in await monitor.value.events where event.identifier == Self.region {
+                        switch event.state {
+                        case .satisfied: record(.home)
+                        case .unsatisfied: record(.away)
+                        default: break
+                        }
+                    }
+                } catch {
+                    problem = "El iPhone no pudo vigilar la zona de la casa. Reinícialo y abre la app otra vez."
+                }
+                watcher = nil
+            }
+        } else {
+            Task { await drawZone() }
+        }
+    }
+
+    private func drawZone() async {
+        guard let home else { return }
+        let monitor = await monitor.value
+        let radius = max(home.radius, 100)
+        // Drawing it again would drop the very crossing that woke the app.
+        if let current = await monitor.record(for: Self.region)?.condition as? CLMonitor.CircularGeographicCondition,
+           current.center.latitude == home.latitude, current.center.longitude == home.longitude, current.radius == radius { return }
+        await monitor.remove(Self.region)
+        await monitor.add(CLMonitor.CircularGeographicCondition(center: home.center, radius: radius), identifier: Self.region)
     }
 
     private func record(_ place: Place) {
@@ -153,12 +187,16 @@ final class PresenceMonitor: NSObject, CLLocationManagerDelegate {
     }
 
     private func deliver() {
-        guard let api, let report = lastReport, !report.delivered else { return }
+        guard let api, let report = lastReport, !report.delivered, delivering != report else { return }
         delivery?.cancel()
+        delivering = report
 
         let background = UIApplication.shared.beginBackgroundTask(withName: "presence")
         delivery = Task {
-            defer { UIApplication.shared.endBackgroundTask(background) }
+            defer {
+                if delivering == report { delivering = nil }
+                UIApplication.shared.endBackgroundTask(background)
+            }
             for pause in [0, 2, 5, 10] {
                 try? await Task.sleep(for: .seconds(pause))
                 guard !Task.isCancelled else { return }
@@ -185,30 +223,13 @@ final class PresenceMonitor: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    nonisolated func locationManager(_: CLLocationManager, didStartMonitoringFor _: CLRegion) {
-        MainActor.assumeIsolated { manager.monitoredRegions.forEach(manager.requestState) }
-    }
-
-    nonisolated func locationManager(_: CLLocationManager, didDetermineState state: CLRegionState, for region: CLRegion) {
-        guard region.identifier == "home" else { return }
-        MainActor.assumeIsolated {
-            switch state {
-            case .inside: record(.home)
-            case .outside: record(.away)
-            case .unknown: break
-            }
-        }
-    }
-
-    nonisolated func locationManager(_: CLLocationManager, monitoringDidFailFor _: CLRegion?, withError _: Error) {
-        MainActor.assumeIsolated { problem = "El iPhone no pudo vigilar la zona de la casa. Reinícialo y abre la app otra vez." }
-    }
-
     nonisolated func locationManager(_: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         MainActor.assumeIsolated {
             guard let location = locations.last else { return }
             oneShot?.resume(returning: location)
             oneShot = nil
+            // The first one handed over after launching can be an old one.
+            if let home, isAlways, location.timestamp.timeIntervalSinceNow > -120 { record(Self.place(of: location, home: home)) }
         }
     }
 
