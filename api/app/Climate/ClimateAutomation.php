@@ -77,7 +77,7 @@ class ClimateAutomation
     }
 
     /**
-     * @return array{enabled: bool, home: array{latitude: float, longitude: float, radius: int}|null, switched_off: list<string>, people: list<array{member: string, name: string, presence: string|null, changed_at: string|null}>}
+     * @return array{enabled: bool, home: array{latitude: float, longitude: float, radius: int}|null, switched_off: list<string>, people: list<array{member: string, name: string, presence: string|null, changed_at: string|null, reported_at: string|null}>}
      */
     public function toArray(): array
     {
@@ -92,19 +92,38 @@ class ClimateAutomation
                 'name' => (string) $parent->name,
                 'presence' => $parent->presence?->value,
                 'changed_at' => $parent->presence_changed_at?->toIso8601String(),
+                'reported_at' => $parent->presence_reported_at?->toIso8601String(),
             ])->values()->all(),
         ];
     }
 
-    public function recordPresence(User $user, Presence $presence): void
+    /**
+     * Stores where a parent's phone says it is. Phones retry reports they could
+     * not deliver, so one that happened before the last known change is stale.
+     */
+    public function recordPresence(User $user, Presence $presence, ?CarbonInterface $occurredAt = null): bool
     {
-        if ($user->presence !== $presence) {
-            $user->forceFill(['presence' => $presence, 'presence_changed_at' => now()])->save();
+        $occurredAt = $occurredAt === null || $occurredAt->isFuture() ? now() : $occurredAt;
+
+        if ($user->presence_reported_at?->gt($occurredAt)) {
+            return false;
         }
 
-        if ($presence === Presence::Home) {
-            $this->restore($user);
-        }
+        $user->forceFill([
+            'presence' => $presence,
+            'presence_reported_at' => $occurredAt,
+            ...($user->presence === $presence ? [] : ['presence_changed_at' => $occurredAt]),
+        ])->save();
+
+        return true;
+    }
+
+    /**
+     * Gives a parent who just got home the house as it was left.
+     */
+    public function welcome(User $user): void
+    {
+        $this->restore($user);
     }
 
     /**

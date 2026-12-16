@@ -1,0 +1,46 @@
+import AuthenticationServices
+import SwiftUI
+
+struct RootView: View {
+    @Environment(Session.self) private var session
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        @Bindable var router = router
+
+        if let api = session.api, let realtime = session.realtime, let person = session.person {
+            TabView(selection: $router.tab) {
+                Tab("Chat", systemImage: "bubble.left.fill", value: .chat) { ChatScreen(api: api, realtime: realtime, person: person) }
+                Tab("Apps", systemImage: "square.grid.2x2.fill", value: .apps) { AppsScreen(api: api, realtime: realtime, person: person) }
+            }
+            .tabBarMinimizeBehavior(.onScrollDown)
+            .id(person.id)
+            .sheet(isPresented: $router.isShowingSettings) { SettingsScreen(api: api, person: person) }
+            .onAppear { realtime.start() }
+        } else if session.api != nil {
+            ProgressView().task { await session.refreshPerson() }
+        } else {
+            SignInView()
+        }
+    }
+}
+
+private struct SignInView: View {
+    @Environment(Session.self) private var session
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Spacer()
+            Image(.logo).resizable().scaledToFit().frame(width: 112, height: 112).clipShape(.rect(cornerRadius: 26, style: .continuous)).shadow(color: .black.opacity(0.15), radius: 18, y: 8)
+            Text("Hola").font(.largeTitle.weight(.bold))
+            Text("La app de la casa.").font(.title3).foregroundStyle(.secondary)
+            Spacer()
+            if let error = session.signInError { Text(error).font(.subheadline).foregroundStyle(.red).multilineTextAlignment(.center) }
+            SignInWithAppleButton(.signIn) { $0.requestedScopes = [.fullName, .email] } onCompletion: { result in Task { await session.signIn(with: result) } }
+                .signInWithAppleButtonStyle(scheme == .dark ? .white : .black).id(scheme)
+                .frame(height: 54).clipShape(.capsule).disabled(session.isSigningIn).overlay { if session.isSigningIn { ProgressView() } }
+        }
+        .padding(28)
+    }
+}

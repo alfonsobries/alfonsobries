@@ -29,6 +29,8 @@ jobs:
       api: ${{ steps.filter.outputs.api }}
       website: ${{ steps.filter.outputs.website }}
       app: ${{ steps.filter.outputs.app }}
+      ios: ${{ steps.filter.outputs.ios }}
+      companion: ${{ steps.filter.outputs.companion }}
       docs: ${{ steps.filter.outputs.docs }}
     steps:
       - uses: actions/checkout@v4
@@ -44,6 +46,12 @@ jobs:
               - '.github/**'
             app:
               - 'app/**'
+              - '.github/**'
+            ios:
+              - 'ios/**'
+              - '.github/**'
+            companion:
+              - 'companion/**'
               - '.github/**'
             docs:
               - '**/*.md'
@@ -116,6 +124,43 @@ jobs:
         run: pnpm lint
       - name: Format check
         run: pnpm format:check
+
+  ios:
+    name: iOS (Swift)
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: ./ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the newest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)" && xcodebuild -version
+      - name: Generate the project
+        run: brew install xcodegen && xcodegen
+      - name: Build and test
+        run: |
+          set -o pipefail
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
+          xcodebuild test -project Alfonso.xcodeproj -scheme Alfonso -destination "id=$device" \
+            -skipMacroValidation -skipPackagePluginValidation \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= | xcbeautify --quiet --renderer github-actions
+
+  companion:
+    name: Companion (Python)
+    needs: changes
+    if: needs.changes.outputs.companion == 'true'
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.CI_RUNNER || 'ubuntu-latest') }}
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: ./companion
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests
+        run: python3 -m unittest test_companion
 
   docs:
     name: Docs (Markdown)

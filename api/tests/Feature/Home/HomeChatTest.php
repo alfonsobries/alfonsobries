@@ -3,15 +3,26 @@
 use App\AI\Home\HomeAgent;
 use App\Events\ExpensesChanged;
 use App\Events\HomeMessageUpdated;
+use App\Models\Chat;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\HomeMessage;
 use App\Models\PaymentAccount;
 use App\Models\User;
+use App\Services\HomeMessenger;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Transcription;
+
+/**
+ * Says something from Telegram, whose answers aren't streamed: the SDK's fake
+ * model only runs tools on whole answers.
+ */
+function tell(User $user, string $text): HomeMessage
+{
+    return app(HomeMessenger::class)->send($user, $text, source: HomeMessage::SOURCE_TELEGRAM)[1];
+}
 
 beforeEach(function () {
     Event::fake([HomeMessageUpdated::class, ExpensesChanged::class]);
@@ -33,17 +44,15 @@ it('records an expense from a chat message and links it to the reply', function 
         'Listo ☕',
     ]);
 
-    $response = $this->actingAs($alfonso)
-        ->postJson(route('api.home.messages.store'), ['content' => '100 con mi amex para un café'])
-        ->assertCreated();
+    $reply = tell($alfonso, '100 con mi amex para un café')->toApiPayload();
 
-    expect($response->json('data.reply.error'))->toBeNull()
-        ->and($response->json('data.reply.status'))->toBe(HomeMessage::STATUS_COMPLETED)
-        ->and($response->json('data.reply.content'))->toBe('Listo ☕')
-        ->and($response->json('data.reply.expenses'))->toHaveCount(1)
-        ->and($response->json('data.reply.expenses.0.action'))->toBe('created')
-        ->and($response->json('data.reply.expenses.0.emoji'))->toBe('☕')
-        ->and($response->json('data.reply.expenses.0.account.name'))->toBe('Amex');
+    expect(data_get($reply, 'error'))->toBeNull()
+        ->and(data_get($reply, 'status'))->toBe(HomeMessage::STATUS_COMPLETED)
+        ->and(data_get($reply, 'content'))->toBe('Listo ☕')
+        ->and(data_get($reply, 'expenses'))->toHaveCount(1)
+        ->and(data_get($reply, 'expenses.0.action'))->toBe('created')
+        ->and(data_get($reply, 'expenses.0.emoji'))->toBe('☕')
+        ->and(data_get($reply, 'expenses.0.account.name'))->toBe('Amex');
 
     $expense = Expense::sole();
 
@@ -75,8 +84,8 @@ it('creates a card the first time it is mentioned and reuses it after', function
         'Listo',
     ]);
 
-    $this->actingAs($alfonso)->postJson(route('api.home.messages.store'), ['content' => '100 con mi amex'])->assertCreated();
-    $this->actingAs($alfonso)->postJson(route('api.home.messages.store'), ['content' => 'otros 100 con mi amex'])->assertCreated();
+    tell($alfonso, '100 con mi amex');
+    tell($alfonso, 'otros 100 con mi amex');
 
     $account = PaymentAccount::sole();
 
@@ -88,8 +97,9 @@ it('creates a card the first time it is mentioned and reuses it after', function
 it('tells the model which expenses earlier answers touched so it can correct them', function () {
     $alfonso = User::factory()->create(['family_member' => 'alfonso']);
     $expense = Expense::factory()->create(['description' => 'Café', 'amount' => 50]);
-    HomeMessage::factory()->create(['user_id' => $alfonso->id, 'content' => '50 de café']);
-    $answer = HomeMessage::factory()->assistant()->create(['user_id' => $alfonso->id]);
+    $chat = Chat::mainFor($alfonso);
+    HomeMessage::factory()->create(['user_id' => $alfonso->id, 'chat_id' => $chat->id, 'content' => '50 de café']);
+    $answer = HomeMessage::factory()->assistant()->create(['user_id' => $alfonso->id, 'chat_id' => $chat->id]);
     $answer->expenses()->attach($expense->id, ['action' => 'created']);
 
     HomeAgent::fake([
@@ -97,10 +107,7 @@ it('tells the model which expenses earlier answers touched so it can correct the
         'Corregido, $60',
     ]);
 
-    $this->actingAs($alfonso)
-        ->postJson(route('api.home.messages.store'), ['content' => 'no, eran 60'])
-        ->assertCreated()
-        ->assertJsonPath('data.reply.expenses.0.action', 'updated');
+    expect(tell($alfonso, 'no, eran 60')->expenses->first()->pivot->action)->toBe('updated');
 
     expect((float) $expense->fresh()->amount)->toBe(60.0);
 
@@ -109,7 +116,7 @@ it('tells the model which expenses earlier answers touched so it can correct the
 
         return $history->count() === 2
             && str_contains($history->last()->content, "#{$expense->id}")
-            && $prompt->prompt === 'no, eran 60';
+            && str_starts_with($prompt->prompt, 'no, eran 60');
     });
 });
 

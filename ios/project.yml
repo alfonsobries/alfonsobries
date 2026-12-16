@@ -1,0 +1,115 @@
+name: Alfonso
+options:
+  bundleIdPrefix: com.alfonsobries
+  deploymentTarget: { iOS: "26.0", watchOS: "26.0" }
+  developmentLanguage: es
+  createIntermediateGroups: true
+settings:
+  base:
+    DEVELOPMENT_TEAM: TY2LB9Y7DK
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "2.0.0"
+    CURRENT_PROJECT_VERSION: "100"
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_EMIT_LOC_STRINGS: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
+packages:
+  SwiftStreamingMarkdown:
+    url: https://github.com/microsoft/SwiftStreamingMarkdown
+    revision: 5f7c04e0558df6146f90d482edb62cb456986bda
+targets:
+  Alfonso:
+    type: application
+    platform: iOS
+    sources: [App, { path: Resources, excludes: ["*.md"] }]
+    dependencies:
+      - target: AlfonsoWatch
+      - package: SwiftStreamingMarkdown
+        product: SwiftStreamingMarkdown
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.app
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Alfonso
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleURLTypes: [{ CFBundleURLName: com.alfonsobries.app, CFBundleURLSchemes: [alfonsobries] }]
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: { UIColorName: LaunchBackground }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSceneManifest: { UIApplicationSupportsMultipleScenes: false }
+        NSMicrophoneUsageDescription: Graba notas de voz para el chat.
+        NSCameraUsageDescription: Toma fotos para el chat y las cajas, y lee los códigos QR.
+        NSPhotoLibraryAddUsageDescription: Guarda imágenes en tus fotos.
+        NSLocationWhenInUseUsageDescription: Usa tu ubicación para guardar dónde está la casa.
+        NSLocationAlwaysAndWhenInUseUsageDescription: Sabe si estás en casa para apagar los aires cuando no queda nadie y prenderlos cuando regresas.
+        NSAppTransportSecurity:
+          NSExceptionDomains:
+            ts.net: { NSIncludesSubdomains: true, NSExceptionAllowsInsecureHTTPLoads: true }
+    entitlements:
+      path: App/Alfonso.entitlements
+      properties:
+        com.apple.developer.applesignin: [Default]
+        com.apple.developer.associated-domains: ["applinks:api.alfonsobries.com"]
+        aps-environment: development
+  AlfonsoWatch:
+    type: application
+    platform: watchOS
+    sources: [Watch]
+    dependencies: [{ target: AlfonsoComplication }]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.app.watch, SWIFT_VERSION: "5.0", ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon } }
+    info:
+      path: Watch/Info.plist
+      properties:
+        CFBundleDisplayName: Alfonso
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: com.alfonsobries.app
+        CFBundleURLTypes: [{ CFBundleURLName: com.alfonsobries.app.watch, CFBundleURLSchemes: [alfonso] }]
+    entitlements:
+      path: Watch/Watch.entitlements
+      properties: { com.apple.security.application-groups: [group.com.alfonsobries.app] }
+  AlfonsoComplication:
+    type: app-extension
+    platform: watchOS
+    sources: [WatchWidget]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.app.watch.widget, SWIFT_VERSION: "5.0" } }
+    info:
+      path: WatchWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Alfonso
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
+    entitlements:
+      path: WatchWidget/WatchWidget.entitlements
+      properties: { com.apple.security.application-groups: [group.com.alfonsobries.app] }
+  AlfonsoTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [{ path: Tests, excludes: [Fixtures] }, { path: Tests/Fixtures, type: folder, buildPhase: resources }]
+    dependencies: [{ target: Alfonso }]
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES } }
+  AlfonsoTour:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies: [{ target: Alfonso }]
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES, TEST_TARGET_NAME: Alfonso, SWIFT_VERSION: "5.0" } }
+schemes:
+  Tour:
+    build: { targets: { Alfonso: all, AlfonsoTour: [test] } }
+    test:
+      targets: [AlfonsoTour]
+  Alfonso:
+    build: { targets: { Alfonso: all, AlfonsoTests: [test] } }
+    test: { targets: [AlfonsoTests] }

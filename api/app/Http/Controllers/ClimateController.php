@@ -9,6 +9,7 @@ use App\Climate\CarrierException;
 use App\Climate\Climate;
 use App\Climate\ClimateAutomation;
 use App\Climate\Presence;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -99,13 +100,28 @@ class ClimateController extends Controller
     {
         $validated = $request->validate([
             'state' => ['required', Rule::enum(Presence::class)],
+            'occurred_at' => ['sometimes', 'date'],
         ]);
 
-        try {
-            $this->automation->recordPresence($request->user(), Presence::from($validated['state']));
-        } catch (CarrierException $exception) {
-            // The presence is saved; the scheduled check retries the restore.
-            report($exception);
+        $user = $request->user();
+        $presence = Presence::from($validated['state']);
+        $recorded = $this->automation->recordPresence(
+            $user,
+            $presence,
+            isset($validated['occurred_at']) ? CarbonImmutable::parse($validated['occurred_at']) : null,
+        );
+
+        if ($recorded && $presence === Presence::Home) {
+            // A phone woken in the background gets a few seconds to report, less
+            // than the units can take to answer, so they are switched on after.
+            app()->terminating(function () use ($user): void {
+                try {
+                    $this->automation->welcome($user);
+                } catch (CarrierException $exception) {
+                    // The presence is saved; the scheduled check retries it.
+                    report($exception);
+                }
+            });
         }
 
         return response()->json(['data' => $this->automation->toArray()]);

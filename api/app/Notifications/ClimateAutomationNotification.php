@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Notifications;
 
 use App\Models\User;
+use App\Notifications\Apns\ApnsChannel;
+use App\Notifications\Apns\ApnsMessage;
 use Illuminate\Notifications\Notification;
 use NotificationChannels\Expo\ExpoChannel;
 use NotificationChannels\Expo\ExpoMessage;
@@ -29,12 +31,22 @@ class ClimateAutomationNotification extends Notification
      */
     public function via(object $notifiable): array
     {
-        return [ExpoChannel::class];
+        return [ExpoChannel::class, ApnsChannel::class];
     }
 
     public function toExpo(object $notifiable): ExpoMessage
     {
         return ExpoMessage::create($this->title())->body($this->body($notifiable));
+    }
+
+    public function toApns(object $notifiable): ApnsMessage
+    {
+        return new ApnsMessage(
+            title: $this->title(),
+            body: $this->body($notifiable),
+            url: config('site.app_scheme').'://aires',
+            threadId: 'climate',
+        );
     }
 
     public function title(): string

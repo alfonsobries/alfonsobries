@@ -14,6 +14,8 @@ class DeviceToken extends Model
     protected $fillable = [
         'user_id',
         'expo_token',
+        'apns_token',
+        'apns_environment',
         'platform',
         'last_used_at',
     ];

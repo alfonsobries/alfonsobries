@@ -10,6 +10,7 @@ use App\Http\Controllers\BehaviorLogController;
 use App\Http\Controllers\BoxController;
 use App\Http\Controllers\BoxItemController;
 use App\Http\Controllers\BoxItemDescriptionController;
+use App\Http\Controllers\ChatController;
 use App\Http\Controllers\ChatMessageController;
 use App\Http\Controllers\ChoreController;
 use App\Http\Controllers\ChoreLogController;
@@ -161,6 +162,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/home/messages', [HomeMessageController::class, 'index'])->name('home.messages.index');
     Route::post('/home/messages', [HomeMessageController::class, 'store'])->name('home.messages.store');
     Route::get('/home/messages/{homeMessage}', [HomeMessageController::class, 'show'])->name('home.messages.show');
+    Route::post('/home/messages/{homeMessage}/stop', [HomeMessageController::class, 'stop'])->name('home.messages.stop');
+    Route::post('/home/messages/{homeMessage}/retry', [HomeMessageController::class, 'retry'])->name('home.messages.retry');
+
+    Route::get('/chats', [ChatController::class, 'index'])->name('chats.index');
+    Route::get('/chats/{chat}/messages', [ChatController::class, 'messages'])->name('chats.messages');
+    Route::patch('/chats/{chat}', [ChatController::class, 'update'])->name('chats.update');
+    Route::delete('/chats/{chat}', [ChatController::class, 'destroy'])->name('chats.destroy');
 
     Route::get('/expenses', [ExpenseController::class, 'index'])->name('expenses.index');
     Route::post('/expenses', [ExpenseController::class, 'store'])->name('expenses.store');

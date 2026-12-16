@@ -23,8 +23,11 @@ class ConversationController extends Controller
             return $response;
         }
 
+        $validated = $request->validate(['assistant' => ['nullable', 'string', 'max:60']]);
+
         $conversations = Conversation::query()
             ->where('user_id', $request->user()->id)
+            ->when($validated['assistant'] ?? null, fn ($query, string $slug) => $query->whereRelation('assistant', 'slug', $slug))
             ->with(['assistant', 'messages' => fn ($query) => $query->latest('id')->limit(1)])
             ->latest('updated_at')
             ->limit(50)

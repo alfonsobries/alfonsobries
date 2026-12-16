@@ -71,4 +71,11 @@ return [
         'team_id' => env('APPLE_TEAM_ID', 'TY2LB9Y7DK'),
     ],
 
+    // Apple's push service, addressed with the team's .p8 key. The key is
+    // stored base64-encoded so it fits on one line.
+    'apns' => [
+        'key_id' => env('APNS_KEY_ID'),
+        'private_key' => env('APNS_PRIVATE_KEY'),
+    ],
+
 ];
