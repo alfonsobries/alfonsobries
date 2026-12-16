@@ -1,5 +1,6 @@
 import CoreLocation
 import Foundation
+import OSLog
 import UIKit
 
 /// Tells the API whether this phone is at home. The system watches a circle
@@ -40,6 +41,7 @@ final class PresenceMonitor: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private var delivering: Report?
     @ObservationIgnored private var oneShot: CheckedContinuation<CLLocation, Error>?
 
+    private static let log = Logger(subsystem: "com.alfonsobries.app", category: "presence")
     private static let region = "home"
     private static let homeKey = "presence.home"
     private static let reportKey = "presence.report"
@@ -99,7 +101,7 @@ final class PresenceMonitor: NSObject, CLLocationManagerDelegate {
         guard let home, authorization == .authorizedAlways || authorization == .authorizedWhenInUse else { return }
         Task {
             guard let location = try? await locate() else { return }
-            record(Self.place(of: location, home: home))
+            record(Self.place(of: location, home: home), from: "check")
         }
         deliver()
     }
@@ -146,9 +148,10 @@ final class PresenceMonitor: NSObject, CLLocationManagerDelegate {
                 await drawZone()
                 do {
                     for try await event in await monitor.value.events where event.identifier == Self.region {
+                        if event.conditionUnsupported { Self.log.error("This device can't watch the zone") }
                         switch event.state {
-                        case .satisfied: record(.home)
-                        case .unsatisfied: record(.away)
+                        case .satisfied: record(.home, from: "zone")
+                        case .unsatisfied: record(.away, from: "zone")
                         default: break
                         }
                     }
@@ -173,7 +176,8 @@ final class PresenceMonitor: NSObject, CLLocationManagerDelegate {
         await monitor.add(CLMonitor.CircularGeographicCondition(center: home.center, radius: radius), identifier: Self.region)
     }
 
-    private func record(_ place: Place) {
+    private func record(_ place: Place, from signal: String) {
+        Self.log.notice("\(place.rawValue, privacy: .public) from \(signal, privacy: .public)")
         if let lastReport, lastReport.place == place, lastReport.delivered, lastReport.at.timeIntervalSinceNow > -Self.heartbeat { return }
         // A report still waiting keeps the time it really happened.
         if let lastReport, lastReport.place == place, !lastReport.delivered { return deliver() }
@@ -191,17 +195,27 @@ final class PresenceMonitor: NSObject, CLLocationManagerDelegate {
         delivery?.cancel()
         delivering = report
 
-        let background = UIApplication.shared.beginBackgroundTask(withName: "presence")
+        // Leaving drops the Wi-Fi, so a request can hang. Each one gets little
+        // time, and whatever isn't delivered goes out with the next wake-up.
+        var background = UIBackgroundTaskIdentifier.invalid
+        let finish = {
+            UIApplication.shared.endBackgroundTask(background)
+            background = .invalid
+        }
+        background = UIApplication.shared.beginBackgroundTask(withName: "presence") { [weak self] in
+            self?.delivery?.cancel()
+            finish()
+        }
         delivery = Task {
             defer {
                 if delivering == report { delivering = nil }
-                UIApplication.shared.endBackgroundTask(background)
+                finish()
             }
-            for pause in [0, 2, 5, 10] {
+            for pause in [0, 1, 3] {
                 try? await Task.sleep(for: .seconds(pause))
                 guard !Task.isCancelled else { return }
                 do {
-                    try await api.perform("POST", "presence", ["state": .string(report.place.rawValue), "occurred_at": .string(report.at.iso)])
+                    try await api.perform("POST", "presence", ["state": .string(report.place.rawValue), "occurred_at": .string(report.at.iso)], timeout: 6)
                     if lastReport == report { keep(Report(place: report.place, at: report.at, delivered: true)) }
                     problem = nil
                     return
@@ -229,7 +243,7 @@ final class PresenceMonitor: NSObject, CLLocationManagerDelegate {
             oneShot?.resume(returning: location)
             oneShot = nil
             // The first one handed over after launching can be an old one.
-            if let home, isAlways, location.timestamp.timeIntervalSinceNow > -120 { record(Self.place(of: location, home: home)) }
+            if let home, isAlways, location.timestamp.timeIntervalSinceNow > -120 { record(Self.place(of: location, home: home), from: "movement") }
         }
     }
 
