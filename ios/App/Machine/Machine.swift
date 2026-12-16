@@ -59,6 +59,8 @@ final class Machine {
     private(set) var reach: Reach = .unknown
     private(set) var model: Model = .off
     private(set) var projects: [Project] = []
+    /// Where the Mac keeps what the phone sends.
+    private(set) var inbox: String?
     private(set) var sessions: [MachineSession] = []
     private(set) var isSwitching = false
     var problem: String?
@@ -100,7 +102,7 @@ final class Machine {
         project = nil
     }
 
-    private nonisolated struct Status: Decodable, Sendable { let model: Model; let projects: [Project] }
+    private nonisolated struct Status: Decodable, Sendable { let model: Model; let projects: [Project]; let inbox: String? }
 
     func refresh() async {
         guard isPaired else { return }
@@ -109,6 +111,7 @@ final class Machine {
             reach = .connected
             model = status.model
             projects = status.projects
+            inbox = status.inbox
             if project == nil || !projects.contains(project!) {
                 let saved = UserDefaults.standard.string(forKey: "machine.project")
                 project = projects.first { $0.path == saved } ?? projects.first
@@ -165,8 +168,49 @@ final class Machine {
             throw APIError.offline
         }
 
+        try Self.check(response)
+        return data
+    }
+
+    /// Saves a file on the Mac and says where it ended up.
+    func upload(_ file: URL, name: String) async throws -> String {
+        nonisolated struct Saved: Decodable { let path: String }
+        var request = try request("POST", "companion/files", query: ["name": name], timeout: 60)
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        let (data, response): (Data, URLResponse)
+        do {
+            (data, response) = try await urlSession.upload(for: request, fromFile: file)
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        } catch {
+            throw APIError.offline
+        }
+        try Self.check(response)
+        return try JSONDecoder().decode(Saved.self, from: data).path
+    }
+
+    /// Brings a file over, under its own name so it opens and shares as such.
+    func download(_ path: String) async throws -> URL {
+        let request = try request("GET", "companion/file", query: ["path": path], timeout: 60)
+        let (temporary, response): (URL, URLResponse)
+        do {
+            (temporary, response) = try await urlSession.download(for: request)
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        } catch {
+            throw APIError.offline
+        }
+        try Self.check(response)
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let target = folder.appending(path: URL(filePath: path).lastPathComponent)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: temporary, to: target)
+        return target
+    }
+
+    private static func check(_ response: URLResponse) throws {
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
-        case 200 ..< 300: return data
+        case 200 ..< 300: return
         case 401: throw APIError.unauthorized
         case 502, 503, 504: throw APIError.offline
         case let status: throw APIError.rejected(status: status, message: nil)
@@ -198,7 +242,12 @@ final class Machine {
     private func request(_ method: String, _ path: String, query: [String: String] = [:], body: [String: JSON]? = nil, timeout: TimeInterval? = nil) throws -> URLRequest {
         guard let pairing else { throw APIError.unauthorized }
         var url = pairing.url.appending(path: path)
-        if !query.isEmpty { url.append(queryItems: query.map { URLQueryItem(name: $0, value: $1) }) }
+        if !query.isEmpty, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            parts.queryItems = query.map { URLQueryItem(name: $0, value: $1) }
+            // The companion reads a bare "+" as a space.
+            parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+            url = parts.url ?? url
+        }
         var request = URLRequest(url: url)
         request.httpMethod = method
         if let timeout { request.timeoutInterval = timeout }

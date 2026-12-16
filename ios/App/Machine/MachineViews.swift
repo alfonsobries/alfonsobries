@@ -132,6 +132,7 @@ struct PermissionStack: View {
         case "shell", "bash": "Quiere correr un comando"
         case "edit", "write", "patch": "Quiere editar un archivo"
         case "read": "Quiere leer un archivo"
+        case "external_directory": "Quiere entrar a otra carpeta"
         case "webfetch", "websearch": "Quiere entrar a internet"
         default: "Quiere usar \(request.action)"
         }

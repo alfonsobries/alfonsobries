@@ -6,12 +6,14 @@ struct Composer: View {
     var isWriting: FocusState<Bool>.Binding
     let isResponding: Bool
     let acceptsAudio: Bool
+    let acceptsFiles: Bool
     let send: () -> Void
     let stop: () -> Void
 
     @State private var picked: [PhotosPickerItem] = []
     @State private var isPickingPhotos = false
     @State private var isTakingPhoto = false
+    @State private var isPickingFiles = false
     @State private var recorder = VoiceRecorder()
     @State private var problem: String?
 
@@ -30,6 +32,8 @@ struct Composer: View {
             picked = []
             Task { await add(items) }
         }
+        .animation(.snappy(duration: 0.25), value: draft.files)
+        .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { add($0) }
         .fullScreenCover(isPresented: $isTakingPhoto) {
             Camera { image in add(image) }.ignoresSafeArea()
         }
@@ -39,16 +43,21 @@ struct Composer: View {
     private var writingBar: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !draft.photos.isEmpty { thumbnails }
+            if !draft.files.isEmpty { fileChips }
             HStack(alignment: .bottom, spacing: 2) {
                 Menu {
-                    if Camera.isAvailable { Button("Tomar foto", systemImage: "camera") { isTakingPhoto = true } }
-                    Button("Elegir fotos", systemImage: "photo.on.rectangle") { isPickingPhotos = true }
+                    Section {
+                        if Camera.isAvailable { Button("Tomar foto", systemImage: "camera") { isTakingPhoto = true } }
+                        Button("Elegir fotos", systemImage: "photo.on.rectangle") { isPickingPhotos = true }
+                    }
+                    .disabled(draft.photos.count >= Self.limit)
+                    if acceptsFiles { Button("Elegir archivos", systemImage: "folder") { isPickingFiles = true } }
                 } label: {
                     Image(systemName: "plus").font(.system(size: 20, weight: .medium)).frame(width: 44, height: 52).contentShape(.rect)
                 }
                 .foregroundStyle(.primary)
-                .disabled(draft.photos.count >= Self.limit)
-                .accessibilityLabel("Agregar foto")
+                .disabled(!acceptsFiles && draft.photos.count >= Self.limit)
+                .accessibilityLabel(acceptsFiles ? "Agregar foto o archivo" : "Agregar foto")
 
                 TextField("Pregunta lo que quieras", text: $draft.text, axis: .vertical)
                     .lineLimit(1 ... 7)
@@ -99,6 +108,25 @@ struct Composer: View {
         .scrollIndicators(.hidden)
     }
 
+    private var fileChips: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(draft.files) { file in
+                    HStack(spacing: 8) {
+                        FileIcon(name: file.name)
+                        Text(file.name).font(.subheadline).lineLimit(1).truncationMode(.middle).frame(maxWidth: 170, alignment: .leading).fixedSize()
+                        Button("Quitar \(file.name)", systemImage: "xmark") { draft.files.removeAll { $0.id == file.id } }
+                            .labelStyle(.iconOnly).font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary).frame(width: 36, height: 44).contentShape(.rect)
+                    }
+                    .padding(.leading, 6)
+                    .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 14))
+                }
+            }
+            .padding([.horizontal, .top], 12)
+        }
+        .scrollIndicators(.hidden)
+    }
+
     private var recordingBar: some View {
         HStack(spacing: 10) {
             Button("Cancelar", systemImage: "trash") { recorder.cancel() }
@@ -129,6 +157,24 @@ struct Composer: View {
                 continue
             }
             add(image)
+        }
+    }
+
+    /// The system lends these files only for a moment, so each one is copied.
+    private func add(_ result: Result<[URL], Error>) {
+        guard case let .success(urls) = result else { return problem = "No se pudo abrir el archivo." }
+        for url in urls {
+            let isLent = url.startAccessingSecurityScopedResource()
+            defer { if isLent { url.stopAccessingSecurityScopedResource() } }
+            let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+            let copy = folder.appending(path: url.lastPathComponent)
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try FileManager.default.copyItem(at: url, to: copy)
+                draft.files.append(.init(url: copy))
+            } catch {
+                problem = "No se pudo abrir \(url.lastPathComponent)."
+            }
         }
     }
 

@@ -95,7 +95,7 @@ struct ThreadView: View {
         .safeAreaBar(edge: .bottom, spacing: 0) {
             VStack(spacing: 10) {
                 if let machine = thread as? MachineThread { PermissionStack(thread: machine) }
-                Composer(draft: $draft, isWriting: $isWriting, isResponding: thread.isResponding, acceptsAudio: thread.acceptsAudio, send: send, stop: thread.stop)
+                Composer(draft: $draft, isWriting: $isWriting, isResponding: thread.isResponding, acceptsAudio: thread.acceptsAudio, acceptsFiles: thread.acceptsFiles, send: send, stop: thread.stop)
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 8)

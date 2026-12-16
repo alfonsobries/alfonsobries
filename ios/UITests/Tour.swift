@@ -183,6 +183,48 @@ final class Tour: XCTestCase {
         shot("machine-history", wait: 2)
     }
 
+    /// A file goes to the Mac and another one comes back. Needs "ventas.csv" in
+    /// the simulator's Files.
+    func testMachineFiles() throws {
+        guard settings["TOUR_MACHINE"]?.isEmpty == false else { throw XCTSkip("Needs a companion") }
+        tap("Asistente")
+        tap("Mac de prueba")
+        Thread.sleep(forTimeInterval: 2.5)
+        tap("Agregar foto o archivo")
+        shot("files-menu")
+        tap("Elegir archivos")
+        shot("files-picker", wait: 3)
+        let file = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'ventas'")).firstMatch
+        if !file.waitForExistence(timeout: 3) {
+            app.tabBars.buttons["Explorar"].firstMatch.tap()
+            let local = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'En mi iPhone'")).firstMatch
+            if !file.waitForExistence(timeout: 3), local.exists { local.tap() }
+        }
+        XCTAssertTrue(file.waitForExistence(timeout: 10))
+        file.tap()
+        let open = app.buttons.matching(NSPredicate(format: "label IN {'Open', 'Abrir'}")).firstMatch
+        if open.waitForExistence(timeout: 3) { open.tap() }
+        shot("files-attached", wait: 2)
+        let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        field.tap()
+        field.typeText("Haz una página HTML sencilla con una tabla de estos datos, guárdala como reporte.html y mándamela.")
+        shot("files-draft")
+        tap("Enviar")
+        shot("files-sent", wait: 3)
+        for index in 0 ..< 6 {
+            let allow = app.buttons["Permitir"].firstMatch
+            guard allow.waitForExistence(timeout: 45) else { break }
+            shot("files-permission-\(index)", wait: 0.5)
+            allow.tap()
+        }
+        _ = app.buttons["Copiar"].firstMatch.waitForExistence(timeout: 90)
+        shot("files-received", wait: 1)
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'reporte.html'")).firstMatch
+        XCTAssertTrue(card.exists)
+        card.tap()
+        shot("files-preview", wait: 4)
+    }
+
     /// Every screen at a glance, for checking a look: dark, large text.
     func testGlance() {
         shot("g-chat", wait: 2)

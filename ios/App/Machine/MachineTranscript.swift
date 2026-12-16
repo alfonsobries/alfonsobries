@@ -46,15 +46,45 @@ nonisolated struct MachineTranscript: Sendable {
     /// Where each streamed block landed: message, kind and position.
     private var slots: [String: Int] = [:]
 
-    mutating func ask(_ text: String, pictures: [ChatMessage.Picture]) -> String {
+    mutating func ask(_ text: String, pictures: [ChatMessage.Picture], files: [ChatMessage.File] = []) -> String {
         let id = UUID().uuidString
         var question = ChatMessage(id: id, role: .user, pictures: pictures)
         question.text = text
+        question.files = files.isEmpty ? nil : files
         messages.append(question)
         slots = [:]
         messages.append(ChatMessage(id: "answer-\(id)", role: .assistant, status: .pending))
         isRunning = true
         return id
+    }
+
+    /// The files now have a place on the Mac, where their cards open them from.
+    mutating func sent(_ question: String) {
+        guard let index = messages.lastIndex(where: { $0.role == .user }) else { return }
+        messages[index] = Self.question(messages[index], question)
+    }
+
+    /// A photo is already on screen, so its file isn't listed.
+    private static func question(_ message: ChatMessage, _ text: String) -> ChatMessage {
+        var message = message
+        let (written, files) = MachineFiles.read(question: text)
+        message.text = written
+        let listed = files.dropLast(min(files.count, message.pictures.count))
+        message.files = listed.isEmpty ? nil : Array(listed)
+        return message
+    }
+
+    /// Cards for the files an answer links.
+    private mutating func collectFiles(at index: Int) {
+        var files = messages[index].files ?? []
+        for (position, part) in messages[index].parts.enumerated() {
+            guard case let .text(text) = part else { continue }
+            let (clean, linked) = MachineFiles.read(answer: text, directory: directory)
+            if linked.isEmpty { continue }
+            messages[index].parts[position] = .text(clean)
+            files += linked.filter { !files.contains($0) }
+        }
+        messages[index].files = files.isEmpty ? nil : files
     }
 
     mutating func fail(_ message: String) {
@@ -75,13 +105,12 @@ nonisolated struct MachineTranscript: Sendable {
             switch entry["type"]?.text {
             case "user":
                 var question = ChatMessage(id: id, role: .user, date: Self.date(entry))
-                question.text = entry["text"]?.text ?? ""
                 if case let .array(files) = entry["files"] {
                     question.pictures = files.enumerated().compactMap { index, file in
                         Self.picture(file["uri"]?.text ?? file["url"]?.text, id: "\(id)-\(index)")
                     }
                 }
-                rebuilt.append(question)
+                rebuilt.append(Self.question(question, entry["text"]?.text ?? ""))
             case "assistant":
                 if rebuilt.last?.role != .assistant { rebuilt.append(ChatMessage(id: id, role: .assistant, date: Self.date(entry))) }
                 let last = rebuilt.count - 1
@@ -109,6 +138,7 @@ nonisolated struct MachineTranscript: Sendable {
             rebuilt[rebuilt.count - 1].status = .pending
         }
         messages = rebuilt
+        for index in messages.indices where messages[index].role == .assistant { collectFiles(at: index) }
         slots = [:]
         if isRunning, let entry = history.last(where: { $0["type"]?.text == "assistant" }) { mapSlots(of: entry) }
     }
@@ -126,6 +156,7 @@ nonisolated struct MachineTranscript: Sendable {
             edit("\(message)-text-\(ordinal)", .text("")) { if case let .text(text) = $0 { $0 = .text(text + (event["delta"] ?? "")) } }
         case "session.text.ended":
             edit("\(message)-text-\(ordinal)", .text("")) { $0 = .text(event["text"] ?? "") }
+            collectFiles(at: messages.count - 1)
         case "session.reasoning.started": slot("\(message)-reasoning-\(ordinal)", .reasoning(""))
         case "session.reasoning.delta":
             edit("\(message)-reasoning-\(ordinal)", .reasoning("")) { if case let .reasoning(text) = $0 { $0 = .reasoning(text + (event["delta"] ?? "")) } }

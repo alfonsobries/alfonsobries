@@ -22,6 +22,8 @@ final class MachineThread: ChatThread {
         super.init(id: session?.id ?? UUID().uuidString, title: session?.title)
     }
 
+    override var acceptsFiles: Bool { true }
+
     override func open() async {
         await machine.refresh()
         guard sessionID != nil else { return }
@@ -38,7 +40,7 @@ final class MachineThread: ChatThread {
 
     override func send(_ draft: Draft) {
         lastDraft = draft
-        pinned = transcript.ask(draft.text.trimmed, pictures: draft.photos.map { .init(id: $0.id.uuidString, local: $0.data) })
+        pinned = transcript.ask(draft.text.trimmed, pictures: draft.photos.map { .init(id: $0.id.uuidString, local: $0.data) }, files: draft.files.map { .init(path: $0.name) })
         publish()
         Task { await deliver(draft) }
     }
@@ -70,19 +72,34 @@ final class MachineThread: ChatThread {
 
     private func deliver(_ draft: Draft) async {
         do {
-            let id = try await session(titled: draft.text.trimmed)
+            var paths: [String] = []
+            for file in draft.files { paths.append(try await machine.upload(file.url, name: file.name)) }
+            // Seeing a photo and having it as a file are two different things.
+            for (index, photo) in draft.photos.enumerated() {
+                let copy = URL.temporaryDirectory.appending(path: "\(photo.id).jpg")
+                try photo.data.write(to: copy)
+                defer { try? FileManager.default.removeItem(at: copy) }
+                paths.append(try await machine.upload(copy, name: "foto-\(index + 1).jpg"))
+            }
+            let question = MachineFiles.question(draft.text.trimmed, sent: paths)
+            transcript.sent(question)
+            publish()
+            let id = try await session(titled: draft.text.trimmed.orNil ?? draft.files.first?.name ?? "")
             listen()
             // The answer starts right after the prompt; being connected first
             // means seeing it from the first word.
             for _ in 0 ..< 30 where !isLive { try await Task.sleep(for: .milliseconds(100)) }
 
-            var body: [String: JSON] = ["text": .string(draft.text.trimmed)]
+            var body: [String: JSON] = ["text": .string(question)]
             if !draft.photos.isEmpty {
                 body["files"] = .array(draft.photos.enumerated().map { index, photo in
                     ["uri": .string("data:image/jpeg;base64,\(photo.data.base64EncodedString())"), "name": .string("foto-\(index + 1).jpg")]
                 })
             }
             _ = try await machine.data("POST", "api/session/\(id)/prompt", body: body, timeout: 60)
+        } catch APIError.rejected(status: 413, message: _) {
+            transcript.fail("El archivo es demasiado grande para mandarlo a la Mac.")
+            publish()
         } catch {
             transcript.fail(error as? APIError == .offline ? "Tu Mac no responde. Revisa que esté despierta y con Tailscale." : "La Mac no aceptó el mensaje.")
             publish()
@@ -97,6 +114,8 @@ final class MachineThread: ChatThread {
         var permissions: [JSON] = [["action": "*", "resource": "*", "effect": .string(machine.isAutomatic ? "allow" : "ask")]]
         if !machine.isAutomatic {
             for action in ["read", "glob", "grep", "list"] { permissions.append(["action": .string(action), "resource": "*", "effect": "allow"]) }
+            // What the phone sent was already meant for it.
+            if let inbox = machine.inbox { permissions.append(["action": "external_directory", "resource": .string(inbox + "/*"), "effect": "allow"]) }
             // Reading is free except for what holds secrets.
             permissions.append(["action": "read", "resource": "*.env*", "effect": "ask"])
         }

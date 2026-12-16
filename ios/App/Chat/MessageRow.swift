@@ -19,6 +19,7 @@ private struct UserMessage: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 8) {
             if !message.pictures.isEmpty { PictureRow(pictures: message.pictures) }
+            if let files = message.files { FileCards(files: files, alignment: .trailing) }
             if let audio = message.audio { AudioNote(audio: audio) }
             if !message.text.isEmpty {
                 Text(message.text)
@@ -54,6 +55,7 @@ private struct AssistantMessage: View {
                 }
             }
 
+            if let files = message.files { FileCards(files: files) }
             if !message.expenses.isEmpty { ExpenseCards(expenses: message.expenses) }
             if message.isWorking, isWaiting { Thinking(activity: message.activity) }
 
