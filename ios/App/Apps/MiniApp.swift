@@ -1,0 +1,46 @@
+import SwiftUI
+
+enum MiniApp: String, CaseIterable, Identifiable {
+    case climate = "aires"
+    case boxes = "cajas"
+    case expenses = "gastos"
+    case translator = "traductor"
+
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .climate: "Aires"
+        case .boxes: "Cajas"
+        case .expenses: "Gastos"
+        case .translator: "Traductor"
+        }
+    }
+
+    var icon: ImageResource {
+        switch self {
+        case .climate: .iconAires
+        case .boxes: .iconCajas
+        case .expenses: .iconGastos
+        case .translator: .iconTraductor
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .climate: .blue
+        case .boxes: .orange
+        case .expenses: .green
+        case .translator: .indigo
+        }
+    }
+}
+
+struct AppIcon: View {
+    let app: MiniApp
+    var size: CGFloat = 64
+
+    var body: some View {
+        Image(app.icon).resizable().scaledToFit().frame(width: size, height: size).clipShape(.rect(cornerRadius: size * 0.235, style: .continuous))
+    }
+}

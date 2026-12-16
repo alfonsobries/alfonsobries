@@ -113,8 +113,17 @@ class Chat extends Model
 
     private function excerpt(?HomeMessage $message, int $length): ?string
     {
-        $text = Str::squish($message?->spokenText() ?? '');
+        $text = Str::squish($this->withoutMarkdown($message?->spokenText() ?? ''));
 
         return $text === '' ? null : Str::limit($text, $length);
+    }
+
+    private function withoutMarkdown(string $text): string
+    {
+        return (string) preg_replace(
+            ['/```.*?(```|$)/s', '/!?\[([^\]]*)\]\([^)]*\)/', '/^\s{0,3}(#{1,6}|>|[-*+])\s+/m', '/\*\*|__|`/'],
+            [' ', '$1', '', ''],
+            $text,
+        );
     }
 }

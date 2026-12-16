@@ -31,6 +31,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.app
         TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     info:
@@ -97,7 +99,17 @@ targets:
     sources: [Tests]
     dependencies: [{ target: Alfonso }]
     settings: { base: { GENERATE_INFOPLIST_FILE: YES } }
+  AlfonsoTour:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies: [{ target: Alfonso }]
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES, TEST_TARGET_NAME: Alfonso, SWIFT_VERSION: "5.0" } }
 schemes:
+  Tour:
+    build: { targets: { Alfonso: all, AlfonsoTour: [test] } }
+    test:
+      targets: [AlfonsoTour]
   Alfonso:
     build: { targets: { Alfonso: all, AlfonsoTests: [test] } }
     test: { targets: [AlfonsoTests] }

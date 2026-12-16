@@ -1,0 +1,215 @@
+import Foundation
+
+nonisolated struct MachineSession: Codable, Identifiable, Equatable, Sendable {
+    struct Time: Codable, Equatable, Sendable { let created: Double; let updated: Double }
+    struct Location: Codable, Equatable, Sendable { let directory: String }
+
+    let id: String
+    var title: String?
+    let time: Time
+    let location: Location?
+
+    var updated: Date { Date(timeIntervalSince1970: time.updated / 1000) }
+    var folder: String? { location.map { URL(filePath: $0.directory).lastPathComponent } }
+}
+
+/// Alfonso's Mac: the companion that turns the local model on and off, and the
+/// OpenCode server that chats and runs commands. Both are only reachable over
+/// the private network, with the password the pairing code carried.
+@Observable
+final class Machine {
+    static let shared = Machine()
+
+    nonisolated struct Pairing: Codable, Equatable, Sendable {
+        static let vaultKey = "machine-pairing"
+        let url: URL
+        let password: String
+        let name: String
+
+        /// `alfonsobries://machine?url=…&password=…&name=…`
+        init?(_ link: URL) {
+            let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            func value(_ name: String) -> String? { items.first { $0.name == name }?.value?.orNil }
+            guard let address = value("url"), let url = URL(string: address), let password = value("password"), Self.isTrusted(url) else { return nil }
+            self.url = url
+            self.password = password
+            name = value("name") ?? "Mi Mac"
+        }
+
+        /// Plain HTTP only inside the private network, which encrypts it.
+        static func isTrusted(_ url: URL) -> Bool {
+            guard let host = url.host() else { return false }
+            if url.scheme == "https" { return true }
+            guard url.scheme == "http" else { return false }
+            #if DEBUG
+            if host == "127.0.0.1" { return true }
+            #endif
+            return host.hasSuffix(".ts.net")
+        }
+    }
+
+    enum Reach: Equatable { case unknown, unreachable, rejected, connected }
+    enum Model: String, Decodable, Sendable { case off, starting, on }
+
+    nonisolated struct Project: Decodable, Identifiable, Hashable, Sendable {
+        let path: String
+        let name: String
+        var id: String { path }
+    }
+
+    private(set) var pairing: Pairing?
+    private(set) var reach: Reach = .unknown
+    private(set) var model: Model = .off
+    private(set) var projects: [Project] = []
+    private(set) var sessions: [MachineSession] = []
+    private(set) var isSwitching = false
+    var problem: String?
+    /// Which folder new chats work in, and whether they ask before acting.
+    var project: Project? { didSet { UserDefaults.standard.set(project?.path, forKey: "machine.project") } }
+    var isAutomatic = false
+
+    var isPaired: Bool { pairing != nil }
+
+    @ObservationIgnored private let urlSession: URLSession
+
+    private init() {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 12
+        urlSession = URLSession(configuration: configuration)
+        pairing = Vault.get(Pairing.vaultKey).flatMap { try? JSONDecoder().decode(Pairing.self, from: Data($0.utf8)) }
+        #if DEBUG
+        if let link = ProcessInfo.processInfo.environment["MACHINE_LINK"].flatMap(URL.init(string:)) { pairing = Pairing(link) }
+        #endif
+    }
+
+    func pair(with link: URL) {
+        guard let pairing = Pairing(link) else {
+            problem = "Ese código no es de tu Mac. Genera uno nuevo con el compañero."
+            return
+        }
+        self.pairing = pairing
+        reach = .unknown
+        Vault.set((try? JSONEncoder().encode(pairing)).map { String(decoding: $0, as: UTF8.self) }, for: Pairing.vaultKey)
+        Task { await refresh() }
+    }
+
+    func unpair() {
+        Vault.set(nil, for: Pairing.vaultKey)
+        pairing = nil
+        reach = .unknown
+        sessions = []
+        projects = []
+        project = nil
+    }
+
+    private nonisolated struct Status: Decodable, Sendable { let model: Model; let projects: [Project] }
+
+    func refresh() async {
+        guard isPaired else { return }
+        do {
+            let status = try JSONDecoder().decode(Status.self, from: await data("GET", "companion/status"))
+            reach = .connected
+            model = status.model
+            projects = status.projects
+            if project == nil || !projects.contains(project!) {
+                let saved = UserDefaults.standard.string(forKey: "machine.project")
+                project = projects.first { $0.path == saved } ?? projects.first
+            }
+        } catch APIError.unauthorized {
+            reach = .rejected
+        } catch is CancellationError {
+        } catch {
+            reach = .unreachable
+        }
+    }
+
+    func switchModel(on: Bool) async {
+        guard !isSwitching else { return }
+        isSwitching = true
+        defer { isSwitching = false }
+        problem = nil
+        if on { model = .starting }
+
+        do {
+            _ = try await data("POST", "companion/model/\(on ? "start" : "stop")", timeout: 200)
+            await refresh()
+        } catch {
+            await refresh()
+            problem = reach == .connected ? (on ? "El modelo no arrancó. Revisa `ia log` en la Mac." : "No se pudo apagar el modelo.") : "Tu Mac dejó de responder."
+        }
+    }
+
+    private nonisolated struct List<Item: Decodable & Sendable>: Decodable, Sendable { let data: [Item] }
+
+    func refreshSessions() async {
+        guard let list = try? JSONDecoder().decode(List<MachineSession>.self, from: await data("GET", "api/session", query: ["limit": "60"])) else { return }
+        sessions = list.data.sorted { $0.time.updated > $1.time.updated }
+    }
+
+    func rename(_ session: MachineSession, to title: String) async throws {
+        _ = try await data("PATCH", "api/session/\(session.id)", body: ["title": .string(title)])
+        if let index = sessions.firstIndex(where: { $0.id == session.id }) { sessions[index].title = title }
+    }
+
+    func delete(_ session: MachineSession) async throws {
+        _ = try await data("DELETE", "api/session/\(session.id)")
+        sessions.removeAll { $0.id == session.id }
+    }
+
+    func data(_ method: String, _ path: String, query: [String: String] = [:], body: [String: JSON]? = nil, timeout: TimeInterval? = nil) async throws -> Data {
+        let request = try request(method, path, query: query, body: body, timeout: timeout)
+        let (data, response): (Data, URLResponse)
+        do {
+            (data, response) = try await urlSession.data(for: request)
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        } catch {
+            throw APIError.offline
+        }
+
+        switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
+        case 200 ..< 300: return data
+        case 401: throw APIError.unauthorized
+        case 502, 503, 504: throw APIError.offline
+        case let status: throw APIError.rejected(status: status, message: nil)
+        }
+    }
+
+    /// Everything the server reports, as it happens.
+    func events() async throws -> AsyncThrowingStream<MachineEvent, Error> {
+        var request = try request("GET", "api/event", timeout: 90)
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        let (bytes, response) = try await urlSession.bytes(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw APIError.offline }
+
+        return AsyncThrowingStream { continuation in
+            let task = Task.detached {
+                do {
+                    for try await line in bytes.lines {
+                        if let event = MachineEvent(line: line) { continuation.yield(event) }
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    private func request(_ method: String, _ path: String, query: [String: String] = [:], body: [String: JSON]? = nil, timeout: TimeInterval? = nil) throws -> URLRequest {
+        guard let pairing else { throw APIError.unauthorized }
+        var url = pairing.url.appending(path: path)
+        if !query.isEmpty { url.append(queryItems: query.map { URLQueryItem(name: $0, value: $1) }) }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        if let timeout { request.timeoutInterval = timeout }
+        let credentials = Data("opencode:\(pairing.password)".utf8).base64EncodedString()
+        request.setValue("Basic \(credentials)", forHTTPHeaderField: "Authorization")
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONEncoder().encode(body)
+        }
+        return request
+    }
+}

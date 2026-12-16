@@ -1,2 +1,48 @@
 import SwiftUI
-@main struct AlfonsoApp: App { var body: some Scene { WindowGroup { Text("Hola") } } }
+import UserNotifications
+
+@main
+struct AlfonsoApp: App {
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
+    @Environment(\.scenePhase) private var phase
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environment(Session.shared)
+                .environment(Router.shared)
+                .environment(Machine.shared)
+                .environment(\.locale, Format.locale)
+                .tint(Color(.label))
+                .onOpenURL { Router.shared.open($0) }
+                .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                    if let url = activity.webpageURL { Router.shared.open(url) }
+                }
+        }
+        .onChange(of: phase) { _, phase in
+            switch phase {
+            case .active:
+                Session.shared.realtime?.start()
+                PresenceMonitor.shared.check()
+                Task { await PresenceMonitor.shared.syncHome() }
+            case .background:
+                Session.shared.realtime?.stop()
+            default: break
+            }
+        }
+    }
+}
+
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        UNUserNotificationCenter.current().delegate = Push.shared
+        // Crossing the house's limits can launch the app with no screen, so
+        // the session and the location manager start here and not in a view.
+        Session.shared.restore()
+        return true
+    }
+
+    func application(_: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Push.shared.store(deviceToken)
+    }
+}

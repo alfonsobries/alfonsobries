@@ -1,0 +1,127 @@
+import XCTest
+
+/// Walks the app against a local API and leaves a screenshot of every stop.
+/// Takes its settings from the environment: TOUR_API, TOUR_TOKEN, TOUR_OUT.
+final class Tour: XCTestCase {
+    private let app = XCUIApplication()
+    private let settings = ProcessInfo.processInfo.environment
+
+    override func setUpWithError() throws {
+        continueAfterFailure = true
+        guard let api = settings["TOUR_API"], let token = settings["TOUR_TOKEN"] else { throw XCTSkip("Needs a local API") }
+        app.launchEnvironment = ["API_URL": api, "API_TOKEN": token, "MACHINE_LINK": settings["TOUR_MACHINE"] ?? ""]
+        if settings["TOUR_LARGE"] != nil { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"] }
+        app.launch()
+    }
+
+    private func shot(_ name: String, wait: TimeInterval = 0.8) {
+        Thread.sleep(forTimeInterval: wait)
+        let url = URL(filePath: settings["TOUR_OUT"] ?? NSTemporaryDirectory()).appending(path: "\(name).png")
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: url)
+    }
+
+    private func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        let found = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+        let element = found.waitForExistence(timeout: 6) ? found : app.buttons[label].firstMatch
+        guard element.exists else { return XCTFail("No \(label)", file: file, line: line) }
+        element.tap()
+    }
+
+    private func openApp(_ name: String) {
+        app.tabBars.buttons["Apps"].tap()
+        let icon = app.buttons[name].firstMatch
+        XCTAssertTrue(icon.waitForExistence(timeout: 5))
+        icon.tap()
+    }
+
+    func testChat() {
+        shot("chat-empty", wait: 2.5)
+        tap("Chats")
+        shot("chat-history", wait: 1.5)
+        app.staticTexts["Fin de semana en Oaxaca"].firstMatch.tap()
+        shot("chat-thread", wait: 2)
+        tap("Chats")
+        app.staticTexts["Script de respaldo"].firstMatch.tap()
+        shot("chat-code", wait: 2.5)
+        tap("Chat nuevo")
+        let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        field.tap()
+        field.typeText("Gasté 85 en un café y 420 en el súper")
+        shot("chat-typing")
+        tap("Enviar")
+        shot("chat-sending", wait: 0.6)
+        XCTAssertTrue(app.buttons["Copiar"].firstMatch.waitForExistence(timeout: 60))
+        shot("chat-expenses", wait: 1)
+        field.tap()
+        field.typeText("Dame una tabla con 3 ideas de cena, tiempo y costo, y luego explica la primera paso a paso")
+        tap("Enviar")
+        shot("chat-stream-1", wait: 4)
+        shot("chat-stream-2", wait: 2)
+        shot("chat-stream-3", wait: 12)
+    }
+
+    func testApps() {
+        app.tabBars.buttons["Apps"].tap()
+        shot("apps", wait: 3)
+        tap("Ajustes")
+        shot("settings", wait: 1.5)
+        tap("Cerrar")
+    }
+
+    func testClimate() {
+        openApp("Aires")
+        shot("climate", wait: 2)
+        app.swipeUp()
+        shot("climate-automation", wait: 1)
+        app.swipeDown()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sala'")).firstMatch.tap()
+        shot("climate-unit", wait: 1.5)
+        app.swipeUp()
+        shot("climate-unit-2")
+    }
+
+    func testBoxes() {
+        openApp("Cajas")
+        shot("boxes", wait: 2)
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Navidad'")).firstMatch.tap()
+        shot("box", wait: 1.8)
+        tap("Guardar algo")
+        shot("box-add", wait: 1.5)
+        tap("Cancelar")
+        app.navigationBars.buttons.firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1)
+        tap("Imprimir etiquetas")
+        shot("labels", wait: 2)
+        tap("Cerrar")
+        tap("Caja nueva")
+        shot("box-new", wait: 1.5)
+        tap("Cancelar")
+        let search = app.searchFields.firstMatch
+        search.tap()
+        search.typeText("hdmi")
+        shot("boxes-search", wait: 1)
+    }
+
+    func testExpenses() {
+        openApp("Gastos")
+        shot("expenses", wait: 2.5)
+        app.swipeUp()
+        shot("expenses-list")
+        app.cells.element(boundBy: 3).tap()
+        shot("expense", wait: 1.5)
+        tap("Cancelar")
+        tap("Nuevo gasto")
+        shot("expense-new", wait: 1.5)
+    }
+
+    func testTranslator() {
+        openApp("Traductor")
+        shot("translator", wait: 1.5)
+        let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        field.tap()
+        field.typeText("Oye, se me complicó la junta, ¿la podemos mover para el jueves?")
+        tap("Traducir")
+        XCTAssertTrue(app.buttons["Copiar"].firstMatch.waitForExistence(timeout: 60))
+        shot("translator-done", wait: 1)
+    }
+}
