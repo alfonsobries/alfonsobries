@@ -115,6 +115,7 @@ private struct ModelPicker: View {
 private struct MachineSettings: View {
     @Environment(Machine.self) private var machine
     @State private var isScanning = false
+    @State private var isConfirmingStop = false
 
     private var reach: String {
         switch machine.reach {
@@ -131,7 +132,7 @@ private struct MachineSettings: View {
             if machine.isPaired {
                 Section {
                     LabeledContent("Conexión", value: reach)
-                    Toggle(isOn: Binding { machine.model != .off } set: { on in Task { await machine.switchModel(on: on) } }) {
+                    Toggle(isOn: Binding { machine.model != .off } set: { on in if on { Task { await machine.switchModel(on: true) } } else { isConfirmingStop = true } }) {
                         HStack { Text("Modelo local"); if machine.isSwitching { ProgressView().controlSize(.small) } }
                     }
                     .tint(.green).disabled(machine.reach != .connected || machine.isSwitching)
@@ -145,6 +146,9 @@ private struct MachineSettings: View {
             }
         }
         .navigationTitle("Mi Mac").navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("¿Apagar el modelo?", isPresented: $isConfirmingStop, titleVisibility: .visible) {
+            Button("Apagar", role: .destructive) { Task { await machine.switchModel(on: false) } }
+        } message: { Text("Se corta lo que lo esté usando, también en la Mac.") }
         .sheet(isPresented: $isScanning) { CodeScanner { text in if let url = URL(string: text) { machine.pair(with: url) } } }
         .refreshable { await machine.refresh() }
         .task { await machine.refresh() }

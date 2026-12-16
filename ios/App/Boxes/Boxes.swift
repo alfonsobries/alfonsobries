@@ -45,7 +45,6 @@ final class BoxStore {
         boxes = cache.read([Box].self, "boxes") ?? []
     }
 
-    var itemCount: Int { boxes.reduce(0) { $0 + $1.count } }
     var locations: [String] { Array(Set(boxes.compactMap { $0.location?.orNil })).sorted { $0.localizedCompare($1) == .orderedAscending } }
 
     func box(_ token: String) -> Box? { boxes.first { $0.token == token } }
