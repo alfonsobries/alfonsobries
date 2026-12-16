@@ -19,7 +19,9 @@ struct ItemEditor: View {
     @State private var work: Task<Void, Never>?
     @State private var isCutting = false
     @State private var isNaming = false
-    @State private var wasLifted = true
+    @State private var wasLifted = false
+    /// The person chose to keep the background.
+    @State private var isWhole = false
     @State private var isTakingPhoto = false
     @State private var picked: PhotosPickerItem?
     @State private var isSaving = false
@@ -67,7 +69,7 @@ struct ItemEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button(saved > 0 ? "Listo" : "Cancelar", systemImage: "xmark") { dismiss() } }
                 if item != nil { ToolbarItem(placement: .confirmationAction) { Button("Guardar", systemImage: "checkmark") { Task { await save(andContinue: false) } }.disabled(!isReady) } }
             }
-            .safeAreaInset(edge: .bottom) { if item == nil { addButtons } }
+            .safeAreaBar(edge: .bottom) { if item == nil { addButtons } }
             .fullScreenCover(isPresented: $isTakingPhoto) { Camera { use($0) }.ignoresSafeArea() }
             .onChange(of: picked) { _, choice in
                 guard let choice else { return }
@@ -103,7 +105,7 @@ struct ItemEditor: View {
             HStack(spacing: 10) {
                 if Camera.isAvailable { Button("Tomar foto", systemImage: "camera") { isTakingPhoto = true } }
                 PhotosPicker(selection: $picked, matching: .images) { Label("Elegir", systemImage: "photo") }
-                if let photo, !isCutting { Button(wasLifted ? "Foto completa" : "Recortar", systemImage: wasLifted ? "square" : "scissors") { cut(photo, lifting: !wasLifted) } }
+                if let photo, !isCutting, wasLifted || isWhole { Button(wasLifted ? "Foto completa" : "Recortar", systemImage: wasLifted ? "square" : "scissors") { cut(photo, lifting: !wasLifted) } }
             }
             .font(.subheadline).buttonStyle(.bordered).buttonBorderShape(.capsule)
         }
@@ -119,7 +121,7 @@ struct ItemEditor: View {
             }
             .disabled(!isReady)
         }
-        .padding(.horizontal, 16).padding(.bottom, 8)
+        .padding(.horizontal, 16).padding(.vertical, 8)
         .animation(.snappy, value: saved)
     }
 
@@ -141,7 +143,8 @@ struct ItemEditor: View {
             isCutting = false
             guard let result else { return problem = "Esa foto no se pudo recortar. Prueba con otra." }
             sticker = UIImage(data: result.data)
-            wasLifted = lifting
+            wasLifted = result.lifted
+            isWhole = !lifting
 
             let store = store
             let sending = Task { try await store.upload(result.data) }

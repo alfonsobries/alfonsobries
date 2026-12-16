@@ -138,9 +138,9 @@ struct BoxCard: View {
             .frame(maxWidth: .infinity).frame(height: 98)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(box.items.contains { $0.stickerUrl != nil } ? "\(box.emoji) \(box.name)" : box.name).font(.headline).lineLimit(1)
-                Text(box.location ?? " ").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                Text(box.count == 0 ? "Vacía" : box.count == 1 ? "1 cosa" : "\(box.count) cosas").font(.footnote).foregroundStyle(.tertiary)
+                Text(box.items.contains { $0.stickerUrl != nil } ? "\(box.emoji) \(box.name)" : box.name).font(.headline).lineLimit(1).minimumScaleFactor(0.82)
+                Text([box.location, box.count == 0 ? "Vacía" : "\(box.count)"].compactMap(\.self).joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    .accessibilityLabel([box.location, box.count == 1 ? "1 cosa" : "\(box.count) cosas"].compactMap(\.self).joined(separator: ", "))
             }
         }
         .padding(16)

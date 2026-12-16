@@ -2,6 +2,7 @@ import Foundation
 
 /// A chat with the local model on the Mac. The conversation lives there:
 /// nothing said here goes through the family API.
+@Observable
 final class MachineThread: ChatThread {
     private(set) var sessionID: String?
     private(set) var folder: String?
@@ -17,6 +18,7 @@ final class MachineThread: ChatThread {
         self.machine = machine
         sessionID = session?.id
         folder = session?.folder
+        transcript.directory = session?.location?.directory
         super.init(id: session?.id ?? UUID().uuidString, title: session?.title)
     }
 
@@ -104,21 +106,26 @@ final class MachineThread: ChatThread {
         let created = try JSONDecoder().decode(Created.self, from: await machine.data("POST", "api/session", body: body)).data
         sessionID = created.id
         folder = created.folder
+        transcript.directory = created.location?.directory
         self.title = title
         return created.id
     }
 
+    private func loadPermissions() async {
+        nonisolated struct Requests: Decodable, Sendable { let data: [JSON] }
+        guard let sessionID, let data = try? await machine.data("GET", "api/session/\(sessionID)/permission"),
+              let requests = try? JSONDecoder().decode(Requests.self, from: data), transcript.isRunning else { return }
+        transcript.setPermissions(requests.data.compactMap(MachinePermission.init))
+    }
+
     private func reload() async {
         nonisolated struct History: Decodable, Sendable { let data: [JSON] }
-        nonisolated struct Requests: Decodable, Sendable { let data: [JSON] }
         guard let sessionID else { return }
 
         do {
             let history = try JSONDecoder().decode(History.self, from: await machine.data("GET", "api/session/\(sessionID)/message", query: ["order": "asc", "limit": "200"]))
             transcript.load(history.data)
-            if transcript.isRunning, let requests = try? JSONDecoder().decode(Requests.self, from: await machine.data("GET", "api/session/\(sessionID)/permission")) {
-                transcript.setPermissions(requests.data.compactMap(MachinePermission.init))
-            }
+            await loadPermissions()
             phase = .idle
             publish()
         } catch is CancellationError {

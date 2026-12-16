@@ -65,6 +65,7 @@ final class ChatStore {
             guard !Task.isCancelled else { return }
             chats = fresh
             problem = nil
+            if thread.title == nil { thread.title = fresh.first { $0.id == thread.id }?.title }
             if search.isEmpty { cache.write(fresh, "list") }
         } catch is CancellationError {
         } catch {

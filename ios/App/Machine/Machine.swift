@@ -36,11 +36,9 @@ final class Machine {
             name = value("name") ?? "Mi Mac"
         }
 
-        /// Plain HTTP only inside the private network, which encrypts it.
+        /// Only the private network, which encrypts plain HTTP on its own.
         static func isTrusted(_ url: URL) -> Bool {
-            guard let host = url.host() else { return false }
-            if url.scheme == "https" { return true }
-            guard url.scheme == "http" else { return false }
+            guard let host = url.host(), url.scheme == "http" || url.scheme == "https" else { return false }
             #if DEBUG
             if host == "127.0.0.1" { return true }
             #endif

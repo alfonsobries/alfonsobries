@@ -130,7 +130,7 @@ private struct ClimateUnitScreen: View {
             let limits = unit.capabilities
             ScrollView {
                 VStack(spacing: 26) {
-                    TemperatureDial(value: state.targetTemperature, limits: limits, indoor: state.indoorTemperature, isOn: state.power) { target in
+                    TemperatureDial(value: state.targetTemperature, limits: limits, indoor: state.indoorTemperature, isOn: state.power, color: ClimateLabel.color(state.mode)) { target in
                         store.change(id, ["target_temperature": .double(target)]) { $0.targetTemperature = target }
                     }
                     .padding(.top, 8)
@@ -139,6 +139,8 @@ private struct ClimateUnitScreen: View {
                         Label(state.power ? "Apagar" : "Prender", systemImage: "power").font(.headline).frame(minWidth: 130, minHeight: 34)
                     }
                     .modifier(PowerStyle(isOn: state.power))
+                    // It fits in the opening at the bottom of the dial.
+                    .padding(.top, -70)
                     .sensoryFeedback(.impact, trigger: state.power)
 
                     VStack(spacing: 22) {
@@ -152,7 +154,7 @@ private struct ClimateUnitScreen: View {
                                     }
                                     .foregroundStyle(isSelected ? .white : .primary)
                                     .frame(maxWidth: .infinity, minHeight: 70)
-                                    .background(isSelected ? AnyShapeStyle(.blue) : AnyShapeStyle(Color(.secondarySystemGroupedBackground)), in: .rect(cornerRadius: 18))
+                                    .background(isSelected ? AnyShapeStyle(ClimateLabel.color(key)) : AnyShapeStyle(Color(.secondarySystemGroupedBackground)), in: .rect(cornerRadius: 18))
                                 }
                                 .buttonStyle(.pressable)
                                 .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -226,6 +228,7 @@ private struct TemperatureDial: View {
     let limits: ClimateUnit.Capabilities
     let indoor: Double?
     let isOn: Bool
+    let color: Color
     let change: (Double) -> Void
 
     private let start = 135.0
@@ -238,7 +241,7 @@ private struct TemperatureDial: View {
         ZStack {
             Circle().trim(from: 0, to: sweep / 360).stroke(Color(.tertiarySystemFill), style: .init(lineWidth: width, lineCap: .round)).rotationEffect(.degrees(start))
             Circle().trim(from: 0, to: max(0.001, fraction * sweep / 360))
-                .stroke(AngularGradient(colors: [.cyan, .blue], center: .center, startAngle: .degrees(0), endAngle: .degrees(sweep)), style: .init(lineWidth: width, lineCap: .round))
+                .stroke(AngularGradient(colors: [color.mix(with: .white, by: 0.45), color], center: .center, startAngle: .degrees(0), endAngle: .degrees(sweep)), style: .init(lineWidth: width, lineCap: .round))
                 .rotationEffect(.degrees(start))
                 .opacity(isOn ? 1 : 0)
             if isOn {

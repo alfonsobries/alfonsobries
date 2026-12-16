@@ -96,7 +96,7 @@ targets:
   AlfonsoTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [Tests]
+    sources: [{ path: Tests, excludes: [Fixtures] }, { path: Tests/Fixtures, type: folder, buildPhase: resources }]
     dependencies: [{ target: Alfonso }]
     settings: { base: { GENERATE_INFOPLIST_FILE: YES } }
   AlfonsoTour:

@@ -31,6 +31,10 @@ struct ChatScreen: View {
         .onChange(of: phase) { _, phase in
             if phase == .active { Task { await store.thread.open() } }
         }
+        .onChange(of: store.thread.isResponding) { _, isResponding in
+            // A name announced while the connection was down still has to show.
+            if !isResponding, store.thread.title == nil { Task { try? await Task.sleep(for: .seconds(2)); await store.refresh() } }
+        }
         .onChange(of: machine.isPaired) { _, isPaired in if !isPaired { store.leaveMachine() } }
     }
 }
@@ -60,7 +64,7 @@ private struct ChatTitle: View {
             VStack(spacing: 0) {
                 Text(store.thread.isNew ? "Asistente" : store.thread.title ?? "Chat").font(.headline).lineLimit(1)
                 if let folder = (store.thread as? MachineThread)?.folder {
-                    Label(folder, systemImage: "desktopcomputer").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    Label(folder, systemImage: "desktopcomputer").labelStyle(.titleAndIcon).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             .frame(maxWidth: 210)
@@ -158,6 +162,9 @@ struct ThreadView: View {
                     // The new turn has to exist before there is something to scroll to.
                     try? await Task.sleep(for: .milliseconds(80))
                     withAnimation(.smooth(duration: 0.45)) { proxy.scrollTo(Place.turn, anchor: .top) }
+                    // While the keyboard leaves there isn't room to get there.
+                    try? await Task.sleep(for: .milliseconds(480))
+                    withAnimation(.smooth(duration: 0.25)) { proxy.scrollTo(Place.turn, anchor: .top) }
                 }
             }
             .overlay(alignment: .bottom) {

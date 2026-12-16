@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 nonisolated struct ClimateUnit: Codable, Identifiable, Equatable, Sendable {
     struct State: Codable, Equatable, Sendable {
@@ -190,6 +191,16 @@ final class ClimateStore {
 }
 
 nonisolated enum ClimateLabel {
+    static func color(_ mode: String) -> Color {
+        switch mode {
+        case "heat": .orange
+        case "dry": .teal
+        case "fan": .mint
+        case "auto": .indigo
+        default: .blue
+        }
+    }
+
     static func mode(_ key: String) -> (name: String, icon: String) {
         switch key {
         case "cool": ("Frío", "snowflake")

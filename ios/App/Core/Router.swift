@@ -29,11 +29,6 @@ final class Router {
 
         guard url.scheme == "alfonsobries" else { return }
 
-        if url.host() == "machine" {
-            Machine.shared.pair(with: url)
-            return
-        }
-
         if let app = MiniApp(rawValue: url.host() ?? "") { show(app) }
     }
 

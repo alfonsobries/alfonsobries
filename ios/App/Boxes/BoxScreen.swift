@@ -21,7 +21,7 @@ struct BoxScreen: View {
                     VStack(spacing: 6) {
                         Text(box.emoji).font(.system(size: 72))
                         Text(box.name).font(.largeTitle.weight(.bold)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
-                        if let location = box.location { Label(location, systemImage: "mappin.and.ellipse").foregroundStyle(.secondary) }
+                        if let location = box.location { Label(location, systemImage: "mappin").foregroundStyle(.secondary) }
                     }
                     .frame(maxWidth: .infinity)
 
@@ -49,7 +49,7 @@ struct BoxScreen: View {
             .background(Color(.systemGroupedBackground))
             .refreshable { await store.refresh() }
             .navigationBarTitleDisplayMode(.inline)
-            .safeAreaInset(edge: .bottom) {
+            .safeAreaBar(edge: .bottom) {
                 Button { sheet = .add } label: { Label("Guardar algo", systemImage: "camera.fill").font(.headline).frame(maxWidth: .infinity, minHeight: 40) }
                     .buttonStyle(.glassProminent).tint(.orange).padding(.horizontal, 24).padding(.bottom, 8)
             }

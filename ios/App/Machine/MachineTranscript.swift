@@ -18,12 +18,20 @@ nonisolated struct MachinePermission: Identifiable, Equatable, Sendable {
     let id: String
     let action: String
     let resources: [String]
+    /// For edits, the lines that go and the lines that come.
+    let changes: [String]
 
     init?(_ data: JSON) {
         guard let id = data["id"]?.text, let action = data["action"]?.text else { return nil }
         self.id = id
         self.action = action
         if case let .array(items) = data["resources"] { resources = items.compactMap(\.text) } else { resources = [] }
+        if case let .array(files) = data["metadata"]?["files"] {
+            changes = files.flatMap { ($0["patch"]?.text ?? "").components(separatedBy: "\n") }
+                .filter { ($0.hasPrefix("+") && !$0.hasPrefix("+++")) || ($0.hasPrefix("-") && !$0.hasPrefix("---")) }
+        } else {
+            changes = []
+        }
     }
 }
 
@@ -33,6 +41,8 @@ nonisolated struct MachineTranscript: Sendable {
     private(set) var messages: [ChatMessage] = []
     private(set) var permissions: [MachinePermission] = []
     private(set) var isRunning = false
+    /// Where the Mac works, so paths inside of it read short.
+    var directory: String?
     /// Where each streamed block landed: message, kind and position.
     private var slots: [String: Int] = [:]
 
@@ -75,7 +85,7 @@ nonisolated struct MachineTranscript: Sendable {
             case "assistant":
                 if rebuilt.last?.role != .assistant { rebuilt.append(ChatMessage(id: id, role: .assistant, date: Self.date(entry))) }
                 let last = rebuilt.count - 1
-                if case let .array(content) = entry["content"] { rebuilt[last].parts += content.compactMap(Self.part) }
+                if case let .array(content) = entry["content"] { rebuilt[last].parts += content.compactMap(part) }
                 if let error = entry["error"] {
                     rebuilt[last].status = .failed
                     rebuilt[last].error = error["message"]?.text
@@ -123,7 +133,9 @@ nonisolated struct MachineTranscript: Sendable {
             edit("\(message)-reasoning-\(ordinal)", .reasoning("")) { $0 = .reasoning(event["text"] ?? "") }
         case "session.tool.input.started":
             slot("tool-\(event["id"] ?? "")", .tool(.init(id: event["id"] ?? "", name: event["name"] ?? "", input: "", output: "", state: .running)))
-        case "session.tool.called": tool(event) { $0.input = Self.summary(event.data["input"]) }
+        case "session.tool.called":
+            let input = short(Self.summary(event.data["input"]))
+            tool(event) { $0.input = input }
         case "session.tool.success":
             tool(event) { $0.state = .done; $0.output = Self.output(event.data["content"]) }
         case "session.tool.failed":
@@ -158,6 +170,11 @@ nonisolated struct MachineTranscript: Sendable {
         }
     }
 
+    private func short(_ text: String) -> String {
+        guard let directory, !directory.isEmpty else { return text }
+        return text.replacingOccurrences(of: directory + "/", with: "")
+    }
+
     @discardableResult
     private mutating func slot(_ key: String, _ initial: ChatMessage.Part) -> Int {
         ensureAnswer()
@@ -186,7 +203,7 @@ nonisolated struct MachineTranscript: Sendable {
     /// After a reload mid-answer, later pieces still have to find their block.
     private mutating func mapSlots(of entry: JSON) {
         guard let id = entry["id"]?.text, case let .array(content) = entry["content"], let last = messages.last else { return }
-        let offset = last.parts.count - content.compactMap(Self.part).count
+        let offset = last.parts.count - content.compactMap(part).count
         var counts = ["text": 0, "reasoning": 0]
         for (index, item) in content.enumerated() {
             let type = item["type"]?.text ?? ""
@@ -199,7 +216,7 @@ nonisolated struct MachineTranscript: Sendable {
         }
     }
 
-    private static func part(_ item: JSON) -> ChatMessage.Part? {
+    private func part(_ item: JSON) -> ChatMessage.Part? {
         switch item["type"]?.text {
         case "text": return .text(item["text"]?.text ?? "")
         case "reasoning": return .reasoning(item["text"]?.text ?? "")
@@ -211,8 +228,8 @@ nonisolated struct MachineTranscript: Sendable {
             default: .running
             }
             return .tool(.init(
-                id: item["id"]?.text ?? UUID().uuidString, name: item["name"]?.text ?? "", input: summary(state?["input"]),
-                output: state?["error"]?["message"]?.text ?? output(state?["content"]), state: status
+                id: item["id"]?.text ?? UUID().uuidString, name: item["name"]?.text ?? "", input: short(Self.summary(state?["input"])),
+                output: state?["error"]?["message"]?.text ?? Self.output(state?["content"]), state: status
             ))
         default: return nil
         }

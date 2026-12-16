@@ -96,8 +96,16 @@ struct PermissionStack: View {
                     if thread.permissions.count > 1 { Text("1 de \(thread.permissions.count)").font(.caption).foregroundStyle(.secondary) }
                 }
                 ScrollView {
-                    Text(request.resources.joined(separator: "\n")).font(.footnote.monospaced()).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(request.resources.joined(separator: "\n")).textSelection(.enabled).padding(.bottom, request.changes.isEmpty ? 0 : 4)
+                        ForEach(Array(request.changes.enumerated()), id: \.offset) { _, line in
+                            Text(line).foregroundStyle(line.hasPrefix("+") ? .green : .red)
+                        }
+                    }
+                    .font(.footnote.monospaced())
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .scrollIndicatorsFlash(onAppear: true)
                 .frame(maxHeight: 140)
                 .fixedSize(horizontal: false, vertical: true)
 

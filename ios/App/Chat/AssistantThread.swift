@@ -2,6 +2,7 @@ import Foundation
 
 /// A chat with the family assistant. Answers arrive in pieces over the live
 /// connection; asking for the message covers whatever the connection missed.
+@Observable
 final class AssistantThread: ChatThread {
     @ObservationIgnored private let api: API
     @ObservationIgnored private let realtime: Realtime

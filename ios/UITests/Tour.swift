@@ -124,4 +124,54 @@ final class Tour: XCTestCase {
         XCTAssertTrue(app.buttons["Copiar"].firstMatch.waitForExistence(timeout: 60))
         shot("translator-done", wait: 1)
     }
+
+    /// Photo, cutout, suggested name and saving, five times in a row.
+    func testStickers() {
+        openApp("Cajas")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Campamento'")).firstMatch.tap()
+        tap("Guardar algo")
+        for index in 0 ..< 5 {
+            tap("Elegir")
+            let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Foto'")).element(boundBy: index)
+            XCTAssertTrue(photo.waitForExistence(timeout: 10))
+            if index == 0 { shot("sticker-library") }
+            photo.tap()
+            shot("sticker-cutting-\(index)", wait: 1.2)
+            let name = app.textFields.firstMatch
+            let named = expectation(for: NSPredicate { _, _ in (name.value as? String)?.isEmpty == false && name.value as? String != name.placeholderValue }, evaluatedWith: nil)
+            wait(for: [named], timeout: 40)
+            shot("sticker-\(index)")
+            tap("Guardar y otra")
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Guardaste'")).firstMatch.waitForExistence(timeout: 15))
+            Thread.sleep(forTimeInterval: 1.5)
+        }
+        tap("Listo")
+        shot("sticker-box", wait: 2)
+        app.navigationBars.buttons.firstMatch.tap()
+        shot("sticker-boxes", wait: 2)
+    }
+
+    /// A chat with the Mac that has to ask before touching anything.
+    func testMachine() throws {
+        guard settings["TOUR_MACHINE"]?.isEmpty == false else { throw XCTSkip("Needs a companion") }
+        tap("Asistente")
+        shot("machine-menu")
+        tap("Mac de prueba")
+        shot("machine-welcome", wait: 2.5)
+        let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        field.tap()
+        field.typeText("calc.py tiene un error. Corrígelo y pruébalo con python3.")
+        tap("Enviar")
+        shot("machine-thinking", wait: 4)
+        for index in 0 ..< 6 {
+            let allow = app.buttons["Permitir"].firstMatch
+            guard allow.waitForExistence(timeout: 60) else { break }
+            shot("machine-permission-\(index)", wait: 0.5)
+            allow.tap()
+        }
+        _ = app.buttons["Copiar"].firstMatch.waitForExistence(timeout: 90)
+        shot("machine-done", wait: 1)
+        tap("Chats")
+        shot("machine-history", wait: 2)
+    }
 }
