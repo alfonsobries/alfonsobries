@@ -8,13 +8,14 @@ use App\Services\HomeResponder;
 use App\Services\Telegram\TelegramHomeBot;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Str;
 use Throwable;
 
 class GenerateHomeReply implements ShouldQueue
 {
     use Queueable;
 
-    public int $timeout = 200;
+    public int $timeout = 320;
 
     /**
      * Tools write expenses as they go; a blind retry could record one twice.
@@ -35,13 +36,17 @@ class GenerateHomeReply implements ShouldQueue
         HomeMessageUpdated::dispatch($reply);
 
         $telegram->deliver($reply);
+
+        if ($reply->chat !== null && $reply->chat->title === null) {
+            GenerateChatTitle::dispatch($reply->chat);
+        }
     }
 
     public function failed(?Throwable $exception): void
     {
         $this->reply->update([
             'status' => HomeMessage::STATUS_FAILED,
-            'error' => $exception?->getMessage() ?? 'Reply generation failed.',
+            'error' => Str::limit($exception?->getMessage() ?? 'Reply generation failed.', 250),
         ]);
 
         $reply = $this->reply->fresh();

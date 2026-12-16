@@ -18,13 +18,16 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 class HomeResponder
 {
-    private const TIMEOUT = 120;
+    private const TIMEOUT = 300;
 
     /**
      * How many earlier turns ride along as context. Enough to resolve "no,
      * eran 60" and follow a thread; older expenses are one tool call away.
      */
     private const HISTORY_TURNS = 24;
+
+    /** The providers whose models can look things up on the web by themselves. */
+    private const SEARCH_PROVIDERS = ['anthropic', 'gemini', 'openai'];
 
     /**
      * Answer a person's turn: transcribe a voice note if there is one, then
@@ -34,7 +37,8 @@ class HomeResponder
     {
         $this->transcribe($message);
 
-        $history = $message->user->homeMessages()
+        $history = HomeMessage::query()
+            ->where('chat_id', $message->chat_id)
             ->with(['media', 'expenses.category', 'expenses.account'])
             ->where('id', '<', $message->id)
             ->where('status', HomeMessage::STATUS_COMPLETED)
@@ -50,7 +54,9 @@ class HomeResponder
 
         $active = ModelCatalog::active('chat');
 
-        $response = (new HomeAgent(new HomeTurn($message->user, $reply), $history))->prompt(
+        $agent = new HomeAgent(new HomeTurn($message->user, $reply), $history, canSearch: in_array($active['provider'], self::SEARCH_PROVIDERS, true));
+
+        $arguments = [
             $this->describeUserTurn($message, withAttachments: true),
             $message->getMedia('images')
                 ->map(fn (Media $media) => Image::fromStorage($media->getPathRelativeToRoot(), $media->disk))
@@ -59,10 +65,15 @@ class HomeResponder
             Lab::from($active['provider']),
             $active['model'],
             self::TIMEOUT,
-        );
+        ];
+
+        // Telegram only gets the finished answer, so there is nothing to stream.
+        $text = trim($message->source === HomeMessage::SOURCE_TELEGRAM
+            ? $agent->prompt(...$arguments)->text
+            : (new HomeReplyStream($reply))->consume($agent->stream(...$arguments)));
 
         $reply->update([
-            'content' => trim($response->text) !== '' ? trim($response->text) : null,
+            'content' => $text !== '' ? $text : null,
             'status' => HomeMessage::STATUS_COMPLETED,
             'error' => null,
         ]);

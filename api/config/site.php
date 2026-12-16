@@ -15,6 +15,12 @@ return [
         'provider' => env('BOX_DESCRIBER_PROVIDER', 'anthropic'),
         'model' => env('BOX_DESCRIBER_MODEL', 'claude-haiku-5-5'),
     ],
+    // Names each chat after its first exchange. Runs on every new chat, so the
+    // cheapest model that writes a decent title.
+    'chat_titler' => [
+        'provider' => env('CHAT_TITLER_PROVIDER', 'openai'),
+        'model' => env('CHAT_TITLER_MODEL', 'gpt-5-mini'),
+    ],
     'expireCacheKey' => 'frontend-expired',
     'expireResumeKey' => 'resume-expired',
     'admin' => [

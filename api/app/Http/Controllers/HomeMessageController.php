@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Chat;
 use App\Models\HomeMessage;
+use App\Models\User;
 use App\Services\HomeMessenger;
+use App\Services\HomeReplyStream;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -48,6 +51,7 @@ class HomeMessageController extends Controller
             'audio_path' => ['nullable', 'string', 'starts_with:temp/'],
             'audio_duration' => ['nullable', 'integer', 'min:0', 'max:600000'],
             'client_key' => ['nullable', 'string', 'max:64'],
+            'chat_id' => ['nullable', 'uuid'],
         ]);
 
         if (blank($validated['content'] ?? null) && empty($validated['image_paths']) && blank($validated['audio_path'] ?? null)) {
@@ -62,6 +66,7 @@ class HomeMessageController extends Controller
             $validated['audio_duration'] ?? null,
             HomeMessage::SOURCE_APP,
             $validated['client_key'] ?? null,
+            chat: $this->chat($request->user(), $validated['chat_id'] ?? null),
         );
 
         return response()->json([
@@ -82,5 +87,54 @@ class HomeMessageController extends Controller
         abort_unless($homeMessage->user_id === $request->user()->id, 403);
 
         return response()->json(['data' => $homeMessage->toApiPayload()]);
+    }
+
+    /**
+     * Cuts short the answer being written; what it already said stays.
+     */
+    public function stop(Request $request, HomeMessage $homeMessage): JsonResponse
+    {
+        $this->authorize('useHome');
+
+        abort_unless($homeMessage->user_id === $request->user()->id, 403);
+
+        if ($homeMessage->isPending()) {
+            HomeReplyStream::stop($homeMessage);
+        }
+
+        return response()->json(['data' => $homeMessage->toApiPayload()]);
+    }
+
+    public function retry(Request $request, HomeMessage $homeMessage, HomeMessenger $messenger): JsonResponse
+    {
+        $this->authorize('useHome');
+
+        abort_unless($homeMessage->user_id === $request->user()->id, 403);
+
+        $reply = $messenger->retry($homeMessage);
+
+        if ($reply === null) {
+            return response()->json(['message' => __('home.reply_not_retryable')], 409);
+        }
+
+        return response()->json(['data' => $reply->toApiPayload()]);
+    }
+
+    /**
+     * The thread a message goes to. The app names new threads itself, so the
+     * first message and its retries agree on which one it is.
+     */
+    private function chat(User $user, ?string $uuid): ?Chat
+    {
+        if ($uuid === null) {
+            return null;
+        }
+
+        $chat = Chat::withTrashed()->firstOrCreate(['uuid' => $uuid], ['user_id' => $user->id]);
+
+        abort_unless($chat->user_id === $user->id, 403);
+        abort_if($chat->trashed(), 404);
+
+        return $chat;
     }
 }

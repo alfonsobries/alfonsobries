@@ -59,6 +59,7 @@ class User extends Authenticatable
         'telegram_chat_id' => 'integer',
         'presence' => Presence::class,
         'presence_changed_at' => 'datetime',
+        'presence_reported_at' => 'datetime',
     ];
 
     /**
@@ -171,6 +172,14 @@ class User extends Authenticatable
     }
 
     /**
+     * @return HasMany<Chat, $this>
+     */
+    public function chats(): HasMany
+    {
+        return $this->hasMany(Chat::class);
+    }
+
+    /**
      * @return HasMany<DeviceToken, $this>
      */
     public function deviceTokens(): HasMany
@@ -185,8 +194,19 @@ class User extends Authenticatable
      */
     public function routeNotificationForExpo(): Collection
     {
-        return $this->deviceTokens->map(
-            fn (DeviceToken $device): ExpoPushToken => ExpoPushToken::make((string) $device->expo_token)
-        );
+        return $this->deviceTokens
+            ->whereNotNull('expo_token')
+            ->map(fn (DeviceToken $device): ExpoPushToken => ExpoPushToken::make((string) $device->expo_token))
+            ->values();
+    }
+
+    /**
+     * The iPhones that registered with Apple's push service directly.
+     *
+     * @return Collection<int, DeviceToken>
+     */
+    public function routeNotificationForApns(): Collection
+    {
+        return $this->deviceTokens->whereNotNull('apns_token')->values();
     }
 }

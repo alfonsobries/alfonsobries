@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Events\HomeMessageUpdated;
 use App\Jobs\GenerateHomeReply;
 use App\Models\BehaviorIllustration;
+use App\Models\Chat;
 use App\Models\HomeMessage;
 use App\Models\User;
 use Throwable;
@@ -29,12 +30,16 @@ class HomeMessenger
         string $source = HomeMessage::SOURCE_APP,
         ?string $clientKey = null,
         ?int $telegramChatId = null,
+        ?Chat $chat = null,
     ): array {
         if ($clientKey !== null && ($existing = $this->replay($user, $clientKey)) !== null) {
             return $existing;
         }
 
+        $chat ??= Chat::mainFor($user);
+
         $message = $user->homeMessages()->create([
+            'chat_id' => $chat->id,
             'role' => HomeMessage::ROLE_USER,
             'content' => filled($content) ? trim($content) : null,
             'status' => HomeMessage::STATUS_COMPLETED,
@@ -55,14 +60,48 @@ class HomeMessenger
         }
 
         $reply = $user->homeMessages()->create([
+            'chat_id' => $chat->id,
             'role' => HomeMessage::ROLE_ASSISTANT,
             'status' => HomeMessage::STATUS_PENDING,
             'source' => $source,
             'telegram_chat_id' => $telegramChatId,
         ]);
 
-        $this->broadcast($message);
+        $chat->update(['last_message_at' => now()]);
 
+        $this->broadcast($message);
+        $this->generate($message, $reply);
+
+        return [$message->fresh(), $reply->fresh()];
+    }
+
+    /**
+     * Answers again a turn whose reply failed. A reply that already touched
+     * expenses is left alone: running it twice could record them twice.
+     */
+    public function retry(HomeMessage $reply): ?HomeMessage
+    {
+        $message = HomeMessage::query()
+            ->where('chat_id', $reply->chat_id)
+            ->where('user_id', $reply->user_id)
+            ->where('role', HomeMessage::ROLE_USER)
+            ->where('id', '<', $reply->id)
+            ->latest('id')
+            ->first();
+
+        if ($message === null || ! $reply->isFailed() || $reply->expenses()->exists()) {
+            return null;
+        }
+
+        $reply->update(['status' => HomeMessage::STATUS_PENDING, 'content' => null, 'error' => null]);
+
+        $this->generate($message, $reply);
+
+        return $reply->fresh();
+    }
+
+    private function generate(HomeMessage $message, HomeMessage $reply): void
+    {
         try {
             GenerateHomeReply::dispatch($message, $reply);
         } catch (Throwable $exception) {
@@ -70,8 +109,6 @@ class HomeMessenger
             // reply; this keeps the request itself from turning into a 500.
             report($exception);
         }
-
-        return [$message->fresh(), $reply->fresh()];
     }
 
     /**

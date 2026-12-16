@@ -18,6 +18,11 @@ class HomeMessageUpdated implements ShouldBroadcast
 {
     use Dispatchable, InteractsWithSockets, SerializesModels;
 
+    /**
+     * The socket server drops messages over 10 KB, envelope included.
+     */
+    private const MAX_PAYLOAD_BYTES = 8_000;
+
     public function __construct(
         public HomeMessage $message,
     ) {}
@@ -40,6 +45,13 @@ class HomeMessageUpdated implements ShouldBroadcast
      */
     public function broadcastWith(): array
     {
-        return $this->message->toApiPayload();
+        $payload = $this->message->toApiPayload();
+
+        if (strlen((string) json_encode($payload)) <= self::MAX_PAYLOAD_BYTES) {
+            return $payload;
+        }
+
+        // Listeners fetch the message when it says it was cut.
+        return [...$payload, 'content' => null, 'transcript' => null, 'truncated' => true];
     }
 }

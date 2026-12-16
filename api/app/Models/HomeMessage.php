@@ -43,6 +43,7 @@ class HomeMessage extends Model implements HasMedia
      */
     protected $fillable = [
         'user_id',
+        'chat_id',
         'role',
         'content',
         'transcript',
@@ -59,6 +60,14 @@ class HomeMessage extends Model implements HasMedia
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * @return BelongsTo<Chat, $this>
+     */
+    public function chat(): BelongsTo
+    {
+        return $this->belongsTo(Chat::class)->withTrashed();
     }
 
     /**
@@ -93,6 +102,11 @@ class HomeMessage extends Model implements HasMedia
         return $this->status === self::STATUS_PENDING;
     }
 
+    public function isFailed(): bool
+    {
+        return $this->status === self::STATUS_FAILED;
+    }
+
     public function isCompleted(): bool
     {
         return $this->status === self::STATUS_COMPLETED;
@@ -113,12 +127,13 @@ class HomeMessage extends Model implements HasMedia
      */
     public function toApiPayload(): array
     {
-        $this->loadMissing(['media', 'expenses.category', 'expenses.account']);
+        $this->loadMissing(['chat', 'media', 'expenses.category', 'expenses.account']);
 
         $audio = $this->getFirstMedia('audio');
 
         return [
             'id' => $this->id,
+            'chat_id' => $this->chat?->uuid,
             'role' => $this->role,
             'content' => $this->content,
             'transcript' => $this->transcript,
