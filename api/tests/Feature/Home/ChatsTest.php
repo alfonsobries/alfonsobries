@@ -182,3 +182,18 @@ it('sends a long answer over the socket without its text', function () {
         ->and($payload['content'])->toBeNull()
         ->and($payload['id'])->toBe($reply->id);
 });
+
+it('previews an answer without its markdown', function (): void {
+    $chat = Chat::factory()->create(['user_id' => $this->alfonso->id]);
+    HomeMessage::factory()->create([
+        'user_id' => $this->alfonso->id,
+        'chat_id' => $chat->id,
+        'role' => 'assistant',
+        'content' => "## Resumen\n\n| Mes | Total |\n| --- | --- |\n| Dic | 10 |\n\n- **Súper** en [la tienda](https://example.com)\n\n```php\necho 1;\n```\n\nUsa `pan`.",
+    ]);
+
+    $this->actingAs($this->alfonso)
+        ->getJson(route('api.chats.index'))
+        ->assertOk()
+        ->assertJsonPath('data.0.preview', 'Resumen Súper en la tienda Usa pan.');
+});

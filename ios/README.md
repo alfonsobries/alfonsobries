@@ -1,0 +1,31 @@
+# iOS app
+
+A private SwiftUI app for two people: a chat, and small apps for the air conditioners, storage boxes, expenses and translations. The watch app controls the air conditioners.
+
+## Run it
+
+The Xcode project is generated. Edit `project.yml`, never the project.
+
+```bash
+brew install xcodegen
+xcodegen
+xcodebuild -scheme Alfonso -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -skipMacroValidation build
+```
+
+Debug builds read `API_URL` and `API_TOKEN` from the environment, so a simulator can use a local API without Sign in with Apple. `php artisan db:seed --class=NativeAppSeeder` fills that API with sample data.
+
+## Tests
+
+- `Alfonso` scheme: unit tests
+- `Tour` scheme: walks through every screen and keeps a screenshot of each. It needs a local API and skips itself without one
+
+## Layout
+
+- `App/Core`: API client, realtime, cache, session, push and presence
+- `App/Chat`: the assistant. `App/Machine`: the same thread, talking to a Mac through `companion/`
+- `App/Climate`, `App/Boxes`, `App/Expenses`, `App/Translator`: the small apps
+- `Watch`, `WatchWidget`: the watch app and its complication
+
+## Presence
+
+The phone reports when it leaves or reaches the house, and the API decides what to do with the air conditioners. Two signals watch for it, a `CLMonitor` zone and significant location changes, because either one can miss a crossing. Both need location access set to Always with precise location.
