@@ -13,6 +13,9 @@ final class MachineThread: ChatThread {
     @ObservationIgnored private var transcript = MachineTranscript()
     @ObservationIgnored private var stream: Task<Void, Never>?
     @ObservationIgnored private var lastDraft: Draft?
+    @ObservationIgnored private var upload: Task<[String], Error>?
+    /// What already reached the Mac, so trying again doesn't repeat it.
+    @ObservationIgnored private var uploaded: [UUID: String] = [:]
 
     init(machine: Machine, session: MachineSession? = nil) {
         self.machine = machine
@@ -51,6 +54,7 @@ final class MachineThread: ChatThread {
     }
 
     override func stop() {
+        if let upload { return upload.cancel() }
         guard let sessionID else { return }
         Task { _ = try? await machine.data("POST", "api/session/\(sessionID)/interrupt") }
     }
@@ -72,15 +76,11 @@ final class MachineThread: ChatThread {
 
     private func deliver(_ draft: Draft) async {
         do {
-            var paths: [String] = []
-            for file in draft.files { paths.append(try await machine.upload(file.url, name: file.name)) }
-            // Seeing a photo and having it as a file are two different things.
-            for (index, photo) in draft.photos.enumerated() {
-                let copy = URL.temporaryDirectory.appending(path: "\(photo.id).jpg")
-                try photo.data.write(to: copy)
-                defer { try? FileManager.default.removeItem(at: copy) }
-                paths.append(try await machine.upload(copy, name: "foto-\(index + 1).jpg"))
-            }
+            let task = Task { try await upload(draft) }
+            upload = task
+            defer { upload = nil }
+            let paths = try await task.value
+            upload = nil
             let question = MachineFiles.question(draft.text.trimmed, sent: paths)
             transcript.sent(question)
             publish()
@@ -97,6 +97,9 @@ final class MachineThread: ChatThread {
                 })
             }
             _ = try await machine.data("POST", "api/session/\(id)/prompt", body: body, timeout: 60)
+        } catch is CancellationError {
+            transcript.fail("No se mandó a la Mac.")
+            publish()
         } catch APIError.rejected(status: 413, message: _) {
             transcript.fail("El archivo es demasiado grande para mandarlo a la Mac.")
             publish()
@@ -104,6 +107,29 @@ final class MachineThread: ChatThread {
             transcript.fail(error as? APIError == .offline ? "Tu Mac no responde. Revisa que esté despierta y con Tailscale." : "La Mac no aceptó el mensaje.")
             publish()
         }
+    }
+
+    private func upload(_ draft: Draft) async throws -> [String] {
+        var paths: [String] = []
+        for file in draft.files {
+            paths.append(try await upload(file.id, file.url, name: file.name))
+        }
+        // Seeing a photo and having it as a file are two different things.
+        for (index, photo) in draft.photos.enumerated() {
+            let copy = URL.temporaryDirectory.appending(path: "\(photo.id).jpg")
+            try photo.data.write(to: copy)
+            defer { try? FileManager.default.removeItem(at: copy) }
+            paths.append(try await upload(photo.id, copy, name: "foto-\(index + 1).jpg"))
+        }
+        try Task.checkCancellation()
+        return paths
+    }
+
+    private func upload(_ id: UUID, _ file: URL, name: String) async throws -> String {
+        if let path = uploaded[id] { return path }
+        let path = try await machine.upload(file, name: name)
+        uploaded[id] = path
+        return path
     }
 
     private func session(titled text: String) async throws -> String {

@@ -53,7 +53,9 @@ nonisolated struct MachineTranscript: Sendable {
         question.files = files.isEmpty ? nil : files
         messages.append(question)
         slots = [:]
-        messages.append(ChatMessage(id: "answer-\(id)", role: .assistant, status: .pending))
+        var answer = ChatMessage(id: "answer-\(id)", role: .assistant, status: .pending)
+        if !files.isEmpty || !pictures.isEmpty { answer.activity = "upload" }
+        messages.append(answer)
         isRunning = true
         return id
     }
@@ -62,6 +64,7 @@ nonisolated struct MachineTranscript: Sendable {
     mutating func sent(_ question: String) {
         guard let index = messages.lastIndex(where: { $0.role == .user }) else { return }
         messages[index] = Self.question(messages[index], question)
+        messages[messages.count - 1].activity = nil
     }
 
     /// A photo is already on screen, so its file isn't listed.
@@ -192,6 +195,7 @@ nonisolated struct MachineTranscript: Sendable {
     private mutating func finish(_ status: ChatMessage.Status, error: String? = nil) {
         guard let last = messages.indices.last, messages[last].role == .assistant else { return }
         messages[last].status = status
+        messages[last].activity = nil
         messages[last].error = error
         for index in messages[last].parts.indices {
             if case var .tool(run) = messages[last].parts[index], run.state == .running {

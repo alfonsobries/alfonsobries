@@ -61,6 +61,7 @@ final class Machine {
     private(set) var projects: [Project] = []
     /// Where the Mac keeps what the phone sends.
     private(set) var inbox: String?
+    private(set) var maxUpload: Int?
     private(set) var sessions: [MachineSession] = []
     private(set) var isSwitching = false
     var problem: String?
@@ -102,7 +103,7 @@ final class Machine {
         project = nil
     }
 
-    private nonisolated struct Status: Decodable, Sendable { let model: Model; let projects: [Project]; let inbox: String? }
+    private nonisolated struct Status: Decodable, Sendable { let model: Model; let projects: [Project]; let inbox: String?; let maxUpload: Int? }
 
     func refresh() async {
         guard isPaired else { return }
@@ -112,6 +113,7 @@ final class Machine {
             model = status.model
             projects = status.projects
             inbox = status.inbox
+            maxUpload = status.maxUpload
             if project == nil || !projects.contains(project!) {
                 let saved = UserDefaults.standard.string(forKey: "machine.project")
                 project = projects.first { $0.path == saved } ?? projects.first
@@ -175,6 +177,11 @@ final class Machine {
     /// Saves a file on the Mac and says where it ended up.
     func upload(_ file: URL, name: String) async throws -> String {
         nonisolated struct Saved: Decodable { let path: String }
+        // Refused here because the Mac hangs up on one this big, which looks
+        // like a lost connection.
+        if let maxUpload, let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > maxUpload {
+            throw APIError.rejected(status: 413, message: nil)
+        }
         var request = try request("POST", "companion/files", query: ["name": name], timeout: 60)
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         let (data, response): (Data, URLResponse)

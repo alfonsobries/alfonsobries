@@ -223,6 +223,43 @@ final class Tour: XCTestCase {
         XCTAssertTrue(card.exists)
         card.tap()
         shot("files-preview", wait: 4)
+
+        app.terminate()
+        app.launch()
+        tap("Asistente")
+        tap("Mac de prueba")
+        tap("Chats")
+        Thread.sleep(forTimeInterval: 2)
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Haz una página HTML'")).firstMatch.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        shot("files-reopened-end", wait: 1)
+        app.swipeDown(velocity: .fast)
+        app.swipeDown(velocity: .fast)
+        shot("files-reopened-start", wait: 1)
+    }
+
+    /// A photo is seen by the model and saved on the Mac.
+    func testMachinePhoto() throws {
+        guard settings["TOUR_MACHINE"]?.isEmpty == false else { throw XCTSkip("Needs a companion") }
+        tap("Asistente")
+        tap("Mac de prueba")
+        Thread.sleep(forTimeInterval: 2.5)
+        tap("Agregar foto o archivo")
+        tap("Elegir fotos")
+        Thread.sleep(forTimeInterval: 4)
+        let photo = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info'")).firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 10))
+        photo.tap()
+        let add = app.buttons.matching(NSPredicate(format: "label IN {'Agregar', 'Añadir', 'Listo', 'Add', 'Done'}")).firstMatch
+        if add.waitForExistence(timeout: 3) { add.tap() }
+        Thread.sleep(forTimeInterval: 2)
+        let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        field.tap()
+        field.typeText("¿Qué se ve en la foto? Una frase.")
+        tap("Enviar")
+        shot("photo-sent", wait: 2)
+        _ = app.buttons["Copiar"].firstMatch.waitForExistence(timeout: 120)
+        shot("photo-done", wait: 1)
     }
 
     /// Every screen at a glance, for checking a look: dark, large text.

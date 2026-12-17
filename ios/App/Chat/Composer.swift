@@ -33,7 +33,7 @@ struct Composer: View {
             Task { await add(items) }
         }
         .animation(.snappy(duration: 0.25), value: draft.files)
-        .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { add($0) }
+        .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in Task { await add(result) } }
         .fullScreenCover(isPresented: $isTakingPhoto) {
             Camera { image in add(image) }.ignoresSafeArea()
         }
@@ -161,20 +161,24 @@ struct Composer: View {
     }
 
     /// The system lends these files only for a moment, so each one is copied.
-    private func add(_ result: Result<[URL], Error>) {
+    private func add(_ result: Result<[URL], Error>) async {
         guard case let .success(urls) = result else { return problem = "No se pudo abrir el archivo." }
         for url in urls {
-            let isLent = url.startAccessingSecurityScopedResource()
-            defer { if isLent { url.stopAccessingSecurityScopedResource() } }
-            let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
-            let copy = folder.appending(path: url.lastPathComponent)
-            do {
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                try FileManager.default.copyItem(at: url, to: copy)
-                draft.files.append(.init(url: copy))
-            } catch {
-                problem = "No se pudo abrir \(url.lastPathComponent)."
-            }
+            if let copy = await Self.copy(url) { draft.files.append(.init(url: copy)) } else { problem = "No se pudo abrir \(url.lastPathComponent)." }
+        }
+    }
+
+    @concurrent private nonisolated static func copy(_ url: URL) async -> URL? {
+        let isLent = url.startAccessingSecurityScopedResource()
+        defer { if isLent { url.stopAccessingSecurityScopedResource() } }
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let copy = folder.appending(path: url.lastPathComponent)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: url, to: copy)
+            return copy
+        } catch {
+            return nil
         }
     }
 

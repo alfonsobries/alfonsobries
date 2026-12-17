@@ -147,7 +147,7 @@ def make_handler(password):
                 return self.reply(401, {})
             route = urlsplit(self.path).path
             if route == "/companion/status":
-                return self.reply(200, {"model": model_state(), "projects": projects(), "inbox": str(INBOX)})
+                return self.reply(200, {"model": model_state(), "projects": projects(), "inbox": str(INBOX), "maxUpload": MAX_UPLOAD})
             if route == "/companion/file":
                 return self.send_file(Path(self.argument("path")).expanduser())
             return self.reply(404, {})

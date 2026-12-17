@@ -40,7 +40,7 @@ class CompanionTest(unittest.TestCase):
         with mock.patch.object(companion, "projects", return_value=[]):
             for ready, state in [(True, "on"), (False, "off")]:
                 with mock.patch.object(companion, "is_model_ready", return_value=ready):
-                    self.assertEqual(self.request("GET", "/companion/status"), (200, {"model": state, "projects": [], "inbox": str(companion.INBOX)}))
+                    self.assertEqual(self.request("GET", "/companion/status"), (200, {"model": state, "projects": [], "inbox": str(companion.INBOX), "maxUpload": companion.MAX_UPLOAD}))
 
     def test_starting_fails_when_the_model_does_not_come_up(self):
         with mock.patch.object(companion, "run_in_shell") as run, mock.patch.object(companion, "is_model_ready", return_value=False):
