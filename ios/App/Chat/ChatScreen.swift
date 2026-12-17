@@ -28,8 +28,13 @@ struct ChatScreen: View {
                 }
         }
         .sheet(isPresented: $isShowingHistory) { HistoryView(store: store) }
+        .task { if !machine.isPaired { await machine.refresh() } }
         .onChange(of: phase) { _, phase in
-            if phase == .active { Task { await store.thread.open() } }
+            guard phase == .active else { return }
+            Task {
+                await store.thread.open()
+                if !machine.isPaired { await machine.refresh() }
+            }
         }
         .onChange(of: store.thread.isResponding) { _, isResponding in
             // A name announced while the connection was down still has to show.
@@ -51,6 +56,7 @@ private struct ChatTitle: View {
                     Label("Asistente", systemImage: "sparkles").tag(ChatStore.Mode.assistant)
                     Label(machine.pairing?.name ?? "Mi Mac", systemImage: "desktopcomputer").tag(ChatStore.Mode.machine)
                 }
+                if store.mode == .machine { ModelButton() }
             } label: {
                 HStack(spacing: 5) {
                     Text(store.mode == .assistant ? "Asistente" : machine.pairing?.name ?? "Mi Mac").font(.headline)
@@ -60,17 +66,38 @@ private struct ChatTitle: View {
                 .contentShape(.rect)
             }
             .accessibilityHint("Cambia entre el asistente y tu Mac")
+        } else if store.thread is MachineThread {
+            Menu { ModelButton().disabled(store.thread.isResponding) } label: { name.contentShape(.rect) }
+                .foregroundStyle(.primary)
+                .accessibilityHint("Prende o apaga el modelo")
         } else {
-            VStack(spacing: 0) {
-                Text(store.thread.isNew ? "Asistente" : store.thread.title ?? "Chat").font(.headline).lineLimit(1)
-                if let folder = (store.thread as? MachineThread)?.folder {
-                    Label(folder, systemImage: "desktopcomputer").labelStyle(.titleAndIcon).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
-            .frame(maxWidth: 210)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
+            name
         }
+    }
+
+    private var name: some View {
+        VStack(spacing: 0) {
+            Text(store.thread.isNew ? "Asistente" : store.thread.title ?? "Chat").font(.headline).lineLimit(1)
+            if let folder = (store.thread as? MachineThread)?.folder {
+                Label(folder, systemImage: "desktopcomputer").labelStyle(.titleAndIcon).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .frame(maxWidth: 210)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The same as `ia start` and `ia stop`.
+private struct ModelButton: View {
+    @Environment(Machine.self) private var machine
+
+    var body: some View {
+        let isOn = machine.model != .off
+        Button(machine.isSwitching ? "Cambiando el modelo" : isOn ? "Apagar modelo" : "Prender modelo", systemImage: isOn ? "stop.circle" : "power") {
+            Task { await machine.switchModel(on: !isOn) }
+        }
+        .disabled(machine.reach != .connected || machine.isSwitching)
     }
 }
 
@@ -82,8 +109,11 @@ struct ThreadView: View {
     @State private var endOfChat: CGFloat = 0
     @FocusState private var isWriting: Bool
     @Environment(Session.self) private var session
+    @Environment(Machine.self) private var machine
 
     var body: some View {
+        @Bindable var machine = machine
+
         Group {
             switch thread.phase {
             case .loading: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -92,6 +122,8 @@ struct ThreadView: View {
             case .idle: conversation
             }
         }
+        .contentShape(.rect)
+        .onTapGesture { isWriting = false }
         .safeAreaBar(edge: .bottom, spacing: 0) {
             VStack(spacing: 10) {
                 if let machine = thread as? MachineThread { PermissionStack(thread: machine) }
@@ -102,6 +134,7 @@ struct ThreadView: View {
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { composerTop = $0 }
         }
         .task { await thread.open() }
+        .problem("Tu Mac", $machine.problem)
         .sensoryFeedback(trigger: thread.isResponding) { was, now in was && !now ? .impact(weight: .light) : nil }
     }
 
@@ -120,7 +153,7 @@ struct ThreadView: View {
             .frame(maxWidth: .infinity, minHeight: viewport)
         }
         .scrollDismissesKeyboard(.interactively)
-        .scrollBounceBehavior(.basedOnSize)
+        .scrollBounceBehavior(.always)
         .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom } action: { _, height in viewport = max(0, height) }
     }
 

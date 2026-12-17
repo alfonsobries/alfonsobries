@@ -130,6 +130,7 @@ struct Thinking: View {
 
     private var label: String {
         switch activity {
+        case "model": "Prendiendo el modelo"
         case "upload": "Mandando a tu Mac"
         case "web_search": "Buscando en la web"
         case "record_expenses": "Anotando el gasto"

@@ -5,8 +5,6 @@ struct MachineWelcome: View {
     @Environment(Machine.self) private var machine
 
     var body: some View {
-        @Bindable var machine = machine
-
         VStack(spacing: 24) {
             VStack(spacing: 8) {
                 Image(systemName: "desktopcomputer").font(.system(size: 44, weight: .light)).foregroundStyle(machine.model == .on && machine.reach == .connected ? Color.primary : .secondary)
@@ -32,7 +30,6 @@ struct MachineWelcome: View {
         }
         .padding(24)
         .task { await machine.refresh() }
-        .problem("Tu Mac", $machine.problem)
     }
 
     private var options: some View {
@@ -68,7 +65,7 @@ struct MachineWelcome: View {
         switch machine.reach {
         case .unknown: "Buscando tu Mac"
         case .unreachable: "Tu Mac no responde"
-        case .rejected: "Tu Mac pide conectarse de nuevo"
+        case .rejected: "Tu Mac no conoce este iPhone"
         case .connected: machine.model == .on ? "Tu Mac está lista" : machine.isSwitching ? "Cargando el modelo" : "El modelo está apagado"
         }
     }
@@ -77,8 +74,8 @@ struct MachineWelcome: View {
         switch machine.reach {
         case .unknown: "Un momento."
         case .unreachable: "Revisa que esté despierta y que Tailscale esté activo en los dos."
-        case .rejected: "Escanea otra vez el código desde Ajustes, en Mi Mac."
-        case .connected: machine.model == .on ? "Todo lo que platiques aquí se queda en ella." : "Ocupa unos 28 GB de memoria mientras está prendido."
+        case .rejected: "En ella corre companion/install.sh phones."
+        case .connected: machine.model == .on ? "Todo lo que platiques aquí se queda en ella." : "Se prende solo al mandar un mensaje. Ocupa unos 28 GB de memoria."
         }
     }
 }

@@ -3,8 +3,8 @@
 
 Keeps an OpenCode server running for the conversations and answers what
 OpenCode can't: whether the model is loaded, loading and unloading it, which
-folders there are to work in, and files going to and from the phone. Both listen on localhost only; `install.sh`
-publishes them to the tailnet.
+folders there are to work in, and files going to and from the phone. Both listen
+on localhost only; `install.sh` publishes them to the tailnet.
 """
 
 import base64
@@ -30,7 +30,8 @@ START = os.environ.get("COMPANION_MODEL_START", "ia start")
 STOP = os.environ.get("COMPANION_MODEL_STOP", "ia stop")
 PROJECTS = Path(os.environ.get("COMPANION_PROJECTS", str(Path.home() / "Projects")))
 PASSWORD_FILE = Path(os.environ.get("COMPANION_PASSWORD_FILE", str(Path.home() / ".config/alfonsobries-companion/password")))
-INBOX = Path(os.environ.get("COMPANION_INBOX", str(Path.home() / "Downloads/iPhone")))
+PHONES_FILE = Path(os.environ.get("COMPANION_PHONES_FILE", str(PASSWORD_FILE.parent / "phones")))
+INBOX = Path(os.environ.get("COMPANION_INBOX", str(Path.home() / "iPhone")))
 
 MAX_PROJECTS = 40
 MAX_UPLOAD = 512 * 1024 * 1024
@@ -74,6 +75,34 @@ def run_in_shell(command, timeout):
         timeout=timeout,
         check=False,
     ).returncode
+
+
+def is_model_in_use():
+    """An `ia code` window on the Mac."""
+    return subprocess.run(
+        ["/usr/bin/pgrep", "-f", "^([^ ]*/)?opencode --standalone"], stdout=subprocess.DEVNULL, check=False
+    ).returncode == 0
+
+
+def is_paired_phone(address):
+    """Whether a tailnet address belongs to a phone that `install.sh` noted down.
+
+    `tailscale serve` is what says the address, and Tailscale which device has it.
+    """
+    if not address or not PHONES_FILE.exists():
+        return False
+    phones = PHONES_FILE.read_text().split()
+    try:
+        status = subprocess.run(["tailscale", "status", "--json"], capture_output=True, timeout=10, check=True)
+        peers = json.loads(status.stdout).get("Peer") or {}
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return False
+    return any(peer["ID"] in phones and address in (peer.get("TailscaleIPs") or []) for peer in peers.values())
+
+
+def computer_name():
+    name = subprocess.run(["/usr/sbin/scutil", "--get", "ComputerName"], capture_output=True, text=True, check=False)
+    return name.stdout.strip() or "Mi Mac"
 
 
 def projects():
@@ -143,9 +172,13 @@ def make_handler(password):
             return parse_qs(urlsplit(self.path).query).get(name, [""])[0]
 
         def do_GET(self):
+            route = urlsplit(self.path).path
+            if route == "/companion/pair":
+                if not is_paired_phone(self.headers.get("X-Forwarded-For", "")):
+                    return self.reply(403, {})
+                return self.reply(200, {"name": computer_name(), "password": password})
             if not self.is_allowed():
                 return self.reply(401, {})
-            route = urlsplit(self.path).path
             if route == "/companion/status":
                 return self.reply(200, {"model": model_state(), "projects": projects(), "inbox": str(INBOX), "maxUpload": MAX_UPLOAD})
             if route == "/companion/file":
@@ -189,6 +222,8 @@ def make_handler(password):
             if self.path == "/companion/model/start":
                 return self.switch(START, 200, wanted=True)
             if self.path == "/companion/model/stop":
+                if is_model_in_use():
+                    return self.reply(423, {"model": model_state()})
                 return self.switch(STOP, 45, wanted=False)
             return self.reply(404, {})
 

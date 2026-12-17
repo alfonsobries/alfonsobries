@@ -53,11 +53,14 @@ nonisolated struct MachineTranscript: Sendable {
         question.files = files.isEmpty ? nil : files
         messages.append(question)
         slots = [:]
-        var answer = ChatMessage(id: "answer-\(id)", role: .assistant, status: .pending)
-        if !files.isEmpty || !pictures.isEmpty { answer.activity = "upload" }
-        messages.append(answer)
+        messages.append(ChatMessage(id: "answer-\(id)", role: .assistant, status: .pending))
         isRunning = true
         return id
+    }
+
+    mutating func working(on activity: String) {
+        guard messages.last?.role == .assistant else { return }
+        messages[messages.count - 1].activity = activity
     }
 
     /// The files now have a place on the Mac, where their cards open them from.

@@ -18,6 +18,7 @@ use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExpenseSummaryController;
 use App\Http\Controllers\HomeMessageController;
 use App\Http\Controllers\LogoutController;
+use App\Http\Controllers\MachineController;
 use App\Http\Controllers\PaymentAccountController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\PushTokenController;
@@ -58,6 +59,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/conversations/{conversation}/messages', [ChatMessageController::class, 'store'])->name('conversations.messages.store');
 
     Route::get('/chat-messages/{chatMessage}', [ChatMessageController::class, 'show'])->name('chat-messages.show');
+
+    Route::get('/machine', MachineController::class)->name('machine.show');
 
     Route::get('/ai-models', [AiModelController::class, 'index'])->name('ai-models.index');
     Route::put('/ai-models', [AiModelController::class, 'update'])->name('ai-models.update');

@@ -62,15 +62,11 @@ private func events() throws -> [MachineEvent] {
     }
 
     @Test(arguments: [
-        ("alfonsobries://machine?url=http://mac.red.ts.net:8712&password=secreta&name=Mac", true),
-        ("alfonsobries://machine?url=https://mac.red.ts.net&password=secreta", true),
-        ("alfonsobries://machine?url=https://example.com&password=secreta", false),
-        ("alfonsobries://machine?url=http://example.com&password=secreta", false),
-        ("alfonsobries://machine?url=http://fakets.net&password=secreta", false),
-        ("alfonsobries://machine?url=http://mac.red.ts.net", false),
+        ("http://mac.red.ts.net:8712", true), ("https://mac.red.ts.net", true), ("https://example.com", false),
+        ("http://example.com/.ts.net", false), ("http://fakets.net", false), ("ftp://mac.red.ts.net", false),
     ])
-    func onlyPairsInsideThePrivateNetwork(link: String, isAccepted: Bool) throws {
-        #expect(try (Machine.Pairing(#require(URL(string: link))) != nil) == isAccepted)
+    func onlyPairsInsideThePrivateNetwork(address: String, isAccepted: Bool) throws {
+        #expect(try Machine.Pairing.isTrusted(#require(URL(string: address))) == isAccepted)
     }
 }
 

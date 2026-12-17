@@ -105,7 +105,7 @@ final class Session {
     /// on this phone never sees it.
     func end() {
         Vault.set(nil, for: Self.tokenKey)
-        Vault.set(nil, for: Machine.Pairing.vaultKey)
+        Machine.shared.unpair()
         UserDefaults.standard.removeObject(forKey: Self.personKey)
         DiskCache.clearAll()
         PresenceMonitor.shared.forget()

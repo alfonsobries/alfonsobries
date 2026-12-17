@@ -238,6 +238,39 @@ final class Tour: XCTestCase {
         shot("files-reopened-start", wait: 1)
     }
 
+    /// The keyboard leaves on a touch outside, writing turns the model on and
+    /// the title turns it off. Needs the model to be off.
+    func testMachineModel() throws {
+        guard settings["TOUR_MACHINE"]?.isEmpty == false else { throw XCTSkip("Needs a companion") }
+        let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.3)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        shot("model-no-keyboard")
+        tap("Asistente")
+        tap("Mac de prueba")
+        shot("model-off", wait: 2.5)
+        field.tap()
+        field.typeText("Corre uname -s y dime qué sale.")
+        tap("Enviar")
+        shot("model-waking", wait: 2)
+        let allow = app.buttons["Permitir"].firstMatch
+        XCTAssertTrue(allow.waitForExistence(timeout: 180))
+        shot("model-command")
+        allow.tap()
+        XCTAssertTrue(app.buttons["Copiar"].firstMatch.waitForExistence(timeout: 120))
+        shot("model-answer")
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        app.navigationBars.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Corre uname'")).firstMatch.tap()
+        shot("model-menu", wait: 1)
+        tap("Apagar modelo")
+        shot("model-stopping", wait: 4)
+    }
+
     /// A photo is seen by the model and saved on the Mac.
     func testMachinePhoto() throws {
         guard settings["TOUR_MACHINE"]?.isEmpty == false else { throw XCTSkip("Needs a companion") }

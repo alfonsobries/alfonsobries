@@ -60,6 +60,29 @@ class CompanionTest(unittest.TestCase):
         self.assertEqual(sorted(names[:-1]), ["one", "two"])
         self.assertEqual(names[-1], "Inicio")
 
+    def test_the_model_stays_on_while_a_window_uses_it(self):
+        with mock.patch.object(companion, "run_in_shell") as run, mock.patch.object(companion, "is_model_in_use", return_value=True):
+            self.assertEqual(self.request("POST", "/companion/model/stop")[0], 423)
+            run.assert_not_called()
+
+    def test_only_a_known_phone_gets_the_password(self):
+        peers = {"a": {"ID": "phone", "TailscaleIPs": ["100.64.0.1"]}, "b": {"ID": "server", "TailscaleIPs": ["100.64.0.2"]}}
+        status = mock.Mock(stdout=json.dumps({"Peer": peers}).encode())
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(companion, "PHONES_FILE", Path(folder) / "phones"):
+            with mock.patch.object(companion, "computer_name", return_value="Mac"), mock.patch.object(companion.subprocess, "run", return_value=status):
+                self.assertEqual(self.pair("100.64.0.1")[0], 403)
+                companion.PHONES_FILE.write_text("phone\n")
+                self.assertEqual(self.pair("100.64.0.1"), (200, {"name": "Mac", "password": PASSWORD}))
+                for address in ["100.64.0.2", "100.64.0.1, 100.64.0.2", "", None]:
+                    self.assertEqual(self.pair(address)[0], 403)
+
+    def pair(self, address):
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        self.addCleanup(connection.close)
+        connection.request("GET", "/companion/pair", headers={"X-Forwarded-For": address} if address is not None else {})
+        response = connection.getresponse()
+        return response.status, json.loads(response.read())
+
     def raw(self, method, path, body=None, password=PASSWORD):
         connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
         self.addCleanup(connection.close)
