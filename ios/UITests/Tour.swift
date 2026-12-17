@@ -183,6 +183,118 @@ final class Tour: XCTestCase {
         shot("machine-history", wait: 2)
     }
 
+    /// A file goes to the Mac and another one comes back. Needs "ventas.csv" in
+    /// the simulator's Files.
+    func testMachineFiles() throws {
+        guard settings["TOUR_MACHINE"]?.isEmpty == false else { throw XCTSkip("Needs a companion") }
+        tap("Asistente")
+        tap("Mac de prueba")
+        Thread.sleep(forTimeInterval: 2.5)
+        tap("Agregar foto o archivo")
+        shot("files-menu")
+        tap("Elegir archivos")
+        shot("files-picker", wait: 3)
+        let file = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'ventas'")).firstMatch
+        if !file.waitForExistence(timeout: 3) {
+            app.tabBars.buttons["Explorar"].firstMatch.tap()
+            let local = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'En mi iPhone'")).firstMatch
+            if !file.waitForExistence(timeout: 3), local.exists { local.tap() }
+        }
+        XCTAssertTrue(file.waitForExistence(timeout: 10))
+        file.tap()
+        let open = app.buttons.matching(NSPredicate(format: "label IN {'Open', 'Abrir'}")).firstMatch
+        if open.waitForExistence(timeout: 3) { open.tap() }
+        shot("files-attached", wait: 2)
+        let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        field.tap()
+        field.typeText("Haz una página HTML sencilla con una tabla de estos datos, guárdala como reporte.html y mándamela.")
+        shot("files-draft")
+        tap("Enviar")
+        shot("files-sent", wait: 3)
+        for index in 0 ..< 6 {
+            let allow = app.buttons["Permitir"].firstMatch
+            guard allow.waitForExistence(timeout: 45) else { break }
+            shot("files-permission-\(index)", wait: 0.5)
+            allow.tap()
+        }
+        _ = app.buttons["Copiar"].firstMatch.waitForExistence(timeout: 90)
+        shot("files-received", wait: 1)
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'reporte.html'")).firstMatch
+        XCTAssertTrue(card.exists)
+        card.tap()
+        shot("files-preview", wait: 4)
+
+        app.terminate()
+        app.launch()
+        tap("Asistente")
+        tap("Mac de prueba")
+        tap("Chats")
+        Thread.sleep(forTimeInterval: 2)
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Haz una página HTML'")).firstMatch.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        shot("files-reopened-end", wait: 1)
+        app.swipeDown(velocity: .fast)
+        app.swipeDown(velocity: .fast)
+        shot("files-reopened-start", wait: 1)
+    }
+
+    /// The keyboard leaves on a touch outside, writing turns the model on and
+    /// the title turns it off. Needs the model to be off.
+    func testMachineModel() throws {
+        guard settings["TOUR_MACHINE"]?.isEmpty == false else { throw XCTSkip("Needs a companion") }
+        let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.3)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        shot("model-no-keyboard")
+        tap("Asistente")
+        tap("Mac de prueba")
+        shot("model-off", wait: 2.5)
+        field.tap()
+        field.typeText("Corre uname -s y dime qué sale.")
+        tap("Enviar")
+        shot("model-waking", wait: 2)
+        let allow = app.buttons["Permitir"].firstMatch
+        XCTAssertTrue(allow.waitForExistence(timeout: 180))
+        shot("model-command")
+        allow.tap()
+        XCTAssertTrue(app.buttons["Copiar"].firstMatch.waitForExistence(timeout: 120))
+        shot("model-answer")
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        app.navigationBars.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Corre uname'")).firstMatch.tap()
+        shot("model-menu", wait: 1)
+        tap("Apagar modelo")
+        shot("model-stopping", wait: 4)
+    }
+
+    /// A photo is seen by the model and saved on the Mac.
+    func testMachinePhoto() throws {
+        guard settings["TOUR_MACHINE"]?.isEmpty == false else { throw XCTSkip("Needs a companion") }
+        tap("Asistente")
+        tap("Mac de prueba")
+        Thread.sleep(forTimeInterval: 2.5)
+        tap("Agregar foto o archivo")
+        tap("Elegir fotos")
+        Thread.sleep(forTimeInterval: 4)
+        let photo = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info'")).firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 10))
+        photo.tap()
+        let add = app.buttons.matching(NSPredicate(format: "label IN {'Agregar', 'Añadir', 'Listo', 'Add', 'Done'}")).firstMatch
+        if add.waitForExistence(timeout: 3) { add.tap() }
+        Thread.sleep(forTimeInterval: 2)
+        let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        field.tap()
+        field.typeText("¿Qué se ve en la foto? Una frase.")
+        tap("Enviar")
+        shot("photo-sent", wait: 2)
+        _ = app.buttons["Copiar"].firstMatch.waitForExistence(timeout: 120)
+        shot("photo-done", wait: 1)
+    }
+
     /// Every screen at a glance, for checking a look: dark, large text.
     func testGlance() {
         shot("g-chat", wait: 2)

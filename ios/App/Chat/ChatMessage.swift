@@ -27,6 +27,13 @@ nonisolated struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
         var local: Data?
     }
 
+    /// A file on the Mac.
+    struct File: Codable, Equatable, Sendable, Identifiable {
+        var path: String
+        var id: String { path }
+        var name: String { URL(filePath: path).lastPathComponent }
+    }
+
     struct Audio: Codable, Equatable, Sendable {
         var url: URL
         var duration: Double
@@ -38,6 +45,7 @@ nonisolated struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
     var role: Role
     var parts: [Part] = []
     var pictures: [Picture] = []
+    var files: [File]?
     var audio: Audio?
     var expenses: [Expense] = []
     var status: Status = .completed
@@ -98,7 +106,15 @@ struct Draft: Equatable {
         let data: Data
     }
 
+    /// A copy the app keeps until it is sent.
+    struct File: Identifiable, Equatable {
+        let id = UUID()
+        let url: URL
+        var name: String { url.lastPathComponent }
+    }
+
     var text = ""
+    var files: [File] = []
     var photos: [Photo] = []
     var recording: Recording?
 
@@ -107,5 +123,5 @@ struct Draft: Equatable {
         let duration: TimeInterval
     }
 
-    var isEmpty: Bool { text.trimmed.isEmpty && photos.isEmpty && recording == nil }
+    var isEmpty: Bool { text.trimmed.isEmpty && photos.isEmpty && files.isEmpty && recording == nil }
 }

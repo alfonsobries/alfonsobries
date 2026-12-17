@@ -114,14 +114,13 @@ private struct ModelPicker: View {
 
 private struct MachineSettings: View {
     @Environment(Machine.self) private var machine
-    @State private var isScanning = false
-    @State private var isConfirmingStop = false
+    @State private var isConnecting = false
 
     private var reach: String {
         switch machine.reach {
         case .unknown: "Buscando"
         case .unreachable: "No responde"
-        case .rejected: "Código vencido"
+        case .rejected: "No conoce este iPhone"
         case .connected: "Conectada"
         }
     }
@@ -129,27 +128,21 @@ private struct MachineSettings: View {
     var body: some View {
         @Bindable var machine = machine
         Form {
-            if machine.isPaired {
-                Section {
-                    LabeledContent("Conexión", value: reach)
-                    Toggle(isOn: Binding { machine.model != .off } set: { on in if on { Task { await machine.switchModel(on: true) } } else { isConfirmingStop = true } }) {
-                        HStack { Text("Modelo local"); if machine.isSwitching { ProgressView().controlSize(.small) } }
-                    }
-                    .tint(.green).disabled(machine.reach != .connected || machine.isSwitching)
-                } footer: { Text("Es lo mismo que correr `ia start` o `ia stop`. Prendido ocupa unos 28 GB de memoria en la Mac.") }
-                Section {
-                    Button("Escanear otro código") { isScanning = true }
-                    Button("Olvidar esta Mac", role: .destructive) { machine.unpair() }
+            Section {
+                LabeledContent("Conexión", value: reach)
+                Toggle(isOn: Binding { machine.model != .off } set: { on in Task { await machine.switchModel(on: on) } }) {
+                    HStack { Text("Modelo local"); if machine.isSwitching { ProgressView().controlSize(.small) } }
                 }
-            } else {
-                Section { Button("Escanear código", systemImage: "qrcode.viewfinder") { isScanning = true } } footer: { Text("En la Mac corre `companion/install.sh` y escanea el código que aparece. Los dos necesitan Tailscale.") }
-            }
+                .tint(.green).disabled(machine.reach != .connected || machine.isSwitching)
+            } footer: { Text("Es lo mismo que correr `ia start` o `ia stop`. Prendido ocupa unos 28 GB de memoria en la Mac.") }
+            Section {
+                Button { Task { isConnecting = true; await machine.pair(); await machine.refresh(); isConnecting = false } } label: {
+                    HStack { Text("Volver a conectar"); Spacer(); if isConnecting { ProgressView() } }
+                }
+                .disabled(isConnecting)
+            } footer: { Text("Este iPhone se conecta solo. Nada más necesita Tailscale activo aquí y en la Mac.") }
         }
         .navigationTitle("Mi Mac").navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("¿Apagar el modelo?", isPresented: $isConfirmingStop, titleVisibility: .visible) {
-            Button("Apagar", role: .destructive) { Task { await machine.switchModel(on: false) } }
-        } message: { Text("Se corta lo que lo esté usando, también en la Mac.") }
-        .sheet(isPresented: $isScanning) { CodeScanner { text in if let url = URL(string: text) { machine.pair(with: url) } } }
         .refreshable { await machine.refresh() }
         .task { await machine.refresh() }
         .problem("Tu Mac", $machine.problem)

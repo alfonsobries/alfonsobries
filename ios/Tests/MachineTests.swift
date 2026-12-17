@@ -62,14 +62,39 @@ private func events() throws -> [MachineEvent] {
     }
 
     @Test(arguments: [
-        ("alfonsobries://machine?url=http://mac.red.ts.net:8712&password=secreta&name=Mac", true),
-        ("alfonsobries://machine?url=https://mac.red.ts.net&password=secreta", true),
-        ("alfonsobries://machine?url=https://example.com&password=secreta", false),
-        ("alfonsobries://machine?url=http://example.com&password=secreta", false),
-        ("alfonsobries://machine?url=http://fakets.net&password=secreta", false),
-        ("alfonsobries://machine?url=http://mac.red.ts.net", false),
+        ("http://mac.red.ts.net:8712", true), ("https://mac.red.ts.net", true), ("https://example.com", false),
+        ("http://example.com/.ts.net", false), ("http://fakets.net", false), ("ftp://mac.red.ts.net", false),
     ])
-    func onlyPairsInsideThePrivateNetwork(link: String, isAccepted: Bool) throws {
-        #expect(try (Machine.Pairing(#require(URL(string: link))) != nil) == isAccepted)
+    func onlyPairsInsideThePrivateNetwork(address: String, isAccepted: Bool) throws {
+        #expect(try Machine.Pairing.isTrusted(#require(URL(string: address))) == isAccepted)
+    }
+}
+
+struct MachineFilesTests {
+    @Test func linksBecomeFiles() {
+        let answer = "Listo: [el reporte](/Users/a/Mi carpeta/reporte%20final.pdf) y ![](./foto.png). También [calc](calc.py:12)."
+        let (text, files) = MachineFiles.read(answer: answer, directory: "/Users/a/proyecto")
+        #expect(files.map(\.path) == ["/Users/a/Mi carpeta/reporte final.pdf", "/Users/a/proyecto/foto.png", "/Users/a/proyecto/calc.py"])
+        #expect(text == "Listo: **el reporte** y **foto.png**. También **calc**.")
+    }
+
+    @Test func aLinkOnItsOwnLineIsOnlyACard() {
+        let (text, files) = MachineFiles.read(answer: "Ahí van:\n\n- [a.pdf](/x/a.pdf)\n- [b.pdf](/x/b.pdf)\n\nSon dos.", directory: nil)
+        #expect(text == "Ahí van:\n\nSon dos." && files.map(\.name) == ["a.pdf", "b.pdf"])
+    }
+
+    @Test(arguments: ["Mira [esto](https://example.com/a.pdf)", "Usa `lista[0](/a/b)`", "```swift\nlista[0](/a/b)\n```", "[arriba](#inicio)", "[correo](mailto:a@b.c)"])
+    func leavesTheRestAlone(_ answer: String) {
+        let (text, files) = MachineFiles.read(answer: answer, directory: "/Users/a")
+        #expect(text == answer && files.isEmpty)
+    }
+
+    @Test func aQuestionReadsAsItWasWritten() {
+        let paths = ["/Users/a/Downloads/iPhone/nota.pdf", "/Users/a/Downloads/iPhone/datos 2.csv"]
+        for text in ["Resume esto", ""] {
+            let (written, files) = MachineFiles.read(question: MachineFiles.question(text, sent: paths))
+            #expect(written == text && files.map(\.path) == paths)
+        }
+        #expect(MachineFiles.question("Hola", sent: []) == "Hola")
     }
 }

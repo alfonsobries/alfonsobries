@@ -26,16 +26,6 @@ final class Machine {
         let password: String
         let name: String
 
-        /// `alfonsobries://machine?url=…&password=…&name=…`
-        init?(_ link: URL) {
-            let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems ?? []
-            func value(_ name: String) -> String? { items.first { $0.name == name }?.value?.orNil }
-            guard let address = value("url"), let url = URL(string: address), let password = value("password"), Self.isTrusted(url) else { return nil }
-            self.url = url
-            self.password = password
-            name = value("name") ?? "Mi Mac"
-        }
-
         /// Only the private network, which encrypts plain HTTP on its own.
         static func isTrusted(_ url: URL) -> Bool {
             guard let host = url.host(), url.scheme == "http" || url.scheme == "https" else { return false }
@@ -59,6 +49,9 @@ final class Machine {
     private(set) var reach: Reach = .unknown
     private(set) var model: Model = .off
     private(set) var projects: [Project] = []
+    /// Where the Mac keeps what the phone sends.
+    private(set) var inbox: String?
+    private(set) var maxUpload: Int?
     private(set) var sessions: [MachineSession] = []
     private(set) var isSwitching = false
     var problem: String?
@@ -76,19 +69,34 @@ final class Machine {
         urlSession = URLSession(configuration: configuration)
         pairing = Vault.get(Pairing.vaultKey).flatMap { try? JSONDecoder().decode(Pairing.self, from: Data($0.utf8)) }
         #if DEBUG
-        if let link = ProcessInfo.processInfo.environment["MACHINE_LINK"].flatMap(URL.init(string:)) { pairing = Pairing(link) }
+        if let link = ProcessInfo.processInfo.environment["MACHINE_LINK"].flatMap(URL.init(string:)), let url = URL(string: "/", relativeTo: link)?.absoluteURL, let password = link.password() {
+            pairing = Pairing(url: url, password: password, name: "Mac de prueba")
+        }
         #endif
     }
 
-    func pair(with link: URL) {
-        guard let pairing = Pairing(link) else {
-            problem = "Ese código no es de tu Mac. Genera uno nuevo con el compañero."
-            return
+    /// The family API knows where the Mac is, and the Mac gives its password to
+    /// the phones it knows. Nothing to scan or type.
+    func pair() async {
+        guard Session.shared.person?.member == .alfonso, let api = Session.shared.api else { return }
+        nonisolated struct Place: Decodable, Sendable { let url: URL }
+        nonisolated struct Key: Decodable, Sendable { let name: String; let password: String }
+
+        do {
+            let place: Place = try await api.get("machine")
+            guard Pairing.isTrusted(place.url) else { return }
+            let (data, response) = try await urlSession.data(from: place.url.appending(path: "companion/pair"))
+            try Self.check(response)
+            let key = try JSONDecoder().decode(Key.self, from: data)
+            let pairing = Pairing(url: place.url, password: key.password, name: key.name)
+            self.pairing = pairing
+            Vault.set((try? JSONEncoder().encode(pairing)).map { String(decoding: $0, as: UTF8.self) }, for: Pairing.vaultKey)
+        } catch is CancellationError {
+        } catch APIError.rejected(status: 403, message: _) {
+            reach = .rejected
+        } catch {
+            reach = .unreachable
         }
-        self.pairing = pairing
-        reach = .unknown
-        Vault.set((try? JSONEncoder().encode(pairing)).map { String(decoding: $0, as: UTF8.self) }, for: Pairing.vaultKey)
-        Task { await refresh() }
     }
 
     func unpair() {
@@ -100,19 +108,25 @@ final class Machine {
         project = nil
     }
 
-    private nonisolated struct Status: Decodable, Sendable { let model: Model; let projects: [Project] }
+    private nonisolated struct Status: Decodable, Sendable { let model: Model; let projects: [Project]; let inbox: String?; let maxUpload: Int? }
 
-    func refresh() async {
+    func refresh(renewing: Bool = true) async {
+        if !isPaired { await pair() }
         guard isPaired else { return }
         do {
             let status = try JSONDecoder().decode(Status.self, from: await data("GET", "companion/status"))
             reach = .connected
             model = status.model
             projects = status.projects
+            inbox = status.inbox
+            maxUpload = status.maxUpload
             if project == nil || !projects.contains(project!) {
                 let saved = UserDefaults.standard.string(forKey: "machine.project")
                 project = projects.first { $0.path == saved } ?? projects.first
             }
+        } catch APIError.unauthorized where renewing {
+            await pair()
+            if reach != .rejected { await refresh(renewing: false) }
         } catch APIError.unauthorized {
             reach = .rejected
         } catch is CancellationError {
@@ -131,6 +145,10 @@ final class Machine {
         do {
             _ = try await data("POST", "companion/model/\(on ? "start" : "stop")", timeout: 200)
             await refresh()
+        } catch APIError.rejected(status: 423, message: _) {
+            problem = "Lo estás usando en una ventana de la Mac. Ciérrala y se apaga solo."
+        } catch is CancellationError {
+            await Task { await refresh() }.value
         } catch {
             await refresh()
             problem = reach == .connected ? (on ? "El modelo no arrancó. Revisa `ia log` en la Mac." : "No se pudo apagar el modelo.") : "Tu Mac dejó de responder."
@@ -165,8 +183,54 @@ final class Machine {
             throw APIError.offline
         }
 
+        try Self.check(response)
+        return data
+    }
+
+    /// Saves a file on the Mac and says where it ended up.
+    func upload(_ file: URL, name: String) async throws -> String {
+        nonisolated struct Saved: Decodable { let path: String }
+        // Refused here because the Mac hangs up on one this big, which looks
+        // like a lost connection.
+        if let maxUpload, let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > maxUpload {
+            throw APIError.rejected(status: 413, message: nil)
+        }
+        var request = try request("POST", "companion/files", query: ["name": name], timeout: 60)
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        let (data, response): (Data, URLResponse)
+        do {
+            (data, response) = try await urlSession.upload(for: request, fromFile: file)
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        } catch {
+            throw APIError.offline
+        }
+        try Self.check(response)
+        return try JSONDecoder().decode(Saved.self, from: data).path
+    }
+
+    /// Brings a file over, under its own name so it opens and shares as such.
+    func download(_ path: String) async throws -> URL {
+        let request = try request("GET", "companion/file", query: ["path": path], timeout: 60)
+        let (temporary, response): (URL, URLResponse)
+        do {
+            (temporary, response) = try await urlSession.download(for: request)
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        } catch {
+            throw APIError.offline
+        }
+        try Self.check(response)
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let target = folder.appending(path: URL(filePath: path).lastPathComponent)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: temporary, to: target)
+        return target
+    }
+
+    private static func check(_ response: URLResponse) throws {
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
-        case 200 ..< 300: return data
+        case 200 ..< 300: return
         case 401: throw APIError.unauthorized
         case 502, 503, 504: throw APIError.offline
         case let status: throw APIError.rejected(status: status, message: nil)
@@ -198,7 +262,12 @@ final class Machine {
     private func request(_ method: String, _ path: String, query: [String: String] = [:], body: [String: JSON]? = nil, timeout: TimeInterval? = nil) throws -> URLRequest {
         guard let pairing else { throw APIError.unauthorized }
         var url = pairing.url.appending(path: path)
-        if !query.isEmpty { url.append(queryItems: query.map { URLQueryItem(name: $0, value: $1) }) }
+        if !query.isEmpty, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            parts.queryItems = query.map { URLQueryItem(name: $0, value: $1) }
+            // The companion reads a bare "+" as a space.
+            parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+            url = parts.url ?? url
+        }
         var request = URLRequest(url: url)
         request.httpMethod = method
         if let timeout { request.timeoutInterval = timeout }

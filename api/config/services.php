@@ -66,6 +66,11 @@ return [
         'team_id' => env('APPLE_TEAM_ID', 'TY2LB9Y7DK'),
     ],
 
+    // Alfonso's Mac on his private network; see companion/README.md.
+    'machine' => [
+        'url' => env('MACHINE_URL'),
+    ],
+
     // Apple's push service, addressed with the team's .p8 key. The key is
     // stored base64-encoded so it fits on one line.
     'apns' => [

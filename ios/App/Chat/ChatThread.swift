@@ -23,6 +23,7 @@ class ChatThread: Identifiable {
     var isNew: Bool { messages.isEmpty && phase == .idle }
     var isResponding: Bool { messages.last.map { $0.role == .assistant && $0.isWorking } ?? false }
     var acceptsAudio: Bool { false }
+    var acceptsFiles: Bool { false }
 
     func open() async {}
     func close() {}

@@ -13,3 +13,5 @@ files when changing one:
   verified against (defaults to `com.alfonsobries.app`); see `docs/apple-sign-in.md`.
 - `APNS_KEY_ID` and `APNS_PRIVATE_KEY` (`api/.env`) - the Apple push key that notifies the
   phones; the private key is the `.p8` file, base64-encoded.
+- `MACHINE_URL` (`api/.env`) - where the Mac with the local model is on the tailnet;
+  `companion/install.sh` prints it.

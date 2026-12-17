@@ -13,6 +13,9 @@ final class MachineThread: ChatThread {
     @ObservationIgnored private var transcript = MachineTranscript()
     @ObservationIgnored private var stream: Task<Void, Never>?
     @ObservationIgnored private var lastDraft: Draft?
+    @ObservationIgnored private var preparation: Task<[String], Error>?
+    /// What already reached the Mac, so trying again doesn't repeat it.
+    @ObservationIgnored private var uploaded: [UUID: String] = [:]
 
     init(machine: Machine, session: MachineSession? = nil) {
         self.machine = machine
@@ -21,6 +24,8 @@ final class MachineThread: ChatThread {
         transcript.directory = session?.location?.directory
         super.init(id: session?.id ?? UUID().uuidString, title: session?.title)
     }
+
+    override var acceptsFiles: Bool { true }
 
     override func open() async {
         await machine.refresh()
@@ -38,7 +43,7 @@ final class MachineThread: ChatThread {
 
     override func send(_ draft: Draft) {
         lastDraft = draft
-        pinned = transcript.ask(draft.text.trimmed, pictures: draft.photos.map { .init(id: $0.id.uuidString, local: $0.data) })
+        pinned = transcript.ask(draft.text.trimmed, pictures: draft.photos.map { .init(id: $0.id.uuidString, local: $0.data) }, files: draft.files.map { .init(path: $0.name) })
         publish()
         Task { await deliver(draft) }
     }
@@ -49,6 +54,7 @@ final class MachineThread: ChatThread {
     }
 
     override func stop() {
+        if let preparation { return preparation.cancel() }
         guard let sessionID else { return }
         Task { _ = try? await machine.data("POST", "api/session/\(sessionID)/interrupt") }
     }
@@ -70,23 +76,91 @@ final class MachineThread: ChatThread {
 
     private func deliver(_ draft: Draft) async {
         do {
-            let id = try await session(titled: draft.text.trimmed)
+            let task = Task {
+                try await wakeModel()
+                return try await upload(draft)
+            }
+            preparation = task
+            defer { preparation = nil }
+            let paths = try await task.value
+            preparation = nil
+            let question = MachineFiles.question(draft.text.trimmed, sent: paths)
+            transcript.sent(question)
+            publish()
+            let id = try await session(titled: draft.text.trimmed.orNil ?? draft.files.first?.name ?? "")
             listen()
             // The answer starts right after the prompt; being connected first
             // means seeing it from the first word.
             for _ in 0 ..< 30 where !isLive { try await Task.sleep(for: .milliseconds(100)) }
 
-            var body: [String: JSON] = ["text": .string(draft.text.trimmed)]
+            var body: [String: JSON] = ["text": .string(question)]
             if !draft.photos.isEmpty {
                 body["files"] = .array(draft.photos.enumerated().map { index, photo in
                     ["uri": .string("data:image/jpeg;base64,\(photo.data.base64EncodedString())"), "name": .string("foto-\(index + 1).jpg")]
                 })
             }
             _ = try await machine.data("POST", "api/session/\(id)/prompt", body: body, timeout: 60)
+        } catch is CancellationError {
+            transcript.fail("No se mandó a la Mac.")
+            publish()
+        } catch is ModelOff {
+            transcript.fail("El modelo de tu Mac no prendió.")
+            publish()
+        } catch APIError.rejected(status: 413, message: _) {
+            transcript.fail("El archivo es demasiado grande para mandarlo a la Mac.")
+            publish()
         } catch {
             transcript.fail(error as? APIError == .offline ? "Tu Mac no responde. Revisa que esté despierta y con Tailscale." : "La Mac no aceptó el mensaje.")
             publish()
         }
+    }
+
+    private struct ModelOff: Error {}
+
+    /// Writing is enough to turn the model on.
+    private func wakeModel() async throws {
+        await machine.refresh()
+        guard machine.reach == .connected else { throw APIError.offline }
+        guard machine.model != .on else { return }
+
+        working(on: "model")
+        if machine.model == .off { await machine.switchModel(on: true) }
+        for _ in 0 ..< 180 where machine.isSwitching || machine.model == .starting {
+            try await Task.sleep(for: .seconds(1))
+            if !machine.isSwitching { await machine.refresh() }
+        }
+        try Task.checkCancellation()
+        machine.problem = nil
+        guard machine.model == .on else { throw ModelOff() }
+    }
+
+    private func working(on activity: String) {
+        transcript.working(on: activity)
+        publish()
+    }
+
+    private func upload(_ draft: Draft) async throws -> [String] {
+        if !draft.files.isEmpty || !draft.photos.isEmpty { working(on: "upload") }
+        var paths: [String] = []
+        for file in draft.files {
+            paths.append(try await upload(file.id, file.url, name: file.name))
+        }
+        // Seeing a photo and having it as a file are two different things.
+        for (index, photo) in draft.photos.enumerated() {
+            let copy = URL.temporaryDirectory.appending(path: "\(photo.id).jpg")
+            try photo.data.write(to: copy)
+            defer { try? FileManager.default.removeItem(at: copy) }
+            paths.append(try await upload(photo.id, copy, name: "foto-\(index + 1).jpg"))
+        }
+        try Task.checkCancellation()
+        return paths
+    }
+
+    private func upload(_ id: UUID, _ file: URL, name: String) async throws -> String {
+        if let path = uploaded[id] { return path }
+        let path = try await machine.upload(file, name: name)
+        uploaded[id] = path
+        return path
     }
 
     private func session(titled text: String) async throws -> String {
@@ -97,6 +171,8 @@ final class MachineThread: ChatThread {
         var permissions: [JSON] = [["action": "*", "resource": "*", "effect": .string(machine.isAutomatic ? "allow" : "ask")]]
         if !machine.isAutomatic {
             for action in ["read", "glob", "grep", "list"] { permissions.append(["action": .string(action), "resource": "*", "effect": "allow"]) }
+            // What the phone sent was already meant for it.
+            if let inbox = machine.inbox { permissions.append(["action": "external_directory", "resource": .string(inbox + "/*"), "effect": "allow"]) }
             // Reading is free except for what holds secrets.
             permissions.append(["action": "read", "resource": "*.env*", "effect": "ask"])
         }
@@ -120,7 +196,8 @@ final class MachineThread: ChatThread {
 
     private func reload() async {
         nonisolated struct History: Decodable, Sendable { let data: [JSON] }
-        guard let sessionID else { return }
+        // A question still on its way isn't in the history.
+        guard let sessionID, preparation == nil else { return }
 
         do {
             let history = try JSONDecoder().decode(History.self, from: await machine.data("GET", "api/session/\(sessionID)/message", query: ["order": "asc", "limit": "200"]))
