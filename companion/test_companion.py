@@ -30,38 +30,68 @@ class CompanionTest(unittest.TestCase):
         return response.status, json.loads(response.read())
 
     def test_nothing_answers_without_the_password(self):
-        with mock.patch.object(companion, "run_in_shell") as run:
-            for method, path in [("GET", "/companion/status"), ("POST", "/companion/model/start"), ("POST", "/companion/model/stop")]:
+        with mock.patch.object(companion, "run_ai") as run, mock.patch.object(companion, "make_folder") as make:
+            routes = [("GET", "/companion/status"), ("POST", "/companion/model/start"), ("POST", "/companion/model/stop"),
+                      ("POST", "/companion/model/use?name=a"), ("POST", "/companion/models/pull?name=a"),
+                      ("POST", "/companion/models/remove?name=a"), ("POST", "/companion/folders?name=a")]
+            for method, path in routes:
                 self.assertEqual(self.request(method, path, password=None)[0], 401)
                 self.assertEqual(self.request(method, path, password="wrong")[0], 401)
             run.assert_not_called()
+            make.assert_not_called()
 
     def test_reports_the_model(self):
-        with mock.patch.object(companion, "projects", return_value=[]):
+        listed = {"default": "a", "running": None, "models": []}
+        with mock.patch.object(companion, "projects", return_value=[]), mock.patch.object(companion, "models", return_value=listed):
             for ready, state in [(True, "on"), (False, "off")]:
                 with mock.patch.object(companion, "is_model_ready", return_value=ready):
-                    self.assertEqual(self.request("GET", "/companion/status"), (200, {"model": state, "projects": [], "inbox": str(companion.INBOX), "maxUpload": companion.MAX_UPLOAD}))
+                    self.assertEqual(self.request("GET", "/companion/status"), (200, {"model": state, "models": listed, "projects": [], "inbox": str(companion.INBOX), "maxUpload": companion.MAX_UPLOAD}))
 
     def test_starting_fails_when_the_model_does_not_come_up(self):
-        with mock.patch.object(companion, "run_in_shell") as run, mock.patch.object(companion, "is_model_ready", return_value=False):
-            self.assertEqual(self.request("POST", "/companion/model/start")[0], 500)
-            run.assert_called_once_with(companion.START, 200)
+        with mock.patch.object(companion, "run_ai", return_value=mock.Mock(returncode=0)) as run, \
+                mock.patch.object(companion, "is_model_ready", return_value=False), mock.patch.object(companion, "models", return_value=None):
+            self.assertEqual(self.request("POST", "/companion/model/start?name=glimmer")[0], 500)
+            run.assert_called_once_with("start", "glimmer", timeout=260)
+
+    def test_says_why_a_model_did_not_switch(self):
+        with mock.patch.object(companion, "models", return_value=None):
+            for code, status in [(companion.NOT_DOWNLOADED, 404), (companion.IN_USE, 423), (1, 500)]:
+                with mock.patch.object(companion, "run_ai", return_value=mock.Mock(returncode=code, stderr="Por qué\n")):
+                    self.assertEqual(self.request("POST", "/companion/model/use?name=qwen4")[0], status)
+                    self.assertEqual(self.request("POST", "/companion/models/remove?name=qwen4")[0], 200 if code == 0 else status)
+
+    def test_downloads_in_the_background(self):
+        with mock.patch.object(companion, "run_ai", return_value=mock.Mock(returncode=0, stderr="")) as run, mock.patch.object(companion, "models", return_value=None):
+            self.assertEqual(self.request("POST", "/companion/models/pull?name=glimmer")[0], 200)
+            run.assert_called_once_with("pull", "glimmer", "--background")
 
     def test_one_switch_at_a_time(self):
         with companion.switching, mock.patch.object(companion, "is_model_ready", return_value=False):
             self.assertEqual(self.request("POST", "/companion/model/start"), (409, {"model": "starting"}))
 
-    def test_lists_repositories_and_home(self):
+    def test_lists_the_workspace_first_then_repositories_and_home(self):
         with tempfile.TemporaryDirectory() as folder:
-            for name in ["one/.git", "group/two/.git", "notes"]:
+            for name in ["one/.git", "group/two/.git", "notes", "Respaldo/old/.git", "ai/recetas", "ai/repo/.git"]:
                 (Path(folder) / name).mkdir(parents=True)
-            with mock.patch.object(companion, "PROJECTS", Path(folder)):
-                names = [project["name"] for project in companion.projects()]
-        self.assertEqual(sorted(names[:-1]), ["one", "two"])
-        self.assertEqual(names[-1], "Inicio")
+            with mock.patch.object(companion, "PROJECTS", Path(folder)), mock.patch.object(companion, "WORKSPACE", Path(folder) / "ai"):
+                listed = [(project["name"], project["kind"]) for project in companion.projects()]
+        self.assertEqual(listed[0], ("ai", "workspace"))
+        self.assertEqual(sorted(listed[1:3]), [("recetas", "workspace"), ("repo", "workspace")])
+        self.assertEqual(sorted(listed[3:-1]), [("one", "project"), ("two", "project")])
+        self.assertEqual(listed[-1], ("Inicio", "home"))
+
+    def test_makes_folders_only_inside_the_workspace(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(companion, "WORKSPACE", Path(folder) / "ai"):
+            status, made = self.request("POST", "/companion/folders?name=" + quote("Recetas ñ"))
+            self.assertEqual((status, made["name"], made["kind"]), (200, "Recetas ñ", "workspace"))
+            self.assertTrue(Path(made["path"]).is_dir())
+            self.assertEqual(self.request("POST", "/companion/folders?name=" + quote("Recetas ñ"))[0], 200)
+            for name in ["../fuera", "a/b", ".oculta", "", "  "]:
+                self.assertEqual(self.request("POST", "/companion/folders?name=" + quote(name, safe=""))[0], 422)
+            self.assertEqual(sorted(path.name for path in companion.WORKSPACE.iterdir()), ["Recetas ñ"])
 
     def test_the_model_stays_on_while_a_window_uses_it(self):
-        with mock.patch.object(companion, "run_in_shell") as run, mock.patch.object(companion, "is_model_in_use", return_value=True):
+        with mock.patch.object(companion, "run_ai") as run, mock.patch.object(companion, "is_model_in_use", return_value=True):
             self.assertEqual(self.request("POST", "/companion/model/stop")[0], 423)
             run.assert_not_called()
 

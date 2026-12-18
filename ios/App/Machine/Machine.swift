@@ -3,11 +3,13 @@ import Foundation
 nonisolated struct MachineSession: Codable, Identifiable, Equatable, Sendable {
     struct Time: Codable, Equatable, Sendable { let created: Double; let updated: Double }
     struct Location: Codable, Equatable, Sendable { let directory: String }
+    struct ModelRef: Codable, Equatable, Sendable { let id: String; let providerID: String }
 
     let id: String
     var title: String?
     let time: Time
     let location: Location?
+    let model: ModelRef?
 
     var updated: Date { Date(timeIntervalSince1970: time.updated / 1000) }
     var folder: String? { location.map { URL(filePath: $0.directory).lastPathComponent } }
@@ -40,15 +42,42 @@ final class Machine {
     enum Model: String, Decodable, Sendable { case off, starting, on }
 
     nonisolated struct Project: Decodable, Identifiable, Hashable, Sendable {
+        enum Kind: String, Decodable, Sendable { case workspace, project, home }
         let path: String
         let name: String
+        let kind: Kind?
         var id: String { path }
+    }
+
+    /// One of the models `ai` can run. Only one is on at a time.
+    nonisolated struct LocalModel: Decodable, Identifiable, Hashable, Sendable {
+        let id: String
+        let name: String
+        let detail: String
+        /// Gigabytes of memory it takes while on.
+        let memory: Int
+        let size: Int64
+        let downloaded: Int64
+        let installed: Bool
+        let downloading: Bool
+
+        var progress: Double { size > 0 ? min(1, Double(downloaded) / Double(size)) : 0 }
+    }
+
+    private nonisolated struct Models: Decodable, Sendable {
+        let `default`: String
+        let running: String?
+        let models: [LocalModel]
     }
 
     private(set) var pairing: Pairing?
     private(set) var reach: Reach = .unknown
     private(set) var model: Model = .off
     private(set) var projects: [Project] = []
+    private(set) var models: [LocalModel] = []
+    /// The one the Mac turns on when asked, as with `ai use`.
+    private(set) var defaultModel: String?
+    private(set) var runningModel: String?
     /// Where the Mac keeps what the phone sends.
     private(set) var inbox: String?
     private(set) var maxUpload: Int?
@@ -60,6 +89,8 @@ final class Machine {
     var isAutomatic = false
 
     var isPaired: Bool { pairing != nil }
+    /// The one that answers: the model that is on, or the one that will be.
+    var currentModel: LocalModel? { models.first { $0.id == (runningModel ?? defaultModel) } }
 
     @ObservationIgnored private let urlSession: URLSession
 
@@ -106,9 +137,12 @@ final class Machine {
         sessions = []
         projects = []
         project = nil
+        models = []
+        defaultModel = nil
+        runningModel = nil
     }
 
-    private nonisolated struct Status: Decodable, Sendable { let model: Model; let projects: [Project]; let inbox: String?; let maxUpload: Int? }
+    private nonisolated struct Status: Decodable, Sendable { let model: Model; let models: Models?; let projects: [Project]; let inbox: String?; let maxUpload: Int? }
 
     func refresh(renewing: Bool = true) async {
         if !isPaired { await pair() }
@@ -120,6 +154,11 @@ final class Machine {
             projects = status.projects
             inbox = status.inbox
             maxUpload = status.maxUpload
+            if let listed = status.models {
+                models = listed.models
+                defaultModel = listed.default
+                runningModel = listed.running
+            }
             if project == nil || !projects.contains(project!) {
                 let saved = UserDefaults.standard.string(forKey: "machine.project")
                 project = projects.first { $0.path == saved } ?? projects.first
@@ -147,11 +186,77 @@ final class Machine {
             await refresh()
         } catch APIError.rejected(status: 423, message: _) {
             problem = "Lo estás usando en una ventana de la Mac. Ciérrala y se apaga solo."
+        } catch APIError.rejected(status: 404, message: _) {
+            await refresh()
+            problem = "\(currentModel?.name ?? "El modelo") no está bajado en la Mac. Bájalo en Modelos."
         } catch is CancellationError {
             await Task { await refresh() }.value
         } catch {
             await refresh()
-            problem = reach == .connected ? (on ? "El modelo no arrancó. Revisa `ia log` en la Mac." : "No se pudo apagar el modelo.") : "Tu Mac dejó de responder."
+            problem = reach == .connected ? (on ? "El modelo no arrancó. Revisa `ai log` en la Mac." : "No se pudo apagar el modelo.") : "Tu Mac dejó de responder."
+        }
+    }
+
+    /// Makes it the one the Mac uses, and swaps it in if another is on.
+    func use(_ chosen: LocalModel) async {
+        guard !isSwitching, chosen.id != defaultModel || (runningModel != nil && runningModel != chosen.id) else { return }
+        isSwitching = true
+        defer { isSwitching = false }
+        problem = nil
+        let wasOn = model != .off
+        defaultModel = chosen.id
+        if wasOn { model = .starting }
+
+        do {
+            _ = try await data("POST", "companion/model/use", query: ["name": chosen.id], timeout: 270)
+        } catch APIError.rejected(status: 423, message: _) {
+            problem = "Tu Mac está usando el modelo en una ventana de ai code. Ciérrala y vuelve a intentar."
+        } catch APIError.rejected(status: 404, message: _) {
+            problem = "\(chosen.name) todavía no está bajado."
+        } catch is CancellationError {
+        } catch {
+            problem = wasOn ? "\(chosen.name) no arrancó. Revisa `ai log` en la Mac." : "No se pudo cambiar el modelo."
+        }
+        await Task { await refresh() }.value
+    }
+
+    func download(_ chosen: LocalModel) async {
+        problem = nil
+        do {
+            _ = try await data("POST", "companion/models/pull", query: ["name": chosen.id])
+        } catch is CancellationError {
+        } catch {
+            problem = "No se pudo empezar a bajar \(chosen.name). Revisa el espacio libre en la Mac."
+        }
+        await refresh()
+    }
+
+    /// Frees its space; it can always be downloaded again.
+    func remove(_ chosen: LocalModel) async {
+        problem = nil
+        do {
+            _ = try await data("POST", "companion/models/remove", query: ["name": chosen.id], timeout: 60)
+        } catch APIError.rejected(status: 423, message: _) {
+            problem = "\(chosen.name) está prendido. Apágalo o usa otro antes de borrarlo."
+        } catch is CancellationError {
+        } catch {
+            problem = "No se pudo borrar \(chosen.name)."
+        }
+        await refresh()
+    }
+
+    /// A new folder in the Mac's workspace, chosen for new chats.
+    func makeFolder(named name: String) async {
+        problem = nil
+        do {
+            let made = try JSONDecoder().decode(Project.self, from: await data("POST", "companion/folders", query: ["name": name]))
+            await refresh()
+            project = projects.first { $0.path == made.path } ?? made
+        } catch APIError.rejected(status: 422, message: _) {
+            problem = "Ese nombre no sirve para una carpeta. Usa otro sin / ni punto al inicio."
+        } catch is CancellationError {
+        } catch {
+            problem = "No se pudo crear la carpeta."
         }
     }
 

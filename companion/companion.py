@@ -2,8 +2,9 @@
 """Lets the app use this Mac's local model.
 
 Keeps an OpenCode server running for the conversations and answers what
-OpenCode can't: whether the model is loaded, loading and unloading it, which
-folders there are to work in, and files going to and from the phone. Both listen
+OpenCode can't: which models there are and which one is loaded, switching,
+downloading and deleting them through the `ai` command, which folders there are
+to work in, and files going to and from the phone. Both listen
 on localhost only; `install.sh` publishes them to the tailnet.
 """
 
@@ -26,14 +27,17 @@ from urllib.parse import parse_qs, quote, urlsplit
 PORT = int(os.environ.get("COMPANION_PORT", "48712"))
 OPENCODE_PORT = int(os.environ.get("COMPANION_OPENCODE_PORT", "48713"))
 MODEL_HEALTH = os.environ.get("COMPANION_MODEL_HEALTH", "http://127.0.0.1:9931/health")
-START = os.environ.get("COMPANION_MODEL_START", "ia start")
-STOP = os.environ.get("COMPANION_MODEL_STOP", "ia stop")
+AI = os.environ.get("COMPANION_AI", "ai")
 PROJECTS = Path(os.environ.get("COMPANION_PROJECTS", str(Path.home() / "Projects")))
+# The phone's own folders, and where new ones are made.
+WORKSPACE = Path(os.environ.get("COMPANION_WORKSPACE", str(PROJECTS / "ai")))
+# Copies of old projects: never where a chat should start.
+HIDDEN = {"Respaldo"}
 PASSWORD_FILE = Path(os.environ.get("COMPANION_PASSWORD_FILE", str(Path.home() / ".config/alfonsobries-companion/password")))
 PHONES_FILE = Path(os.environ.get("COMPANION_PHONES_FILE", str(PASSWORD_FILE.parent / "phones")))
 INBOX = Path(os.environ.get("COMPANION_INBOX", str(Path.home() / "iPhone")))
 
-MAX_PROJECTS = 40
+MAX_PROJECTS = 15
 MAX_UPLOAD = 512 * 1024 * 1024
 
 # Only the server the phone talks to gets this; OpenCode on the Mac is as usual.
@@ -47,6 +51,10 @@ ones they asked for or that you made for them.
 
 Files they send are saved in {INBOX}, and their message says where each one is.
 """
+
+# The exit codes of `ai`.
+NOT_DOWNLOADED = 3
+IN_USE = 4
 
 switching = threading.Lock()
 
@@ -65,20 +73,23 @@ def model_state():
     return "starting" if switching.locked() else "off"
 
 
-def run_in_shell(command, timeout):
-    """The commands are functions of the person's interactive shell."""
+def run_ai(*arguments, timeout=30):
     return subprocess.run(
-        ["/bin/zsh", "-ic", command],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        timeout=timeout,
-        check=False,
-    ).returncode
+        [AI, *arguments], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout, check=False
+    )
+
+
+def models():
+    """What `ai models` says: every model, which one is on and which one is used by default."""
+    try:
+        listed = run_ai("models", "--json")
+        return json.loads(listed.stdout) if listed.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
 
 
 def is_model_in_use():
-    """An `ia code` window on the Mac."""
+    """An `ai code` window on the Mac."""
     return subprocess.run(
         ["/usr/bin/pgrep", "-f", "^([^ ]*/)?opencode --standalone"], stdout=subprocess.DEVNULL, check=False
     ).returncode == 0
@@ -106,17 +117,39 @@ def computer_name():
 
 
 def projects():
-    """Repositories one or two levels down, the last touched first."""
-    found = [path.parent for pattern in ("*/.git", "*/*/.git") for path in PROJECTS.glob(pattern)]
+    """The workspace and its folders, then repositories one or two levels down; the last touched first."""
+    WORKSPACE.mkdir(parents=True, exist_ok=True)
+    own = sorted((path for path in WORKSPACE.iterdir() if path.is_dir() and not path.name.startswith(".")),
+                 key=lambda path: path.stat().st_mtime, reverse=True)
+    found = {
+        path.parent
+        for pattern in ("*/.git", "*/*/.git")
+        for path in PROJECTS.glob(pattern)
+        if not HIDDEN & set(path.relative_to(PROJECTS).parts) and WORKSPACE not in path.parents
+    }
 
     def touched(folder):
         head = folder / ".git" / "HEAD"
         index = folder / ".git" / "index"
         return max((path.stat().st_mtime for path in (head, index) if path.exists()), default=0)
 
-    recent = sorted(set(found), key=touched, reverse=True)[:MAX_PROJECTS]
-    home = Path.home()
-    return [{"path": str(folder), "name": folder.name} for folder in recent] + [{"path": str(home), "name": "Inicio"}]
+    recent = sorted(found, key=touched, reverse=True)[:MAX_PROJECTS]
+    return (
+        [{"path": str(WORKSPACE), "name": WORKSPACE.name, "kind": "workspace"}]
+        + [{"path": str(folder), "name": folder.name, "kind": "workspace"} for folder in own]
+        + [{"path": str(folder), "name": folder.name, "kind": "project"} for folder in recent]
+        + [{"path": str(Path.home()), "name": "Inicio", "kind": "home"}]
+    )
+
+
+def make_folder(name):
+    """A new folder in the workspace; one that exists is fine."""
+    name = name.replace("\0", "").strip()
+    if not name or name.startswith(".") or "/" in name or len(name) > 80:
+        raise ValueError(name)
+    folder = WORKSPACE / name
+    folder.mkdir(parents=True, exist_ok=True)
+    return {"path": str(folder), "name": folder.name, "kind": "workspace"}
 
 
 def save_upload(name, source, length):
@@ -180,7 +213,13 @@ def make_handler(password):
             if not self.is_allowed():
                 return self.reply(401, {})
             if route == "/companion/status":
-                return self.reply(200, {"model": model_state(), "projects": projects(), "inbox": str(INBOX), "maxUpload": MAX_UPLOAD})
+                return self.reply(200, {
+                    "model": model_state(),
+                    "models": models(),
+                    "projects": projects(),
+                    "inbox": str(INBOX),
+                    "maxUpload": MAX_UPLOAD,
+                })
             if route == "/companion/file":
                 return self.send_file(Path(self.argument("path")).expanduser())
             return self.reply(404, {})
@@ -216,28 +255,47 @@ def make_handler(password):
                 # Nothing of what a stranger sends gets read.
                 self.close_connection = True
                 return self.reply(401, {})
-            if urlsplit(self.path).path == "/companion/files":
+            route = urlsplit(self.path).path
+            if route == "/companion/files":
                 return self.receive_file(length)
             self.rfile.read(length)
-            if self.path == "/companion/model/start":
-                return self.switch(START, 200, wanted=True)
-            if self.path == "/companion/model/stop":
+            name = self.argument("name")
+            if route == "/companion/folders":
+                try:
+                    return self.reply(200, make_folder(name))
+                except (ValueError, OSError):
+                    return self.reply(422, {})
+            if route == "/companion/model/start":
+                return self.switch(["start", name] if name else ["start"], 260, wanted=True)
+            if route == "/companion/model/use":
+                return self.switch(["use", name], 260, wanted=None)
+            if route == "/companion/model/stop":
                 if is_model_in_use():
                     return self.reply(423, {"model": model_state()})
-                return self.switch(STOP, 45, wanted=False)
+                return self.switch(["stop"], 45, wanted=False)
+            if route == "/companion/models/pull":
+                return self.answer(run_ai("pull", name, "--background"))
+            if route == "/companion/models/remove":
+                return self.answer(run_ai("rm", name, timeout=60))
             return self.reply(404, {})
 
-        def switch(self, command, timeout, wanted):
+        def answer(self, result):
+            status = {0: 200, NOT_DOWNLOADED: 404, IN_USE: 423}.get(result.returncode, 500)
+            return self.reply(status, {"models": models(), "message": result.stderr.strip()})
+
+        def switch(self, arguments, timeout, wanted):
             if not switching.acquire(blocking=False):
                 return self.reply(409, {"model": "starting"})
             try:
-                run_in_shell(command, timeout)
+                result = run_ai(*arguments, timeout=timeout)
             except subprocess.TimeoutExpired:
-                pass
+                result = None
             finally:
                 switching.release()
-            done = is_model_ready() == wanted
-            return self.reply(200 if done else 500, {"model": model_state()})
+            if result is not None and result.returncode in (NOT_DOWNLOADED, IN_USE):
+                return self.answer(result)
+            done = result is not None and result.returncode == 0 and (wanted is None or is_model_ready() == wanted)
+            return self.reply(200 if done else 500, {"model": model_state(), "models": models()})
 
     return Handler
 

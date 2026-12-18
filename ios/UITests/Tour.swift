@@ -271,6 +271,35 @@ final class Tour: XCTestCase {
         shot("model-stopping", wait: 4)
     }
 
+    /// The models and folders of the Mac: the list, a new folder, and a chat
+    /// that works in it.
+    func testMachineModels() throws {
+        guard settings["TOUR_MACHINE"]?.isEmpty == false else { throw XCTSkip("Needs a companion") }
+        tap("Asistente")
+        tap("Mac de prueba")
+        shot("models-welcome", wait: 3)
+        tap("Modelo")
+        shot("models-list", wait: 2)
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Carpeta:'")).firstMatch.tap()
+        shot("models-folders", wait: 1)
+        tap("Carpeta nueva")
+        app.typeText("prueba-app")
+        shot("models-new-folder")
+        tap("Crear")
+        shot("models-folder-made", wait: 2)
+        let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        field.tap()
+        field.typeText("Corre pwd y dime solo la ruta.")
+        tap("Enviar")
+        let allow = app.buttons["Permitir"].firstMatch
+        if allow.waitForExistence(timeout: 240) { shot("models-command"); allow.tap() }
+        XCTAssertTrue(app.buttons["Copiar"].firstMatch.waitForExistence(timeout: 120))
+        shot("models-answer", wait: 1)
+        app.navigationBars.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Corre pwd'")).firstMatch.tap()
+        shot("models-title-menu", wait: 1)
+    }
+
     /// A photo is seen by the model and saved on the Mac.
     func testMachinePhoto() throws {
         guard settings["TOUR_MACHINE"]?.isEmpty == false else { throw XCTSkip("Needs a companion") }

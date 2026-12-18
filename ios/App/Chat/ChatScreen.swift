@@ -88,12 +88,25 @@ private struct ChatTitle: View {
     }
 }
 
-/// The same as `ia start` and `ia stop`.
+/// The same as `ai start` and `ai stop`, and `ai use` for the installed models.
 private struct ModelButton: View {
     @Environment(Machine.self) private var machine
 
     var body: some View {
         let isOn = machine.model != .off
+        let installed = machine.models.filter(\.installed)
+        if installed.count > 1 {
+            Picker(selection: Binding { machine.currentModel?.id ?? "" } set: { id in
+                if let chosen = installed.first(where: { $0.id == id }) { Task { await machine.use(chosen) } }
+            }) {
+                ForEach(installed) { Text($0.name).tag($0.id) }
+            } label: {
+                Label("Modelo", systemImage: "cpu")
+                Text(machine.currentModel?.name ?? "")
+            }
+            .pickerStyle(.menu)
+            .disabled(machine.reach != .connected || machine.isSwitching)
+        }
         Button(machine.isSwitching ? "Cambiando el modelo" : isOn ? "Apagar modelo" : "Prender modelo", systemImage: isOn ? "stop.circle" : "power") {
             Task { await machine.switchModel(on: !isOn) }
         }

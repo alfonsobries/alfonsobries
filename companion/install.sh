@@ -51,7 +51,7 @@ show_address() {
 }
 
 install_all() {
-  need opencode; need tailscale
+  need ai; need opencode; need tailscale
   [ -f "$config/password" ] || new_password
   command cp "$here/companion.py" "$config/companion.py"
   mkdir -p "${plist:h}"
@@ -62,7 +62,7 @@ install_all() {
   <key>Label</key><string>$label</string>
   <key>ProgramArguments</key><array><string>/usr/bin/python3</string><string>$config/companion.py</string></array>
   <key>EnvironmentVariables</key><dict>
-    <key>PATH</key><string>${$(command -v opencode):h}:${$(command -v tailscale):h}:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>PATH</key><string>${$(command -v ai):h}:${$(command -v opencode):h}:${$(command -v tailscale):h}:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     <key>COMPANION_PORT</key><string>$port</string>
     <key>COMPANION_OPENCODE_PORT</key><string>$opencode_port</string>
   </dict>
