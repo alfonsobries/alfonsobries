@@ -19,7 +19,7 @@ struct MachineWelcome: View {
             case .connected:
                 if machine.model != .on {
                     Button { Task { await machine.switchModel(on: true) } } label: {
-                        HStack { if machine.isSwitching { ProgressView().tint(Color(.systemBackground)) }; Text(machine.isSwitching ? "Prendiendo" : "Prender modelo") }
+                        HStack { if machine.isSwitching { ProgressView().tint(Color(.systemBackground)) }; Text(machine.isSwitching ? "Prendiendo" : "Prender \(machine.currentModel?.name ?? "modelo")") }
                             .font(.headline).foregroundStyle(Color(.systemBackground)).frame(minWidth: 170, minHeight: 34)
                     }
                     .buttonStyle(.glassProminent)
@@ -36,14 +36,22 @@ struct MachineWelcome: View {
         @Bindable var machine = machine
 
         return VStack(spacing: 0) {
+            NavigationLink { MachineModelList() } label: {
+                HStack {
+                    Label("Modelo", systemImage: "cpu").foregroundStyle(.primary)
+                    Spacer()
+                    Text(machine.currentModel?.name ?? "Elegir").foregroundStyle(.secondary).lineLimit(1)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                .frame(minHeight: 52)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            Divider()
             HStack {
                 Label("Carpeta", systemImage: "folder")
                 Spacer()
-                Picker("Carpeta", selection: $machine.project) {
-                    ForEach(machine.projects) { Text($0.name).tag(Optional($0)) }
-                }
-                .labelsHidden()
-                .tint(.secondary)
+                MachineFolderPicker()
             }
             .frame(minHeight: 52)
             Divider()
@@ -75,7 +83,7 @@ struct MachineWelcome: View {
         case .unknown: "Un momento."
         case .unreachable: "Revisa que esté despierta y que Tailscale esté activo en los dos."
         case .rejected: "En ella corre companion/install.sh phones."
-        case .connected: machine.model == .on ? "Todo lo que platiques aquí se queda en ella." : "Se prende solo al mandar un mensaje. Ocupa unos 28 GB de memoria."
+        case .connected: machine.model == .on ? "Todo lo que platiques aquí se queda en ella." : "Se prende solo al mandar un mensaje.\(machine.currentModel.map { " Ocupa unos \($0.memory) GB de memoria." } ?? "")"
         }
     }
 }

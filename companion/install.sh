@@ -51,7 +51,7 @@ show_address() {
 }
 
 install_all() {
-  need opencode; need tailscale
+  need ai; need opencode; need tailscale
   [ -f "$config/password" ] || new_password
   command cp "$here/companion.py" "$config/companion.py"
   mkdir -p "${plist:h}"

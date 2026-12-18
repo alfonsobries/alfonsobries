@@ -37,7 +37,7 @@ PASSWORD_FILE = Path(os.environ.get("COMPANION_PASSWORD_FILE", str(Path.home() /
 PHONES_FILE = Path(os.environ.get("COMPANION_PHONES_FILE", str(PASSWORD_FILE.parent / "phones")))
 INBOX = Path(os.environ.get("COMPANION_INBOX", str(Path.home() / "iPhone")))
 
-MAX_PROJECTS = 40
+MAX_PROJECTS = 15
 MAX_UPLOAD = 512 * 1024 * 1024
 
 # Only the server the phone talks to gets this; OpenCode on the Mac is as usual.

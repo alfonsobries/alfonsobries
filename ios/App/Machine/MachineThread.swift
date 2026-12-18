@@ -16,11 +16,13 @@ final class MachineThread: ChatThread {
     @ObservationIgnored private var preparation: Task<[String], Error>?
     /// What already reached the Mac, so trying again doesn't repeat it.
     @ObservationIgnored private var uploaded: [UUID: String] = [:]
+    @ObservationIgnored private var modelID: String?
 
     init(machine: Machine, session: MachineSession? = nil) {
         self.machine = machine
         sessionID = session?.id
         folder = session?.folder
+        modelID = session?.model?.id
         transcript.directory = session?.location?.directory
         super.init(id: session?.id ?? UUID().uuidString, title: session?.title)
     }
@@ -88,6 +90,7 @@ final class MachineThread: ChatThread {
             transcript.sent(question)
             publish()
             let id = try await session(titled: draft.text.trimmed.orNil ?? draft.files.first?.name ?? "")
+            try await followModel(id)
             listen()
             // The answer starts right after the prompt; being connected first
             // means seeing it from the first word.
@@ -116,6 +119,13 @@ final class MachineThread: ChatThread {
     }
 
     private struct ModelOff: Error {}
+
+    /// A chat answers with whichever model the Mac has on, also one started before the switch.
+    private func followModel(_ id: String) async throws {
+        guard let running = machine.runningModel, running != modelID else { return }
+        _ = try await machine.data("POST", "api/session/\(id)/model", body: ["model": ["id": .string(running), "providerID": "local"]])
+        modelID = running
+    }
 
     /// Writing is enough to turn the model on.
     private func wakeModel() async throws {
@@ -179,6 +189,10 @@ final class MachineThread: ChatThread {
 
         var body: [String: JSON] = ["title": .string(title), "permissions": .array(permissions)]
         if let project = machine.project { body["location"] = ["directory": .string(project.path)] }
+        if let running = machine.runningModel {
+            body["model"] = ["id": .string(running), "providerID": "local"]
+            modelID = running
+        }
         let created = try JSONDecoder().decode(Created.self, from: await machine.data("POST", "api/session", body: body)).data
         sessionID = created.id
         folder = created.folder

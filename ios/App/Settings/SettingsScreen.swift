@@ -134,7 +134,8 @@ private struct MachineSettings: View {
                     HStack { Text("Modelo local"); if machine.isSwitching { ProgressView().controlSize(.small) } }
                 }
                 .tint(.green).disabled(machine.reach != .connected || machine.isSwitching)
-            } footer: { Text("Es lo mismo que correr `ia start` o `ia stop`. Prendido ocupa unos 28 GB de memoria en la Mac.") }
+                NavigationLink { MachineModelList() } label: { LabeledContent("Modelo", value: machine.currentModel?.name ?? "") }
+            } footer: { Text("Es lo mismo que correr `ai start` o `ai stop` en la Mac.\(machine.currentModel.map { " Prendido ocupa unos \($0.memory) GB de memoria." } ?? "")") }
             Section {
                 Button { Task { isConnecting = true; await machine.pair(); await machine.refresh(); isConnecting = false } } label: {
                     HStack { Text("Volver a conectar"); Spacer(); if isConnecting { ProgressView() } }
