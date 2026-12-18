@@ -56,6 +56,8 @@ final class Machine {
         let detail: String
         /// Gigabytes of memory it takes while on.
         let memory: Int
+        /// Whether it sees pictures; one that doesn't gets them as files.
+        let vision: Bool?
         let size: Int64
         let downloaded: Int64
         let installed: Bool

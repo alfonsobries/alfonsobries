@@ -97,7 +97,8 @@ final class MachineThread: ChatThread {
             for _ in 0 ..< 30 where !isLive { try await Task.sleep(for: .milliseconds(100)) }
 
             var body: [String: JSON] = ["text": .string(question)]
-            if !draft.photos.isEmpty {
+            // A model that can't see gets them as files only.
+            if !draft.photos.isEmpty, machine.currentModel?.vision != false {
                 body["files"] = .array(draft.photos.enumerated().map { index, photo in
                     ["uri": .string("data:image/jpeg;base64,\(photo.data.base64EncodedString())"), "name": .string("foto-\(index + 1).jpg")]
                 })

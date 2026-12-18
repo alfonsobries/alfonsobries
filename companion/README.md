@@ -11,7 +11,7 @@ The iPhones signed in to the same Tailscale account when it is installed get tha
 - Tailscale, signed in on the Mac and on the phone
 - [OpenCode](https://opencode.ai), configured with the local model
 - An `ai` command on the `PATH` that runs one model at a time:
-  - `ai models --json`: `{"default", "running", "models": [{"id", "name", "detail", "memory", "size", "downloaded", "installed", "downloading"}]}`
+  - `ai models --json`: `{"default", "running", "models": [{"id", "name", "detail", "memory", "vision", "size", "downloaded", "installed", "downloading"}]}`
   - `ai start [id]`, `ai stop`, `ai use <id>` (the default, and the one on if any), `ai pull <id> --background`, `ai rm <id>`
   - exit code 3 when the model isn't downloaded, 4 when a window on the Mac is using the one that's on
   - each id is also a model of OpenCode's `local` provider
