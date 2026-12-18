@@ -90,9 +90,10 @@ private struct MachineModelRow: View {
 
     private var facts: String {
         let size = MachineModelList.size(model.size)
+        let sight = model.vision == false ? " · no ve fotos" : ""
         if model.downloading { return "Bajando \(MachineModelList.size(model.downloaded)) de \(size)" }
-        if !model.installed { return "\(size) por bajar · usa \(model.memory) GB de memoria" }
-        return "\(size) · usa \(model.memory) GB de memoria"
+        if !model.installed { return "\(size) por bajar · usa \(model.memory) GB de memoria\(sight)" }
+        return "\(size) · usa \(model.memory) GB de memoria\(sight)"
     }
 
     @ViewBuilder private var trailing: some View {
