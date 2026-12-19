@@ -40,6 +40,25 @@ class CompanionTest(unittest.TestCase):
             run.assert_not_called()
             make.assert_not_called()
 
+    def test_the_vpn_needs_the_password_and_valid_input(self):
+        with mock.patch.object(companion, "home") as home:
+            home.status.return_value = {"on": False}
+            home.turn_on.return_value = True
+            for method, path in [("GET", "/companion/vpn"), ("GET", "/companion/vpn/countries"), ("POST", "/companion/vpn/on?country=CA"),
+                                 ("POST", "/companion/vpn/off"), ("POST", "/companion/vpn/device?mac=AA-BB-CC-00-00-01&on=1")]:
+                self.assertEqual(self.request(method, path, password=None)[0], 401)
+            home.turn_on.assert_not_called()
+            self.assertEqual(self.request("POST", "/companion/vpn/on?country=Canada")[0], 422)
+            self.assertEqual(self.request("POST", "/companion/vpn/device?mac=nope&on=1")[0], 422)
+            self.assertEqual(self.request("POST", "/companion/vpn/on?country=ca"), (202, {"on": False}))
+            home.turn_on.assert_called_once_with("CA")
+            home.set_device.return_value = False
+            self.assertEqual(self.request("POST", "/companion/vpn/device?mac=aa-bb-cc-00-00-01&on=0")[0], 409)
+            home.set_device.assert_called_once_with("AA-BB-CC-00-00-01", False)
+            self.assertEqual(self.request("POST", "/companion/vpn/name?mac=nope&name=Tele")[0], 422)
+            self.assertEqual(self.request("POST", "/companion/vpn/name?mac=aa-bb-cc-00-00-01&name=Tele%20sala")[0], 200)
+            home.set_name.assert_called_once_with("AA-BB-CC-00-00-01", "Tele sala")
+
     def test_reports_the_model(self):
         listed = {"default": "a", "running": None, "models": []}
         with mock.patch.object(companion, "projects", return_value=[]), mock.patch.object(companion, "models", return_value=listed):

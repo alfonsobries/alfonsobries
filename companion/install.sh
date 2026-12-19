@@ -5,6 +5,7 @@
 #   install.sh phones     notes your iPhones down again, after getting a new one
 #   install.sh renew      changes the password; phones get the new one by themselves
 #   install.sh uninstall  removes everything it installed
+#   install.sh vpn        saves the TP-Link account of the Deco router, for the VPN
 #
 # Whoever uses one of those iPhones can run commands on this Mac.
 set -euo pipefail
@@ -53,7 +54,7 @@ show_address() {
 install_all() {
   need ai; need opencode; need tailscale
   [ -f "$config/password" ] || new_password
-  command cp "$here/companion.py" "$config/companion.py"
+  command cp "$here/companion.py" "$here/vpn.py" "$config/"
   mkdir -p "${plist:h}"
   cat >"$plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -84,9 +85,23 @@ uninstall() {
   stop_agent
   tailscale serve --http=$public_port --set-path=/companion off 2>/dev/null || true
   tailscale serve --http=$public_port --set-path=/api off 2>/dev/null || true
-  command rm -f "$plist" "$config/companion.py" "$config/password" "$config/phones" "$config/phone.md"
+  command rm -f "$plist" "$config/companion.py" "$config/vpn.py" "$config/password" "$config/phones" "$config/phone.md" \
+    "$config/vpn.json" "$config/manuf" "$config/deco_known_hosts" "$config/deco_askpass"
+  command rm -rf "$config/__pycache__"
+  security delete-generic-password -s alfonsobries-deco >/dev/null 2>&1 || true
+  security delete-generic-password -s alfonsobries-nordvpn >/dev/null 2>&1 || true
   rmdir "$config" 2>/dev/null || true
   echo "Listo. Tus conversaciones siguen en OpenCode y tus archivos en ~/iPhone."
+}
+
+# The router takes the TP-Link ID the Deco app signs in with.
+save_router_account() {
+  printf "Correo de tu cuenta TP-Link: "
+  read -r email
+  security add-generic-password -U -s alfonsobries-deco -a "$email" -w
+  # A new password should be tried now, not after the pause for a wrong one.
+  launchctl kickstart -k "gui/$UID/$label" 2>/dev/null || true
+  echo "Listo. Abre VPN en la app."
 }
 
 case "${1:-install}" in
@@ -94,5 +109,6 @@ case "${1:-install}" in
   phones) note_phones ;;
   renew) new_password; start_agent ;;
   uninstall) uninstall ;;
-  *) echo "Uso: install.sh [phones|renew|uninstall]"; exit 1 ;;
+  vpn) save_router_account ;;
+  *) echo "Uso: install.sh [phones|renew|uninstall|vpn]"; exit 1 ;;
 esac

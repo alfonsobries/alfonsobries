@@ -16,6 +16,7 @@ struct AppsScreen: View {
     @State private var climate: ClimateStore
     @State private var boxes: BoxStore
     @State private var expenses: ExpenseStore
+    @State private var vpn = VPNStore()
     @State private var source = "icon"
     @Namespace private var namespace
 
@@ -69,7 +70,7 @@ struct AppsScreen: View {
 
     private var icons: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: typeSize.isAccessibilitySize ? 2 : 4), spacing: 24) {
-            ForEach(MiniApp.allCases) { app in
+            ForEach(apps) { app in
                 Button { open(app, from: "icon") } label: {
                     VStack(spacing: 7) {
                         AppIcon(app: app)
@@ -97,6 +98,9 @@ struct AppsScreen: View {
         }
         .animation(.snappy, value: page)
     }
+
+    /// The VPN goes through Alfonso's Mac, which only pairs with his phone.
+    private var apps: [MiniApp] { MiniApp.allCases.filter { $0 != .vpn || person.member == .alfonso } }
 
     private func refresh() async {
         async let one: Void = climate.refresh()
@@ -138,6 +142,7 @@ struct AppsScreen: View {
         case .boxes: BoxesScreen(store: boxes)
         case .expenses: ExpensesScreen(store: expenses)
         case .translator: TranslatorScreen(api: api, cacheName: "apps-\(person.id)")
+        case .vpn: VPNScreen(store: vpn)
         }
     }
 }

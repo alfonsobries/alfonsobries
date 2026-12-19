@@ -1,6 +1,6 @@
 # iOS app
 
-A private SwiftUI app for two people: a chat, and small apps for the air conditioners, storage boxes, expenses and translations. The watch app controls the air conditioners.
+A private SwiftUI app for two people: a chat, and small apps for the air conditioners, storage boxes, expenses, translations and the home VPN. The watch app controls the air conditioners.
 
 ## Run it
 
@@ -23,7 +23,7 @@ Debug builds read `API_URL` and `API_TOKEN` from the environment, so a simulator
 
 - `App/Core`: API client, realtime, cache, session, push and presence
 - `App/Chat`: the assistant. `App/Machine`: the same thread, talking to a Mac through `companion/`
-- `App/Climate`, `App/Boxes`, `App/Expenses`, `App/Translator`: the small apps
+- `App/Climate`, `App/Boxes`, `App/Expenses`, `App/Translator`, `App/VPN`: the small apps. VPN goes through `companion/` and only Alfonso sees it
 - `Watch`, `WatchWidget`: the watch app and its complication
 
 ## Presence

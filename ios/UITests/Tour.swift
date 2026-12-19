@@ -76,6 +76,21 @@ final class Tour: XCTestCase {
         tap("Cerrar")
     }
 
+    /// Only looks: switching would change the router of whichever Mac TOUR_MACHINE points to.
+    func testVPN() {
+        openApp("VPN")
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Conectado'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        shot("vpn", wait: 1)
+        row.tap()
+        shot("vpn-device", wait: 2)
+        app.swipeUp()
+        shot("vpn-device-more", wait: 1)
+        app.buttons["Listo"].firstMatch.tap()
+        tap("Otro país")
+        shot("vpn-countries", wait: 5)
+    }
+
     func testClimate() {
         openApp("Aires")
         shot("climate", wait: 2)

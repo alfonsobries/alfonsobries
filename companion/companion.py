@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lets the app use this Mac's local model.
+"""Lets the app use this Mac's local model, and the home VPN through vpn.py.
 
 Keeps an OpenCode server running for the conversations and answers what
 OpenCode can't: which models there are and which one is loaded, switching,
@@ -23,6 +23,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
+
+import vpn
 
 PORT = int(os.environ.get("COMPANION_PORT", "48712"))
 OPENCODE_PORT = int(os.environ.get("COMPANION_OPENCODE_PORT", "48713"))
@@ -57,6 +59,7 @@ NOT_DOWNLOADED = 3
 IN_USE = 4
 
 switching = threading.Lock()
+home = vpn.Home()
 
 
 def is_model_ready():
@@ -222,6 +225,13 @@ def make_handler(password):
                 })
             if route == "/companion/file":
                 return self.send_file(Path(self.argument("path")).expanduser())
+            if route == "/companion/vpn":
+                return self.reply(200, home.status())
+            if route == "/companion/vpn/countries":
+                try:
+                    return self.reply(200, {"countries": home.countries()})
+                except (OSError, ValueError):
+                    return self.reply(502, {})
             return self.reply(404, {})
 
         def send_file(self, path):
@@ -277,7 +287,30 @@ def make_handler(password):
                 return self.answer(run_ai("pull", name, "--background"))
             if route == "/companion/models/remove":
                 return self.answer(run_ai("rm", name, timeout=60))
+            if route.startswith("/companion/vpn/"):
+                return self.change_vpn(route.rsplit("/", 1)[1])
             return self.reply(404, {})
+
+        def change_vpn(self, action):
+            """Changes happen in the background; the phone follows them in the status."""
+            country, mac, on = self.argument("country").upper(), self.argument("mac").upper(), self.argument("on") == "1"
+            if (country and not vpn.valid_country(country)) or (action in ("device", "favorite", "name") and not vpn.valid_mac(mac)):
+                return self.reply(422, {})
+            if action == "favorite":
+                home.set_favorite(mac, on)
+                return self.reply(200, home.status())
+            if action == "name":
+                home.set_name(mac, self.argument("name"))
+                return self.reply(200, home.status())
+            started = {
+                "on": lambda: home.turn_on(country or None),
+                "off": home.turn_off,
+                "everyone": lambda: home.set_everyone(on),
+                "device": lambda: home.set_device(mac, on),
+            }.get(action)
+            if not started:
+                return self.reply(404, {})
+            return self.reply(202 if started() else 409, home.status())
 
         def answer(self, result):
             status = {0: 200, NOT_DOWNLOADED: 404, IN_USE: 423}.get(result.returncode, 500)
