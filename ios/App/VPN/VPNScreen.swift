@@ -56,15 +56,10 @@ struct VPNScreen: View {
                     }
                     .pickerStyle(.segmented)
                     .disabled(status.changing != nil)
-                    Text(status.everyone ? "Todo lo que se conecta al wifi sale por el país elegido." : "Solo los aparatos que prendas abajo. Los demás siguen normal.")
-                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 .card(padding: 18)
 
                 DeviceList(store: store, status: status)
-
-                Text("El router usa un solo país a la vez para todos los aparatos que pasan por la VPN.")
-                    .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
@@ -92,6 +87,74 @@ struct VPNScreen: View {
 
     private func choose(_ code: String) {
         recent = ([code] + recentCountries.filter { $0 != code }).prefix(6).joined(separator: ",")
+        Task { await store.turnOn(in: code) }
+    }
+}
+
+/// The VPN on the Resumen page: on or off, and the recent countries.
+struct VPNSummary: View {
+    let store: VPNStore
+    @AppStorage("vpn.recent") private var recent = "US,CA,GB,ES,JP"
+
+    var body: some View {
+        if let status = store.status, status.reach == .ok {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title(status)).font(.body.weight(.medium))
+                        Text(status.country.map { "\(VPNCountry.flag($0)) \(VPNCountry.name($0) ?? $0)" } ?? "Sin país").font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if status.changing != nil || status.state == .connecting { ProgressView() }
+                    Toggle("VPN", isOn: Binding { status.on } set: { on in
+                        Task { on ? await store.turnOn(in: status.country ?? countries.first) : await store.turnOff() }
+                    })
+                    .labelsHidden().tint(.teal).disabled(status.changing != nil)
+                }
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(countries, id: \.self) { code in
+                            let isCurrent = status.on && status.country == code
+                            Button { choose(code) } label: {
+                                Text("\(VPNCountry.flag(code)) \(VPNCountry.name(code) ?? code)")
+                                    .font(.subheadline.weight(.medium)).padding(.horizontal, 12).frame(minHeight: 34)
+                                    .foregroundStyle(isCurrent ? .white : .primary)
+                                    .background(isCurrent ? AnyShapeStyle(Color.teal) : AnyShapeStyle(Color(.tertiarySystemFill)), in: .capsule)
+                            }
+                            .buttonStyle(.pressable)
+                            .disabled(status.changing != nil || isCurrent)
+                            .accessibilityAddTraits(isCurrent ? .isSelected : [])
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+            }
+            .sensoryFeedback(.impact, trigger: status.on)
+            .task(id: store.isChanging) {
+                // A country change takes the router about a minute.
+                while store.isChanging, !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(3))
+                    if !Task.isCancelled { await store.refresh(brief: true) }
+                }
+            }
+        } else {
+            Text(store.isUnreachable ? "Tu Mac no responde" : "Buscando la VPN").font(.subheadline).foregroundStyle(.secondary)
+        }
+    }
+
+    private var countries: [String] { recent.split(separator: ",").map(String.init) }
+
+    private func title(_ status: HomeVPN) -> String {
+        if status.changing != nil { return status.on ? "Cambiando…" : "Apagando…" }
+        return switch status.state {
+        case .connected: "Prendida"
+        case .connecting: "Conectando…"
+        default: "Apagada"
+        }
+    }
+
+    private func choose(_ code: String) {
+        recent = ([code] + countries.filter { $0 != code }).prefix(6).joined(separator: ",")
         Task { await store.turnOn(in: code) }
     }
 }

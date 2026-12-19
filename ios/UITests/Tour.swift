@@ -91,6 +91,12 @@ final class Tour: XCTestCase {
         shot("vpn-countries", wait: 5)
     }
 
+    func testSummaryVPN() {
+        app.tabBars.buttons["Apps"].tap()
+        app.swipeRight()
+        shot("summary-vpn", wait: 6)
+    }
+
     func testClimate() {
         openApp("Aires")
         shot("climate", wait: 2)

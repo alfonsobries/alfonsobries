@@ -12,5 +12,9 @@
 	<array>
 		<string>applinks:api.alfonsobries.com</string>
 	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.alfonsobries.shared</string>
+	</array>
 </dict>
 </plist>

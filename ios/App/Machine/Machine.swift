@@ -100,7 +100,10 @@ final class Machine {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 12
         urlSession = URLSession(configuration: configuration)
-        pairing = Vault.get(Pairing.vaultKey).flatMap { try? JSONDecoder().decode(Pairing.self, from: Data($0.utf8)) }
+        let saved = Vault.get(Pairing.vaultKey)
+        pairing = saved.flatMap { try? JSONDecoder().decode(Pairing.self, from: Data($0.utf8)) }
+        // Writing it again moves it to the keychain the widgets share.
+        if let saved { Vault.set(saved, for: Pairing.vaultKey) }
         #if DEBUG
         if let link = ProcessInfo.processInfo.environment["MACHINE_LINK"].flatMap(URL.init(string:)), let url = URL(string: "/", relativeTo: link)?.absoluteURL, let password = link.password() {
             pairing = Pairing(url: url, password: password, name: "Mac de prueba")

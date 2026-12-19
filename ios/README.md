@@ -25,6 +25,7 @@ Debug builds read `API_URL` and `API_TOKEN` from the environment, so a simulator
 - `App/Chat`: the assistant. `App/Machine`: the same thread, talking to a Mac through `companion/`
 - `App/Climate`, `App/Boxes`, `App/Expenses`, `App/Translator`, `App/VPN`: the small apps. VPN goes through `companion/` and only Alfonso sees it
 - `Watch`, `WatchWidget`: the watch app and its complication
+- `Widgets`: home screen widgets and Control Center controls for the VPN and the air conditioners. They read the API token and the Mac pairing from a keychain group the app shares with them
 
 ## Presence
 

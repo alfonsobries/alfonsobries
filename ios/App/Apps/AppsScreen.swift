@@ -63,6 +63,7 @@ struct AppsScreen: View {
     private var summary: some View {
         VStack(spacing: 14) {
             widget(.climate) { ClimateWidget(store: climate) }
+            if apps.contains(.vpn) { widget(.vpn) { VPNSummary(store: vpn) } }
             widget(.expenses) { ExpensesWidget(store: expenses) }
         }
         .padding(.horizontal, 20).padding(.vertical, 8)
@@ -105,7 +106,8 @@ struct AppsScreen: View {
     private func refresh() async {
         async let one: Void = climate.refresh()
         async let two: Void = expenses.refresh()
-        _ = await (one, two)
+        async let three: Void = apps.contains(.vpn) ? vpn.refresh(brief: true) : ()
+        _ = await (one, two, three)
     }
 
     private func open(_ app: MiniApp, from source: String) {

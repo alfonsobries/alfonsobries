@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import WidgetKit
 
 nonisolated struct ClimateUnit: Codable, Identifiable, Equatable, Sendable {
     struct State: Codable, Equatable, Sendable {
@@ -99,7 +100,9 @@ final class ClimateStore {
             let overview: Overview = try await api.get("climate")
             isConfigured = overview.configured
             // A unit being adjusted keeps what the finger says.
+            let before = units.map(\.isOn)
             units = overview.units.map { unit in senders[unit.id] == nil ? unit : self.unit(unit.id) ?? unit }
+            if units.map(\.isOn) != before { WidgetCenter.shared.reloadTimelines(ofKind: "climate") }
             keep(overview.automation)
             cache.write(overview, "climate")
             isStale = false
@@ -142,7 +145,10 @@ final class ClimateStore {
             do {
                 let fresh: ClimateUnit = try await api.send("PATCH", "climate/units/\(id)", body)
                 confirmed[id] = fresh
-                if pending[id] == nil { replace(fresh) }
+                if pending[id] == nil {
+                    replace(fresh)
+                    WidgetCenter.shared.reloadTimelines(ofKind: "climate")
+                }
             } catch {
                 pending[id] = nil
                 if let previous = confirmed[id] { replace(previous) }

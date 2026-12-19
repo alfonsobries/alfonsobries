@@ -413,32 +413,48 @@ class Home:
             self.units, self.units_at = {unit.get("device_id"): place(unit) for unit in listed}, time.time()
         return self.units
 
+    @staticmethod
+    def _summary(config):
+        setting = config.get("server_setting") or {}
+        name = unb64(setting.get("name"))
+        enabled = bool(config.get("enable"))
+        return {
+            "on": enabled,
+            "state": "off" if not enabled else ("connected" if setting.get("status") == "connected" else "connecting"),
+            "country": country_of(name),
+            "profile": name or None,
+            "everyone": (config.get("client_access") or {}).get("type") == "all",
+        }
+
+    def brief(self):
+        """On, state, country and mode without the devices: the router lists them slowly."""
+        if not (self.changing or (self.cached and time.time() - self.cached_at < STATUS_TTL)):
+            with self.lock:
+                try:
+                    with self._session() as router:
+                        summary = self._summary(router.call(READ_CONFIG))
+                    self.cached = {**(self.cached or {"devices": []}), **summary}
+                    self.reach = "ok"
+                except RouterError as error:
+                    self._failed(error)
+        return {key: value for key, value in self._report().items() if key != "devices"}
+
     def _read(self, router):
         config = router.call(READ_CONFIG)
         clients = router.call(CLIENTS)
         clients = clients.get("client_list", []) if isinstance(clients, dict) else clients or []
-        setting = config.get("server_setting") or {}
         access = config.get("client_access") or {}
         chosen = set(access.get("client_list") or [])
         settings = self.settings()
         favorites, names = settings["favorites"], settings["names"]
         units = self._units(router)
-        name = unb64(setting.get("name"))
         devices = [
             self._device(client, client["mac"] in chosen, client["mac"] in favorites, names.get(client["mac"]), units)
             for client in clients
             if client.get("mac") and (client.get("online") or client["mac"] in chosen or client["mac"] in favorites)
         ]
         devices.sort(key=lambda device: (not device["favorite"], not device["online"], device["name"].lower()))
-        status = setting.get("status")
-        return {
-            "on": bool(config.get("enable")),
-            "state": "off" if not config.get("enable") else ("connected" if status == "connected" else "connecting"),
-            "country": country_of(name),
-            "profile": name or None,
-            "everyone": access.get("type") == "all",
-            "devices": devices,
-        }
+        return {**self._summary(config), "devices": devices}
 
     def _device(self, client, vpn, favorite, given, units):
         mac = client["mac"]
@@ -580,6 +596,10 @@ class Home:
             profiles = router.call(LOAD_PROFILES)
             listed = profiles.get("server_list") or []
             active = (router.call(READ_CONFIG).get("server_setting") or {}).get("id")
+            if not country:
+                # Turning on without a country keeps the last one; one of ours gets a fresh server if it fails.
+                current = next((profile for profile in listed if profile["id"] == active), None)
+                country = country_of(unb64((current or {}).get("name")))
             if country:
                 mine = next((profile for profile in listed if unb64(profile.get("name")) == PREFIX + country), None)
                 chosen = mine["id"] if mine else self._add_profile(router, profiles, country, keep=active)

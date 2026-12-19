@@ -274,6 +274,24 @@ class HomeTest(unittest.TestCase):
         names = [base64.b64decode(p["name"]).decode() for p in self.router.profiles]
         self.assertEqual(names, ["Old", "NordVPN CA ca2244", "NordVPN US"])
 
+    def test_the_brief_status_skips_the_devices(self):
+        self.router.config["enable"] = True
+        self.router.config["server_setting"]["status"] = "connected"
+        brief = self.home.brief()
+        self.assertEqual((brief["on"], brief["state"], brief["reach"]), (True, "connected", "ok"))
+        self.assertNotIn("devices", brief)
+        self.assertNotIn(vpn.CLIENTS, [opcode for opcode, _ in self.router.calls])
+
+    def test_turning_on_without_a_country_keeps_ours_and_renews_it_if_it_fails(self):
+        self.home.turn_on("CA")
+        self.finish()
+        self.home.turn_off()
+        self.finish()
+        self.router.connects = False
+        self.home.turn_on(None)
+        self.finish()
+        self.assertEqual(self.nord.asked, ["CA", "CA"])
+
     def test_without_an_account_it_asks_for_setup(self):
         home = vpn.Home(nord=self.nord)
         self.assertEqual(home.status()["reach"], "setup")

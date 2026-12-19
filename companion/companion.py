@@ -227,6 +227,8 @@ def make_handler(password):
                 return self.send_file(Path(self.argument("path")).expanduser())
             if route == "/companion/vpn":
                 return self.reply(200, home.status())
+            if route == "/companion/vpn/brief":
+                return self.reply(200, home.brief())
             if route == "/companion/vpn/countries":
                 try:
                     return self.reply(200, {"countries": home.countries()})

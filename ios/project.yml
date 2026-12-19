@@ -9,7 +9,7 @@ settings:
     DEVELOPMENT_TEAM: TY2LB9Y7DK
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "2.0.0"
-    CURRENT_PROJECT_VERSION: "105"
+    CURRENT_PROJECT_VERSION: "106"
     CODE_SIGN_STYLE: Automatic
     SWIFT_EMIT_LOC_STRINGS: YES
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -25,6 +25,7 @@ targets:
     sources: [App, { path: Resources, excludes: ["*.md"] }]
     dependencies:
       - target: AlfonsoWatch
+      - target: AlfonsoWidgets
       - package: SwiftStreamingMarkdown
         product: SwiftStreamingMarkdown
     settings:
@@ -60,6 +61,30 @@ targets:
         com.apple.developer.applesignin: [Default]
         com.apple.developer.associated-domains: ["applinks:api.alfonsobries.com"]
         aps-environment: development
+        keychain-access-groups: ["$(AppIdentifierPrefix)com.alfonsobries.shared"]
+  AlfonsoWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [Widgets, App/Core/Vault.swift, App/Core/Config.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.app.widgets
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "6.0"
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Alfonso
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
+        NSAppTransportSecurity:
+          NSExceptionDomains:
+            ts.net: { NSIncludesSubdomains: true, NSExceptionAllowsInsecureHTTPLoads: true }
+    entitlements:
+      path: Widgets/Widgets.entitlements
+      properties:
+        keychain-access-groups: ["$(AppIdentifierPrefix)com.alfonsobries.shared"]
   AlfonsoWatch:
     type: application
     platform: watchOS

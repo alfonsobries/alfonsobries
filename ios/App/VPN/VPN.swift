@@ -1,4 +1,5 @@
 import Foundation
+import WidgetKit
 
 /// The house's VPN as the Mac reads it from the router. The router uses one
 /// country at a time, for the whole house or for the devices on its list.
@@ -120,14 +121,25 @@ final class VPNStore {
 
     var isChanging: Bool { status?.changing != nil }
 
-    func refresh() async {
+    /// `brief` leaves the devices out: the router takes seconds to list them.
+    func refresh(brief: Bool = false) async {
         if !machine.isPaired { await machine.pair() }
         guard machine.isPaired else {
             isUnreachable = true
             return
         }
         do {
-            apply(try JSONDecoder().decode(HomeVPN.self, from: await request("GET", "companion/vpn", timeout: 60)))
+            if brief {
+                nonisolated struct Brief: Decodable, Sendable {
+                    let on: Bool, state: HomeVPN.State, country: String?, profile: String?, everyone: Bool
+                    let reach: HomeVPN.Reach, changing: String?, problem: String?
+                }
+                let fresh = try JSONDecoder().decode(Brief.self, from: await request("GET", "companion/vpn/brief", timeout: 30))
+                apply(HomeVPN(on: fresh.on, state: fresh.state, country: fresh.country, profile: fresh.profile, everyone: fresh.everyone,
+                              devices: status?.devices ?? [], reach: fresh.reach, changing: fresh.changing, problem: fresh.problem))
+            } else {
+                apply(try JSONDecoder().decode(HomeVPN.self, from: await request("GET", "companion/vpn", timeout: 60)))
+            }
             isUnreachable = false
         } catch is CancellationError {
         } catch {
@@ -223,6 +235,10 @@ final class VPNStore {
         if wasChanging, fresh.changing == nil {
             wasChanging = false
             problem = Self.explain(fresh.problem, country: fresh.country)
+        }
+        if status?.on != fresh.on || status?.state != fresh.state || status?.country != fresh.country {
+            WidgetCenter.shared.reloadTimelines(ofKind: "vpn")
+            ControlCenter.shared.reloadControls(ofKind: "vpn")
         }
         status = fresh
     }
