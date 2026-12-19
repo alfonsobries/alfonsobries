@@ -98,6 +98,24 @@ final class Tour: XCTestCase {
         shot("blocking", wait: 2)
     }
 
+    func testBlockingSchedules() {
+        app.terminate()
+        app.launchEnvironment["BLOCKING_PREVIEW"] = "1"
+        app.launch()
+        app.tabBars.buttons["Apps"].tap()
+        app.swipeLeft()
+        openApp("Bloqueo")
+        shot("blocking-plan", wait: 2)
+        app.buttons["Desbloquear"].firstMatch.tap()
+        shot("blocking-menu", wait: 1)
+        app.buttons["15 minutos"].firstMatch.tap()
+        shot("blocking-free", wait: 1.5)
+        app.staticTexts["Fin de semana"].firstMatch.tap()
+        shot("blocking-rule", wait: 1.5)
+        app.buttons["Unos días"].firstMatch.tap()
+        shot("blocking-rule-daily", wait: 1)
+    }
+
     func testSummaryVPN() {
         app.tabBars.buttons["Apps"].tap()
         app.swipeRight()

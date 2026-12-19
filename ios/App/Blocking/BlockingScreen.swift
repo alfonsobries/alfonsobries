@@ -5,17 +5,45 @@ import SwiftUI
 final class BlockingStore {
     private(set) var plan = Blocking.load()
     var problem: String?
-    var isAuthorized: Bool { AuthorizationCenter.shared.authorizationStatus == .approved }
-    /// Bumped to recompute what depends on the authorization, which isn't observable.
-    private(set) var authorizationChecks = 0
+    /// Read again when the app comes back: the permission can be taken away in Ajustes.
+    private(set) var authorization = AuthorizationCenter.shared.authorizationStatus
+    var isAuthorized: Bool { authorization == .approved || isPreview }
+
+    func checkAuthorization() { authorization = AuthorizationCenter.shared.authorizationStatus }
+
+    var hasApps: Bool {
+        let selection = plan.selection
+        return !(selection.applicationTokens.isEmpty && selection.categoryTokens.isEmpty && selection.webDomainTokens.isEmpty)
+    }
+
+    /// The simulator can't grant Screen Time, so screenshots run on sample schedules.
+    private var isPreview: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["BLOCKING_PREVIEW"] != nil
+        #else
+        false
+        #endif
+    }
+
+    init() {
+        #if DEBUG
+        if isPreview {
+            plan.schedule.rules = [
+                .init(name: "Fin de semana", kind: .range, start: 20 * 60, end: 22 * 60, startDay: 4, endDay: 6),
+                .init(name: "Noches", kind: .daily, days: [0, 1, 2, 3], start: 23 * 60, end: 7 * 60),
+            ]
+        }
+        #endif
+    }
 
     func authorize() async {
         do {
             try await AuthorizationCenter.shared.requestAuthorization(for: .individual)
         } catch {
-            problem = "No se dio permiso para bloquear apps. Puedes darlo en Ajustes > Tiempo en pantalla."
+            problem = "No se dio permiso para bloquear apps."
         }
-        authorizationChecks += 1
+        checkAuthorization()
+        if isAuthorized { catchUp() }
     }
 
     /// The system may have missed a start or an end while the phone was off.
@@ -26,6 +54,7 @@ final class BlockingStore {
         change(&plan)
         self.plan = plan
         Blocking.save(plan)
+        if isPreview { return }
         do {
             try Blocking.monitor(plan)
         } catch {
@@ -79,12 +108,12 @@ struct BlockingScreen: View {
     @State private var isPicking = false
     @State private var editing: BlockSchedule.Rule?
     @State private var isConfirmingOff = false
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    let _ = store.authorizationChecks
                     if store.isAuthorized {
                         TimelineView(.periodic(from: .now, by: 30)) { context in
                             StatusCard(store: store, now: context.date)
@@ -107,7 +136,7 @@ struct BlockingScreen: View {
                 store.update { $0.selection = selection }
             })
             .sheet(item: $editing) { rule in
-                RuleEditor(rule: rule, isNew: !store.plan.schedule.rules.contains { $0.id == rule.id }) { store.save($0) } delete: { store.delete($0) }
+                RuleEditor(rule: rule, rules: store.plan.schedule.rules, isNew: !store.plan.schedule.rules.contains { $0.id == rule.id }) { store.save($0) } delete: { store.delete($0) }
             }
             .confirmationDialog("¿Quitar todos los bloqueos?", isPresented: $isConfirmingOff, titleVisibility: .visible) {
                 Button("Quitar y apagar los horarios", role: .destructive) { store.turnEverythingOff() }
@@ -117,13 +146,20 @@ struct BlockingScreen: View {
         }
         .problem("Bloqueo", $store.problem)
         .onAppear { if store.isAuthorized { store.catchUp() } }
+        .onChange(of: phase) { _, phase in
+            guard phase == .active else { return }
+            store.checkAuthorization()
+            if store.isAuthorized { store.catchUp() }
+        }
     }
 
     private var permissionCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Image(systemName: "hourglass").font(.largeTitle).foregroundStyle(.indigo)
-            Text("Bloquea apps con horario").font(.title3.weight(.semibold))
-            Text("Usa Tiempo en pantalla de este iPhone. Las apps que elijas se tapan durante los horarios que pongas o cuando las bloquees a mano.")
+            Text(store.authorization == .denied ? "Sin permiso de Tiempo en pantalla" : "Bloquea apps con horario").font(.title3.weight(.semibold))
+            Text(store.authorization == .denied
+                ? "Sin ese permiso no se bloquea nada. Tus apps y horarios siguen guardados."
+                : "Usa Tiempo en pantalla de este iPhone. Las apps que elijas se tapan durante los horarios que pongas o cuando las bloquees a mano.")
                 .foregroundStyle(.secondary)
             Button {
                 Task { await store.authorize() }
@@ -160,6 +196,8 @@ struct BlockingScreen: View {
                 }
                 .scrollIndicators(.hidden)
             }
+            Text("No elijas esta app ni su categoría: aquí está el botón para desbloquear.")
+                .font(.footnote).foregroundStyle(.secondary)
         }
         .card(padding: 18)
     }
@@ -179,7 +217,7 @@ struct BlockingScreen: View {
                     Button { editing = rule } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(rule.name).foregroundStyle(.primary)
-                            Text(RuleText.describe(rule)).font(.footnote).foregroundStyle(.secondary)
+                            Text(BlockText.describe(rule)).font(.footnote).foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(.rect)
@@ -225,7 +263,7 @@ private struct StatusCard: View {
                     .background(blocked ? AnyShapeStyle(Color.indigo) : AnyShapeStyle(Color(.tertiarySystemFill)), in: .circle)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(blocked ? "Bloqueadas" : "Libres").font(.title3.weight(.semibold))
-                    Text(reason(schedule, blocked: blocked)).font(.subheadline).foregroundStyle(.secondary)
+                    Text(store.hasApps ? BlockText.reason(schedule, at: now) : "Elige apps abajo; todavía no se tapa ninguna").font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
             }
@@ -273,50 +311,11 @@ private struct StatusCard: View {
             .background(prominent ? AnyShapeStyle(Color.indigo) : AnyShapeStyle(Color(.tertiarySystemFill)), in: .capsule)
     }
 
-    private func reason(_ schedule: BlockSchedule, blocked: Bool) -> String {
-        let end = schedule.change(after: now).map(RuleText.when)
-        switch schedule.manual {
-        case .block(let until) where until.map({ now < $0 }) ?? true:
-            return end.map { "A mano, hasta \($0)" } ?? "A mano, hasta que lo quites"
-        case .unblock(let until) where now < until:
-            return "Libres hasta \(RuleText.when(until))"
-        default:
-            if blocked, let rule = schedule.activeRule(at: now) {
-                return end.map { "\(rule.name), hasta \($0)" } ?? rule.name
-            }
-            return end.map { "Siguiente bloqueo: \($0)" } ?? "Sin horarios prendidos"
-        }
-    }
-}
-
-enum RuleText {
-    static let days = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
-    static let fullDays = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
-
-    static func time(_ minutes: Int) -> String {
-        Format.time(Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: .now) ?? .now)
-    }
-
-    static func describe(_ rule: BlockSchedule.Rule) -> String {
-        switch rule.kind {
-        case .daily:
-            let days = rule.days.count == 7 ? "Todos los días" : rule.days.sorted().map { Self.days[$0] }.joined(separator: ", ")
-            return "\(days.isEmpty ? "Ningún día" : days) · \(time(rule.start)) a \(time(rule.end))"
-        case .range:
-            return "\(Self.days[rule.startDay]) \(time(rule.start)) a \(Self.days[rule.endDay]) \(time(rule.end))"
-        }
-    }
-
-    /// Today's times alone; other days with their name.
-    static func when(_ date: Date) -> String {
-        if Calendar.current.isDateInToday(date) { return Format.time(date) }
-        let day = (Calendar.current.component(.weekday, from: date) + 5) % 7
-        return "\(days[day]) \(Format.time(date))"
-    }
 }
 
 private struct RuleEditor: View {
     @State var rule: BlockSchedule.Rule
+    let rules: [BlockSchedule.Rule]
     let isNew: Bool
     let save: (BlockSchedule.Rule) -> Void
     let delete: (BlockSchedule.Rule) -> Void
@@ -343,14 +342,14 @@ private struct RuleEditor: View {
                                 Button {
                                     if isOn { rule.days.remove(day) } else { rule.days.insert(day) }
                                 } label: {
-                                    Text(RuleText.days[day].prefix(2).capitalized)
+                                    Text(BlockText.days[day].prefix(2).capitalized)
                                         .font(.subheadline.weight(.semibold))
                                         .frame(maxWidth: .infinity, minHeight: 40)
                                         .foregroundStyle(isOn ? .white : .primary)
                                         .background(isOn ? AnyShapeStyle(Color.indigo) : AnyShapeStyle(Color(.tertiarySystemFill)), in: .circle)
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel(RuleText.fullDays[day])
+                                .accessibilityLabel(BlockText.fullDays[day])
                                 .accessibilityAddTraits(isOn ? .isSelected : [])
                             }
                         }
@@ -365,6 +364,11 @@ private struct RuleEditor: View {
                     Section("Hasta") {
                         dayPicker(\.endDay)
                         DatePicker("Hora", selection: minutes(\.end), displayedComponents: .hourAndMinute)
+                    }
+                }
+                if let problem {
+                    Section {
+                        Label(problem, systemImage: "exclamationmark.circle").foregroundStyle(.secondary)
                     }
                 }
                 if !isNew {
@@ -385,22 +389,17 @@ private struct RuleEditor: View {
                         save(rule)
                         dismiss()
                     }
-                    .disabled(!isValid)
+                    .disabled(problem != nil)
                 }
             }
         }
     }
 
-    /// The system wakes the monitor only for stretches of at least 15 minutes.
-    private var isValid: Bool {
-        !rule.name.trimmingCharacters(in: .whitespaces).isEmpty
-            && !rule.windows.isEmpty
-            && rule.windows.allSatisfy { $0.count >= 15 }
-    }
+    private var problem: String? { BlockText.problem(with: rule, among: rules) }
 
     private func dayPicker(_ keyPath: WritableKeyPath<BlockSchedule.Rule, Int>) -> some View {
         Picker("Día", selection: Binding { rule[keyPath: keyPath] } set: { rule[keyPath: keyPath] = $0 }) {
-            ForEach(0 ..< 7, id: \.self) { Text(RuleText.fullDays[$0]).tag($0) }
+            ForEach(0 ..< 7, id: \.self) { Text(BlockText.fullDays[$0]).tag($0) }
         }
     }
 

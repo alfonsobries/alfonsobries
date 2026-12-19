@@ -27,6 +27,7 @@ targets:
       - target: AlfonsoWatch
       - target: AlfonsoWidgets
       - target: AlfonsoBlockMonitor
+      - target: AlfonsoBlockShield
       - package: SwiftStreamingMarkdown
         product: SwiftStreamingMarkdown
     settings:
@@ -84,6 +85,29 @@ targets:
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).BlockMonitor
     entitlements:
       path: BlockMonitor/BlockMonitor.entitlements
+      properties:
+        com.apple.developer.family-controls: true
+        keychain-access-groups: ["$(AppIdentifierPrefix)com.alfonsobries.shared"]
+  AlfonsoBlockShield:
+    type: app-extension
+    platform: iOS
+    sources: [BlockShield, App/Blocking/BlockPlan.swift, App/Core/Vault.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.app.shield
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "6.0"
+    info:
+      path: BlockShield/Info.plist
+      properties:
+        CFBundleDisplayName: Bloqueo
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.ManagedSettingsUI.shield-configuration-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).BlockShield
+    entitlements:
+      path: BlockShield/BlockShield.entitlements
       properties:
         com.apple.developer.family-controls: true
         keychain-access-groups: ["$(AppIdentifierPrefix)com.alfonsobries.shared"]

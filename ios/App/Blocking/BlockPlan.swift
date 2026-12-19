@@ -101,6 +101,8 @@ nonisolated enum Blocking {
     }
 
     private static let vaultKey = "blocking-plan"
+    /// The system watches at most 20 schedules per app; one stays free for a block made by hand.
+    static let maximumSchedules = 19
     /// Shared by the app and the monitor through its name.
     static var store: ManagedSettingsStore { ManagedSettingsStore(named: .init("bloqueo")) }
 
@@ -141,22 +143,89 @@ nonisolated enum Blocking {
                 try center.startMonitoring(.init("rule-\(rule.id.uuidString)-\(index)"), during: schedule)
             }
         }
-        if let until = plan.schedule.change(after: now), plan.schedule.manual != nil, until.timeIntervalSince(now) >= 15 * 60 {
+        if let until = plan.schedule.change(after: now), plan.schedule.manual != nil {
+            // The system refuses intervals under 15 minutes; a shorter one ends later
+            // and wakes the monitor with the warning at the real end instead.
+            let end = max(until, now.addingTimeInterval(16 * 60))
+            let early = Int(end.timeIntervalSince(until))
             let calendar = Calendar.current
             let fields: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute, .second]
             let schedule = DeviceActivitySchedule(
                 intervalStart: calendar.dateComponents(fields, from: now),
-                intervalEnd: calendar.dateComponents(fields, from: until),
-                repeats: false
+                intervalEnd: calendar.dateComponents(fields, from: end),
+                repeats: false,
+                warningTime: early > 0 ? DateComponents(second: early) : nil
             )
             try center.startMonitoring(.init("manual"), during: schedule)
         }
     }
 
-    private static func components(_ minuteOfWeek: Int) -> DateComponents {
+    static func components(_ minuteOfWeek: Int) -> DateComponents {
         let minute = minuteOfWeek % BlockSchedule.week
         let day = minute / (24 * 60)
         // Back to the calendar's weekdays, where Sunday is 1.
         return DateComponents(hour: minute % (24 * 60) / 60, minute: minute % 60, weekday: (day + 1) % 7 + 1)
+    }
+}
+
+/// How a schedule reads, the same in the app and on the shield.
+nonisolated enum BlockText {
+    static let days = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
+    static let fullDays = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
+    private static let locale = Locale(identifier: "es_MX")
+
+    static func time(_ minutes: Int) -> String {
+        time(Calendar.current.date(bySettingHour: minutes / 60 % 24, minute: minutes % 60, second: 0, of: .now) ?? .now)
+    }
+
+    static func time(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle(locale: locale).hour().minute())
+    }
+
+    static func describe(_ rule: BlockSchedule.Rule) -> String {
+        switch rule.kind {
+        case .daily:
+            let days = rule.days.count == 7 ? "Todos los días" : rule.days.sorted().map { Self.days[$0] }.joined(separator: ", ")
+            return "\(days.isEmpty ? "Ningún día" : days) · \(time(rule.start)) a \(time(rule.end))"
+        case .range:
+            return "\(Self.days[rule.startDay]) \(time(rule.start)) a \(Self.days[rule.endDay]) \(time(rule.end))"
+        }
+    }
+
+    /// Today's times alone; other days with their name.
+    static func when(_ date: Date, now: Date = .now) -> String {
+        let calendar = Calendar.current
+        if calendar.isDate(date, inSameDayAs: now) { return time(date) }
+        let day = (calendar.component(.weekday, from: date) + 5) % 7
+        return "\(days[day]) \(time(date))"
+    }
+
+    /// Why the apps are blocked or free right now, and until when.
+    static func reason(_ schedule: BlockSchedule, at now: Date) -> String {
+        let end = schedule.change(after: now).map { when($0, now: now) }
+        switch schedule.manual {
+        case .block(let until) where until.map({ now < $0 }) ?? true:
+            return end.map { "A mano, hasta \($0)" } ?? "A mano, hasta que lo quites"
+        case .unblock(let until) where now < until:
+            return "Libres hasta \(when(until, now: now))"
+        default:
+            if let rule = schedule.activeRule(at: now) {
+                return end.map { "\(rule.name), hasta \($0)" } ?? rule.name
+            }
+            return end.map { "Siguiente bloqueo: \($0)" } ?? "Sin horarios prendidos"
+        }
+    }
+
+    /// Why a schedule can't be saved, if it can't.
+    static func problem(with rule: BlockSchedule.Rule, among rules: [BlockSchedule.Rule]) -> String? {
+        if rule.name.trimmingCharacters(in: .whitespaces).isEmpty { return "Ponle un nombre." }
+        if rule.kind == .daily, rule.days.isEmpty { return "Elige al menos un día." }
+        if rule.windows.isEmpty { return "Empieza y termina a la misma hora." }
+        if rule.windows.contains(where: { $0.count < 15 }) { return "Tiene que durar al menos 15 minutos." }
+        let others = rules.filter { $0.id != rule.id && $0.isOn }.reduce(0) { $0 + $1.windows.count }
+        if others + rule.windows.count > Blocking.maximumSchedules {
+            return "Son demasiados horarios para el sistema. Junta días o apaga alguno."
+        }
+        return nil
     }
 }

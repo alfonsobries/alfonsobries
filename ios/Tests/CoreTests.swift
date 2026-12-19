@@ -155,3 +155,30 @@ import Testing
         #expect(!BlockSchedule(rules: [rule]).isBlocked(at: date(day: 5, 13), calendar: calendar))
     }
 }
+
+@Suite struct BlockingTests {
+    /// Minutes since Monday 00:00, and the calendar weekday (Sunday is 1), hour and minute.
+    @Test(arguments: [
+        (0, 2, 0, 0),
+        (5_760 + 1_200, 6, 20, 0),
+        (8_640 + 1_410, 1, 23, 30),
+        (10_080 + 60, 2, 1, 0),
+    ] as [(Int, Int, Int, Int)])
+    func turnsMinutesOfTheWeekIntoCalendarDays(minute: Int, weekday: Int, hour: Int, minuteOfHour: Int) {
+        let parts = Blocking.components(minute)
+        #expect(parts.weekday == weekday && parts.hour == hour && parts.minute == minuteOfHour)
+    }
+
+    @Test func explainsWhyAScheduleCantBeSaved() {
+        let daily = BlockSchedule.Rule(name: "Noches", kind: .daily, days: [], start: 22 * 60, end: 22 * 60 + 10)
+        #expect(BlockText.problem(with: daily, among: []) == "Elige al menos un día.")
+        var short = daily
+        short.days = [0]
+        #expect(BlockText.problem(with: short, among: []) == "Tiene que durar al menos 15 minutos.")
+        var fine = short
+        fine.end = 7 * 60
+        #expect(BlockText.problem(with: fine, among: []) == nil)
+        let many = (0 ..< 3).map { _ in BlockSchedule.Rule(name: "Todos", kind: .daily, days: Set(0 ..< 7)) }
+        #expect(BlockText.problem(with: fine, among: many) != nil)
+    }
+}
