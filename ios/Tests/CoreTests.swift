@@ -93,3 +93,65 @@ import Testing
         #expect(code[0].prefix(8) == [true, true, true, true, true, true, true, false])
     }
 }
+
+@Suite struct BlockScheduleTests {
+    private let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Mexico_City")!
+        return calendar
+    }()
+
+    /// 2026-12-14 is a Monday.
+    private func date(day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 12, day: 14 + day, hour: hour, minute: minute))!
+    }
+
+    private var weekend: BlockSchedule.Rule { .init(name: "Fin", kind: .range, start: 20 * 60, end: 22 * 60, startDay: 4, endDay: 6) }
+    private var nights: BlockSchedule.Rule { .init(name: "Noches", kind: .daily, days: [0, 1, 2, 3], start: 23 * 60, end: 7 * 60) }
+
+    @Test func aWeekendRangeRunsFromFridayNightToSunday() {
+        let schedule = BlockSchedule(rules: [weekend])
+        #expect(!schedule.isBlocked(at: date(day: 4, 19, 59), calendar: calendar))
+        #expect(schedule.isBlocked(at: date(day: 4, 20), calendar: calendar))
+        #expect(schedule.isBlocked(at: date(day: 5, 13), calendar: calendar))
+        #expect(schedule.isBlocked(at: date(day: 6, 21, 59), calendar: calendar))
+        #expect(!schedule.isBlocked(at: date(day: 6, 22), calendar: calendar))
+    }
+
+    @Test func aDailyRuleRunsPastMidnightIntoTheNextDay() {
+        let schedule = BlockSchedule(rules: [nights])
+        #expect(schedule.isBlocked(at: date(day: 3, 23, 30), calendar: calendar))
+        #expect(schedule.isBlocked(at: date(day: 4, 6, 59), calendar: calendar))
+        #expect(!schedule.isBlocked(at: date(day: 4, 23, 30), calendar: calendar))
+        #expect(!schedule.isBlocked(at: date(day: 0, 12), calendar: calendar))
+    }
+
+    @Test func aRangeFromSundayToMondayWrapsTheWeek() {
+        let schedule = BlockSchedule(rules: [.init(name: "Domingo", kind: .range, start: 22 * 60, end: 8 * 60, startDay: 6, endDay: 0)])
+        #expect(schedule.isBlocked(at: date(day: 6, 23), calendar: calendar))
+        #expect(schedule.isBlocked(at: date(day: 0, 7), calendar: calendar))
+        #expect(!schedule.isBlocked(at: date(day: 0, 9), calendar: calendar))
+    }
+
+    @Test func blockingByHandWinsUntilItEnds() {
+        var schedule = BlockSchedule(rules: [weekend])
+        schedule.manual = .unblock(until: date(day: 5, 14))
+        #expect(!schedule.isBlocked(at: date(day: 5, 13), calendar: calendar))
+        #expect(schedule.isBlocked(at: date(day: 5, 14), calendar: calendar))
+        schedule.manual = .block(until: nil)
+        #expect(schedule.isBlocked(at: date(day: 1, 10), calendar: calendar))
+        #expect(schedule.change(after: date(day: 1, 10), calendar: calendar) == nil)
+    }
+
+    @Test func tellsWhenTheNextChangeIs() {
+        let schedule = BlockSchedule(rules: [weekend])
+        #expect(schedule.change(after: date(day: 4, 10), calendar: calendar) == date(day: 4, 20))
+        #expect(schedule.change(after: date(day: 5, 10), calendar: calendar) == date(day: 6, 22))
+    }
+
+    @Test func anOffRuleNeverBlocks() {
+        var rule = weekend
+        rule.isOn = false
+        #expect(!BlockSchedule(rules: [rule]).isBlocked(at: date(day: 5, 13), calendar: calendar))
+    }
+}

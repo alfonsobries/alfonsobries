@@ -91,6 +91,13 @@ final class Tour: XCTestCase {
         shot("vpn-countries", wait: 5)
     }
 
+    func testBlocking() {
+        app.tabBars.buttons["Apps"].tap()
+        app.swipeLeft()
+        openApp("Bloqueo")
+        shot("blocking", wait: 2)
+    }
+
     func testSummaryVPN() {
         app.tabBars.buttons["Apps"].tap()
         app.swipeRight()

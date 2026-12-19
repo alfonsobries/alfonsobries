@@ -145,6 +145,7 @@ struct AppsScreen: View {
         case .expenses: ExpensesScreen(store: expenses)
         case .translator: TranslatorScreen(api: api, cacheName: "apps-\(person.id)")
         case .vpn: VPNScreen(store: vpn)
+        case .blocking: BlockingScreen()
         }
     }
 }
