@@ -4,7 +4,10 @@ import SwiftUI
 @Observable
 final class BlockingStore {
     private(set) var plan = Blocking.load()
+    /// What this phone asked the other parent for, and the answers.
+    private(set) var asks = Unlocks.load()
     var problem: String?
+    var notice: String?
     /// Read again when the app comes back: the permission can be taken away in Ajustes.
     private(set) var authorization = AuthorizationCenter.shared.authorizationStatus
     var isAuthorized: Bool { authorization == .approved || isPreview }
@@ -45,8 +48,47 @@ final class BlockingStore {
         if isAuthorized { catchUp() }
     }
 
-    /// The system may have missed a start or an end while the phone was off.
-    func catchUp() { Blocking.apply(plan) }
+    /// The system may have missed a start or an end while the phone was off,
+    /// and an answer may have come while nobody looked.
+    func catchUp() {
+        asks = Unlocks.load()
+        Blocking.apply(plan)
+        Task {
+            if await Self.refreshUnlocks() { asks = Unlocks.load() }
+        }
+    }
+
+    /// Reads the answers to requests still waiting and frees what was given.
+    @discardableResult
+    static func refreshUnlocks() async -> Bool {
+        guard AuthorizationCenter.shared.authorizationStatus == .approved, Unlocks.load().contains(where: { $0.status == .pending }) else { return false }
+        let changed = await Unlocks.refresh()
+        if changed {
+            Blocking.apply()
+            Blocking.monitorUnlocks()
+        }
+        return changed
+    }
+
+    /// Asks the other parent for time on a whole group, when the shield couldn't.
+    func ask(for group: BlockGroup) async {
+        do {
+            _ = try await Unlocks.request(group: group.name, name: nil, application: nil, domain: nil, wholeGroup: group.id)
+            asks = Unlocks.load()
+            notice = "Le pediste tiempo a \(Unlocks.partnerName) para \(group.name). Te aviso cuando responda."
+        } catch let Unlocks.Failure.refused(message) {
+            problem = message
+        } catch {
+            problem = "No se pudo enviar. Revisa tu conexión."
+        }
+    }
+
+    /// Requests about this group: asked from its shield or for all of it.
+    func asks(for group: BlockGroup) -> [Unlocks.Ask] {
+        asks.filter { ask in
+            ask.group == group.id || plan.group(for: ask.application, domain: ask.domain)?.id == group.id
+        }
+    }
 
     /// Saves a change and hands it to the system. One the system can't take
     /// is not saved, and says why.
@@ -184,6 +226,11 @@ struct BlockingScreen: View {
             }
         }
         .problem("Bloqueo", $store.problem)
+        .alert("Solicitud enviada", isPresented: Binding { store.notice != nil } set: { if !$0 { store.notice = nil } }) {
+            Button("Entendido", role: .cancel) {}
+        } message: {
+            Text(store.notice ?? "")
+        }
         .onAppear { if store.isAuthorized { store.catchUp() } }
         .onChange(of: phase) { _, phase in
             guard phase == .active else { return }
@@ -240,7 +287,9 @@ private struct GroupCard: View {
     var body: some View {
         let schedule = group.schedule
         let hasApps = store.hasApps(group)
-        let blocked = hasApps && schedule.isBlocked(at: now)
+        let asks = store.asks(for: group)
+        let wholeGroupFree = asks.contains { $0.group == group.id && $0.isFree(at: now) }
+        let blocked = hasApps && schedule.isBlocked(at: now) && !wholeGroupFree
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 Image(systemName: blocked ? "lock.fill" : "lock.open")
@@ -274,6 +323,11 @@ private struct GroupCard: View {
             .buttonStyle(.plain)
             .accessibilityLabel(group.hasApps ? "Cambiar apps de \(group.name)" : "Elegir apps de \(group.name)")
 
+            ForEach(asks.filter { $0.isFree(at: now) || $0.isWaiting(at: now) }, id: \.id) { ask in
+                Label(askText(ask), systemImage: ask.isFree(at: now) ? "lock.open" : "hourglass")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+
             if hasApps {
                 HStack(spacing: 10) {
                     if blocked {
@@ -288,6 +342,8 @@ private struct GroupCard: View {
                             if case .block = schedule.manual, schedule.activeRule(at: now) == nil {
                                 Button("Desbloquear ya") { store.followSchedule(group) }
                             }
+                            Divider()
+                            Button("Pedirle a \(Unlocks.partnerName)", systemImage: "person.badge.clock") { Task { await store.ask(for: group) } }
                         } label: {
                             pill("Desbloquear", systemImage: "lock.open", prominent: true)
                         }
@@ -319,6 +375,14 @@ private struct GroupCard: View {
             .padding(.horizontal, 16).frame(minHeight: 40)
             .foregroundStyle(prominent ? .white : .primary)
             .background(prominent ? AnyShapeStyle(Color.indigo) : AnyShapeStyle(Color(.tertiarySystemFill)), in: .capsule)
+    }
+
+    private func askText(_ ask: Unlocks.Ask) -> String {
+        let partner = Unlocks.partnerName
+        if ask.isFree(at: now), let until = ask.until {
+            return "\(partner) liberó \(ask.name) hasta \(BlockText.when(until, now: now))"
+        }
+        return "Esperando a \(partner): \(ask.name)"
     }
 }
 

@@ -156,6 +156,18 @@ final class Tour: XCTestCase {
         shot("blocking-loaded", wait: 1.5)
     }
 
+    func testUnlockAnswer() throws {
+        guard let id = settings["TOUR_UNLOCK"] else { throw XCTSkip("Needs a request to answer") }
+        XCTAssertTrue(app.tabBars.buttons["Apps"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["Apps"].tap()
+        app.swipeRight()
+        shot("unlock-summary", wait: 3)
+        app.open(URL(string: "alfonsobries://permiso/\(id)")!)
+        shot("unlock-sheet", wait: 2.5)
+        app.buttons["30 minutos"].firstMatch.tap()
+        shot("unlock-answered", wait: 2)
+    }
+
     func testSummaryVPN() {
         app.tabBars.buttons["Apps"].tap()
         app.swipeRight()

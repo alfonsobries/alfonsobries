@@ -209,8 +209,9 @@ nonisolated enum Blocking {
     }
 
     private static let vaultKey = "blocking-plan"
-    /// The system watches at most 20 schedules per app.
-    static let maximumSchedules = 20
+    /// The system watches at most 20 schedules per app; one stays for the
+    /// end of the time the other parent gives.
+    static let maximumSchedules = 19
     /// Where the plan before groups put its shield.
     private static var legacyStore: ManagedSettingsStore { ManagedSettingsStore(named: .init("bloqueo")) }
 
@@ -228,17 +229,34 @@ nonisolated enum Blocking {
         for group in plan.groups { apply(group, at: date) }
     }
 
-    static func apply(_ group: BlockGroup, at date: Date = .now) {
+    /// Apps the other parent freed stay open in every group that covers them,
+    /// over the schedules and over a block by hand.
+    static func apply(_ group: BlockGroup, at date: Date = .now, asks: [Unlocks.Ask] = Unlocks.load()) {
         let selection = group.selection
         let store = group.store
-        if group.hasApps, group.schedule.isBlocked(at: date) {
-            store.shield.applications = selection.applicationTokens.isEmpty ? nil : selection.applicationTokens
-            store.shield.applicationCategories = selection.categoryTokens.isEmpty ? nil : .specific(selection.categoryTokens)
-            store.shield.webDomains = selection.webDomainTokens.isEmpty ? nil : selection.webDomainTokens
-            store.shield.webDomainCategories = selection.categoryTokens.isEmpty ? nil : .specific(selection.categoryTokens)
-        } else {
+        let free = Unlocks.free(at: date, in: asks)
+        guard group.hasApps, group.schedule.isBlocked(at: date), !free.groups.contains(group.id) else {
             store.clearAllSettings()
+            return
         }
+        let cut = ShieldCut.cut(
+            applications: selection.applicationTokens, categories: selection.categoryTokens, domains: selection.webDomainTokens,
+            freeApplications: free.applications, freeDomains: free.domains
+        )
+        store.shield.applications = cut.applications.isEmpty ? nil : cut.applications
+        store.shield.applicationCategories = cut.categories.isEmpty ? nil : .specific(cut.categories, except: cut.categoryExceptions)
+        store.shield.webDomains = cut.domains.isEmpty ? nil : cut.domains
+        store.shield.webDomainCategories = cut.categories.isEmpty ? nil : .specific(cut.categories, except: cut.domainCategoryExceptions)
+    }
+
+    private static var unlockActivity: DeviceActivityName { DeviceActivityName("unlocks") }
+
+    /// Wakes the monitor when the next freed app has to block again.
+    static func monitorUnlocks(now: Date = .now) {
+        let center = DeviceActivityCenter()
+        center.stopMonitoring([unlockActivity])
+        guard let end = Unlocks.nextEnd(after: now) else { return }
+        try? center.startMonitoring(unlockActivity, during: oneOff(from: now, until: end))
     }
 
     /// Asks the system to wake the monitor at every start and end, so the
@@ -262,6 +280,7 @@ nonisolated enum Blocking {
                 try center.startMonitoring(.init("m\(prefix)"), during: oneOff(from: now, until: until))
             }
         }
+        monitorUnlocks(now: now)
     }
 
     /// The system refuses intervals under 15 minutes; a shorter one ends later

@@ -13,6 +13,8 @@ final class Router {
     var boxToken: String?
     /// Groups from a link, waiting for Bloqueo to confirm them.
     var blockingSetup: BlockingSetup?
+    /// A request for time, waiting for this parent's answer.
+    var unlockRequestID: Int?
     var isShowingSettings = false
 
     func reset() {
@@ -30,6 +32,11 @@ final class Router {
         }
 
         guard url.scheme == "alfonsobries" else { return }
+
+        if url.host() == "permiso", let id = Int(url.lastPathComponent) {
+            unlockRequestID = id
+            return
+        }
 
         if let setup = BlockingSetup(url: url) {
             blockingSetup = setup

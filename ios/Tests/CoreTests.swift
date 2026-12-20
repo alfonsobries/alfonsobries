@@ -243,6 +243,36 @@ import Testing
     }
 }
 
+@Suite struct UnlockTests {
+    @Test func freesOneAppWithoutFreeingTheRest() {
+        let cut = ShieldCut.cut(applications: Set(["x", "instagram"]), categories: Set<Int>(), domains: Set(["x.com"]), freeApplications: ["instagram"], freeDomains: [])
+        #expect(cut.applications == ["x"])
+        #expect(cut.categoryExceptions.isEmpty)
+        #expect(cut.domains == ["x.com"])
+    }
+
+    @Test func freesAnAppInsideABlockedCategory() {
+        let cut = ShieldCut.cut(applications: Set<String>(), categories: [7], domains: Set(["x.com"]), freeApplications: ["instagram"], freeDomains: ["x.com"])
+        #expect(cut.categories == [7])
+        #expect(cut.categoryExceptions == ["instagram"])
+        #expect(cut.domains.isEmpty)
+        #expect(cut.domainCategoryExceptions == ["x.com"])
+    }
+
+    @Test func timeGivenEndsAndRequestsExpire() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let group = UUID()
+        let given = Unlocks.Ask(id: 1, group: group, name: "Redes", askedAt: now.addingTimeInterval(-600), status: .approved, until: now.addingTimeInterval(1800))
+        let waiting = Unlocks.Ask(id: 2, name: "Chat", askedAt: now.addingTimeInterval(-60))
+        let stale = Unlocks.Ask(id: 3, name: "Chat", askedAt: now.addingTimeInterval(-3 * 60 * 60))
+        #expect(given.isFree(at: now) && !given.isFree(at: now.addingTimeInterval(1801)))
+        #expect(waiting.isWaiting(at: now) && !stale.isWaiting(at: now))
+        #expect(Unlocks.free(at: now, in: [given, waiting]).groups == [group])
+        #expect(Unlocks.nextEnd(after: now, in: [given, waiting]) == now.addingTimeInterval(1800))
+        #expect(Unlocks.free(at: now.addingTimeInterval(3600), in: [given]).groups.isEmpty)
+    }
+}
+
 @Suite struct LocationHistoryTests {
     @Test func aVisitKeepsItsIdWhenItsEndArrives() {
         let arrival = Date(timeIntervalSince1970: 1_797_700_000)

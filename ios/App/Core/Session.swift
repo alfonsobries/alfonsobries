@@ -119,6 +119,8 @@ final class Session {
 
     private func keep(_ fresh: Person) {
         person = fresh
+        let partner = fresh.member.flatMap { me in Person.Member.allCases.first { $0 != me } }
+        Vault.set(partner?.name, for: "partner-name")
         UserDefaults.standard.set(try? JSONEncoder().encode(fresh), forKey: Self.personKey)
     }
 
@@ -137,9 +139,14 @@ final class Session {
 final class Push: NSObject, UNUserNotificationCenterDelegate {
     static let shared = Push()
 
+    /// Asks once: the other parent's requests for time and answers arrive here.
     func refresh() async {
         let settings = await UNUserNotificationCenter.current().notificationSettings()
-        if settings.authorizationStatus == .authorized { UIApplication.shared.registerForRemoteNotifications() }
+        switch settings.authorizationStatus {
+        case .authorized: UIApplication.shared.registerForRemoteNotifications()
+        case .notDetermined: await ask()
+        default: break
+        }
     }
 
     @discardableResult

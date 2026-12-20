@@ -28,6 +28,7 @@ targets:
       - target: AlfonsoWidgets
       - target: AlfonsoBlockMonitor
       - target: AlfonsoBlockShield
+      - target: AlfonsoBlockAction
       - package: SwiftStreamingMarkdown
         product: SwiftStreamingMarkdown
     settings:
@@ -49,6 +50,7 @@ targets:
         UILaunchScreen: { UIColorName: LaunchBackground }
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIApplicationSceneManifest: { UIApplicationSupportsMultipleScenes: false }
+        UIBackgroundModes: [remote-notification]
         NSMicrophoneUsageDescription: Graba notas de voz para el chat.
         NSCameraUsageDescription: Toma fotos para el chat y las cajas, y lee los códigos QR.
         NSPhotoLibraryAddUsageDescription: Guarda imágenes en tus fotos.
@@ -68,7 +70,7 @@ targets:
   AlfonsoBlockMonitor:
     type: app-extension
     platform: iOS
-    sources: [BlockMonitor, App/Blocking/BlockPlan.swift, App/Core/Vault.swift]
+    sources: [BlockMonitor, App/Blocking/BlockPlan.swift, App/Blocking/Unlocks.swift, App/Core/Vault.swift, App/Core/Config.swift]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.app.blockmonitor
@@ -91,7 +93,7 @@ targets:
   AlfonsoBlockShield:
     type: app-extension
     platform: iOS
-    sources: [BlockShield, App/Blocking/BlockPlan.swift, App/Core/Vault.swift]
+    sources: [BlockShield, App/Blocking/BlockPlan.swift, App/Blocking/Unlocks.swift, App/Core/Vault.swift, App/Core/Config.swift]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.app.shield
@@ -108,6 +110,29 @@ targets:
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).BlockShield
     entitlements:
       path: BlockShield/BlockShield.entitlements
+      properties:
+        com.apple.developer.family-controls: true
+        keychain-access-groups: ["$(AppIdentifierPrefix)com.alfonsobries.shared"]
+  AlfonsoBlockAction:
+    type: app-extension
+    platform: iOS
+    sources: [BlockAction, App/Blocking/BlockPlan.swift, App/Blocking/Unlocks.swift, App/Core/Vault.swift, App/Core/Config.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.app.shield-action
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "6.0"
+    info:
+      path: BlockAction/Info.plist
+      properties:
+        CFBundleDisplayName: Bloqueo
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.ManagedSettings.shield-action-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).BlockAction
+    entitlements:
+      path: BlockAction/BlockAction.entitlements
       properties:
         com.apple.developer.family-controls: true
         keychain-access-groups: ["$(AppIdentifierPrefix)com.alfonsobries.shared"]

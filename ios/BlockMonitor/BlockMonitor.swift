@@ -12,11 +12,15 @@ final class BlockMonitor: DeviceActivityMonitor {
     /// A block or unblock by hand shorter than 15 minutes ends here.
     override func intervalWillEndWarning(for activity: DeviceActivityName) {
         super.intervalWillEndWarning(for: activity)
-        Blocking.apply(at: .now.addingTimeInterval(90))
+        // Time someone gave ends exactly here, not a little later.
+        let unlocks = activity.rawValue == "unlocks"
+        Blocking.apply(at: .now.addingTimeInterval(unlocks ? 5 : 90))
+        if unlocks { Blocking.monitorUnlocks(now: .now.addingTimeInterval(5)) }
     }
 
     override func intervalDidEnd(for activity: DeviceActivityName) {
         super.intervalDidEnd(for: activity)
         Blocking.apply(at: .now.addingTimeInterval(90))
+        if activity.rawValue == "unlocks" { Blocking.monitorUnlocks() }
     }
 }

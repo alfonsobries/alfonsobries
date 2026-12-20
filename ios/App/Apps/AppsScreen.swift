@@ -17,6 +17,7 @@ struct AppsScreen: View {
     @State private var boxes: BoxStore
     @State private var expenses: ExpenseStore
     @State private var vpn = VPNStore()
+    @State private var unlocks: UnlockInbox
     @State private var source = "icon"
     @Namespace private var namespace
 
@@ -27,6 +28,7 @@ struct AppsScreen: View {
         _climate = State(initialValue: ClimateStore(api: api, cache: cache))
         _boxes = State(initialValue: BoxStore(api: api, cache: cache))
         _expenses = State(initialValue: ExpenseStore(api: api, realtime: realtime, cache: cache, me: person.member ?? .alfonso))
+        _unlocks = State(initialValue: UnlockInbox(api: api))
     }
 
     var body: some View {
@@ -54,6 +56,7 @@ struct AppsScreen: View {
                 .navigationTransition(.zoom(sourceID: "\(source)-\(app.id)", in: namespace))
         }
         .onChange(of: router.app) { _, app in if app == nil { source = "icon" } }
+        .onChange(of: router.unlockRequestID) { _, id in if id == nil { Task { await unlocks.refresh() } } }
         .sensoryFeedback(.selection, trigger: page)
         .problem("No se pudo cambiar", $climate.problem)
         .task { await refresh() }
@@ -62,6 +65,7 @@ struct AppsScreen: View {
 
     private var summary: some View {
         VStack(spacing: 14) {
+            UnlockInboxCard(inbox: unlocks)
             widget(.climate) { ClimateWidget(store: climate) }
             if apps.contains(.vpn) { widget(.vpn) { VPNSummary(store: vpn) } }
             widget(.expenses) { ExpensesWidget(store: expenses) }
@@ -107,7 +111,8 @@ struct AppsScreen: View {
         async let one: Void = climate.refresh()
         async let two: Void = expenses.refresh()
         async let three: Void = apps.contains(.vpn) ? vpn.refresh(brief: true) : ()
-        _ = await (one, two, three)
+        async let four: Void = unlocks.refresh()
+        _ = await (one, two, three, four)
     }
 
     private func open(_ app: MiniApp, from source: String) {
