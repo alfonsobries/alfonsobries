@@ -17,6 +17,12 @@ final class BlockingStore {
     /// Sample groups have no real apps; screenshots treat them as if they had.
     func hasApps(_ group: BlockGroup) -> Bool { group.hasApps || isPreview }
 
+    func isLocked(_ group: BlockGroup, at now: Date = .now) -> Bool {
+        hasApps(group) && group.schedule.isBlocked(at: now)
+    }
+
+    var isAnyLocked: Bool { plan.groups.contains { isLocked($0) } }
+
     /// The simulator can't grant Screen Time, so screenshots run on sample groups.
     private var isPreview: Bool {
         #if DEBUG
@@ -96,6 +102,10 @@ final class BlockingStore {
     func update(_ change: (inout Blocking.Plan) -> Void) -> Bool {
         var fresh = plan
         change(&fresh)
+        if !isPreview, let reason = BlockLock.problem(from: plan, to: fresh, at: .now) {
+            problem = reason
+            return false
+        }
         if let reason = BlockText.problem(with: fresh) {
             problem = reason
             return false
@@ -124,18 +134,6 @@ final class BlockingStore {
         update(group: group.id) { $0.schedule.manual = .block(until: duration.map { .now.addingTimeInterval($0) }) }
     }
 
-    func unblock(_ group: BlockGroup, for duration: TimeInterval) {
-        update(group: group.id) { $0.schedule.manual = .unblock(until: .now.addingTimeInterval(duration)) }
-    }
-
-    /// Free until the schedule in force now ends.
-    func unblockUntilScheduleEnds(_ group: BlockGroup) {
-        var schedule = group.schedule
-        schedule.manual = nil
-        guard let end = schedule.change(after: .now) else { return }
-        update(group: group.id) { $0.schedule.manual = .unblock(until: end) }
-    }
-
     func followSchedule(_ group: BlockGroup) { update(group: group.id) { $0.schedule.manual = nil } }
 
     func save(_ group: BlockGroup) -> Bool {
@@ -146,8 +144,16 @@ final class BlockingStore {
 
     func delete(_ group: BlockGroup) { update { $0.groups.removeAll { $0.id == group.id } } }
 
+    /// A link can't loosen a group that is blocked now: those stay as they are.
     func load(_ setup: BlockingSetup) {
-        update { $0.groups = setup.groups(replacing: $0.groups) }
+        update { plan in
+            let locked = plan.groups.filter { self.isLocked($0) }
+            var fresh = setup.groups(replacing: plan.groups)
+            for group in locked {
+                if let index = fresh.firstIndex(where: { $0.id == group.id }) { fresh[index] = group } else { fresh.append(group) }
+            }
+            plan.groups = fresh
+        }
     }
 
     /// Takes every shield down and turns every schedule off; the apps chosen stay.
@@ -189,7 +195,7 @@ struct BlockingScreen: View {
                         .buttonStyle(.bordered).tint(.indigo)
                         Text("No elijas esta app ni su categoría (Utilidades): aquí están los botones para desbloquear.")
                             .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
-                        if !store.plan.groups.isEmpty {
+                        if !store.plan.groups.isEmpty, !store.isAnyLocked {
                             Button("Quitar todos los bloqueos", role: .destructive) { isConfirmingOff = true }
                                 .font(.subheadline).padding(.top, 6)
                         }
@@ -209,7 +215,7 @@ struct BlockingScreen: View {
                 if let picking { store.update(group: picking) { $0.selection = selection } }
             })
             .sheet(item: $editing) { group in
-                GroupEditor(group: group, isNew: !store.plan.groups.contains { $0.id == group.id }, store: store)
+                GroupEditor(group: group, isNew: !store.plan.groups.contains { $0.id == group.id }, isLocked: store.isLocked(group), store: store)
             }
             .confirmationDialog("¿Quitar todos los bloqueos?", isPresented: $isConfirmingOff, titleVisibility: .visible) {
                 Button("Quitar y apagar los horarios", role: .destructive) { store.turnEverythingOff() }
@@ -307,7 +313,13 @@ private struct GroupCard: View {
             }
             .accessibilityElement(children: .combine)
 
-            Button(action: pick) {
+            Button {
+                if store.isLocked(group, at: now) {
+                    store.problem = BlockLock.message
+                } else {
+                    pick()
+                }
+            } label: {
                 HStack(spacing: 8) {
                     if group.hasApps {
                         AppIcons(selection: group.selection)
@@ -331,36 +343,23 @@ private struct GroupCard: View {
             if hasApps {
                 HStack(spacing: 10) {
                     if blocked {
-                        Menu {
-                            Button("15 minutos") { store.unblock(group, for: 15 * 60) }
-                            Button("30 minutos") { store.unblock(group, for: 30 * 60) }
-                            Button("1 hora") { store.unblock(group, for: 60 * 60) }
-                            Button("2 horas") { store.unblock(group, for: 2 * 60 * 60) }
-                            if schedule.manual == nil, schedule.activeRule(at: now) != nil {
-                                Button("Hasta que termine el horario") { store.unblockUntilScheduleEnds(group) }
-                            }
-                            if case .block = schedule.manual, schedule.activeRule(at: now) == nil {
-                                Button("Desbloquear ya") { store.followSchedule(group) }
-                            }
-                            Divider()
-                            Button("Pedirle a \(Unlocks.partnerName)", systemImage: "person.badge.clock") { Task { await store.ask(for: group) } }
-                        } label: {
-                            pill("Desbloquear", systemImage: "lock.open", prominent: true)
+                        Button { Task { await store.ask(for: group) } } label: {
+                            pill("Pedirle a \(Unlocks.partnerName)", systemImage: "person.badge.clock", prominent: true)
                         }
+                        .buttonStyle(.plain)
                     } else {
                         Menu {
                             Button("30 minutos") { store.block(group, for: 30 * 60) }
                             Button("1 hora") { store.block(group, for: 60 * 60) }
                             Button("2 horas") { store.block(group, for: 2 * 60 * 60) }
                             Button("4 horas") { store.block(group, for: 4 * 60 * 60) }
-                            Button("Hasta que lo quite") { store.block(group, for: nil) }
                         } label: {
                             pill("Bloquear", systemImage: "lock", prominent: true)
                         }
-                    }
-                    if schedule.manual != nil {
-                        Button { store.followSchedule(group) } label: { pill("Volver al horario", systemImage: "calendar", prominent: false) }
-                            .buttonStyle(.plain)
+                        if schedule.manual != nil {
+                            Button { store.followSchedule(group) } label: { pill("Volver al horario", systemImage: "calendar", prominent: false) }
+                                .buttonStyle(.plain)
+                        }
                     }
                 }
             }
@@ -406,6 +405,7 @@ private struct AppIcons: View {
 private struct GroupEditor: View {
     @State var group: BlockGroup
     let isNew: Bool
+    let isLocked: Bool
     let store: BlockingStore
     @State private var editingRule: BlockSchedule.Rule?
     @State private var isConfirmingDelete = false
@@ -414,6 +414,13 @@ private struct GroupEditor: View {
     var body: some View {
         NavigationStack {
             Form {
+                if isLocked {
+                    Section {
+                        Label("Está bloqueado ahora. Puedes verlo, pero los cambios esperan a que termine el bloqueo.", systemImage: "lock.fill")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                Group {
                 Section { TextField("Nombre del grupo", text: $group.name) }
 
                 Section {
@@ -466,6 +473,8 @@ private struct GroupEditor: View {
                         Button("Borrar grupo", role: .destructive) { isConfirmingDelete = true }
                     }
                 }
+                }
+                .disabled(isLocked)
             }
             .navigationTitle(isNew ? "Nuevo grupo" : group.name)
             .navigationBarTitleDisplayMode(.inline)
@@ -476,7 +485,7 @@ private struct GroupEditor: View {
                         group.schedule.breaks.sort { $0.start < $1.start }
                         if store.save(group) { dismiss() }
                     }
-                    .disabled(group.name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(isLocked || group.name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
             .sheet(item: $editingRule) { rule in

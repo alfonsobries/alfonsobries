@@ -306,6 +306,33 @@ nonisolated enum Blocking {
     }
 }
 
+/// While a group is blocked nothing on this phone may loosen it: only time
+/// the other parent gives frees it before its schedule does.
+nonisolated enum BlockLock {
+    /// Whether the group's shield is up now, before anything the other parent gave.
+    static func isLocked(_ group: BlockGroup, at now: Date) -> Bool {
+        group.hasApps && group.schedule.isBlocked(at: now)
+    }
+
+    /// Why going from `old` to `new` isn't allowed, if it isn't.
+    static func problem(from old: Blocking.Plan, to new: Blocking.Plan, at now: Date) -> String? {
+        for before in old.groups where isLocked(before, at: now) {
+            guard let after = new.groups.first(where: { $0.id == before.id }) else { return message }
+            let selectionShrank = !before.selection.applicationTokens.isSubset(of: after.selection.applicationTokens)
+                || !before.selection.categoryTokens.isSubset(of: after.selection.categoryTokens)
+                || !before.selection.webDomainTokens.isSubset(of: after.selection.webDomainTokens)
+            let scheduleChanged = before.schedule.rules != after.schedule.rules || before.schedule.breaks != after.schedule.breaks
+            if selectionShrank || scheduleChanged || !isLocked(after, at: now) { return message }
+            if case .block(let until) = after.schedule.manual, let until, case .block(let old?) = before.schedule.manual, until < old { return message }
+        }
+        return nil
+    }
+
+    static var message: String {
+        "Mientras está bloqueado no se puede aflojar. Pídele tiempo a \(Unlocks.partnerName)."
+    }
+}
+
 /// Groups and schedules sent in a link, so they don't have to be set up by
 /// hand. Apps can't travel in a link: each group's are chosen on the phone.
 nonisolated struct BlockingSetup: Codable, Equatable, Sendable {
