@@ -49,37 +49,6 @@ it('updates a point sent twice instead of duplicating it', function () {
         ->and(LocationPoint::first()->ended_at?->getTimestamp())->toBe(CarbonImmutable::parse('2026-12-19T18:00:00Z')->getTimestamp());
 });
 
-it('only ever returns the signed-in person\'s own history', function () {
-    LocationPoint::factory()->for($this->saida)->create(['recorded_at' => '2026-12-19 15:00:00']);
-    $mine = LocationPoint::factory()->for($this->alfonso)->create(['recorded_at' => '2026-12-19 16:00:00']);
-
-    $this->actingAs($this->alfonso)
-        ->getJson(route('api.location-points.index', ['from' => '2026-12-19T00:00:00Z', 'to' => '2026-12-20T00:00:00Z']))
-        ->assertOk()
-        ->assertJsonCount(1, 'data')
-        ->assertJsonPath('data.0.id', $mine->client_id);
-});
-
-it('includes a visit that began before the range and was still going', function () {
-    LocationPoint::factory()->for($this->alfonso)->visit()->create([
-        'recorded_at' => '2026-12-18 22:00:00',
-        'ended_at' => '2026-12-19 08:00:00',
-    ]);
-    LocationPoint::factory()->for($this->alfonso)->create(['recorded_at' => '2026-12-17 12:00:00']);
-
-    $this->actingAs($this->alfonso)
-        ->getJson(route('api.location-points.index', ['from' => '2026-12-19T00:00:00Z', 'to' => '2026-12-20T00:00:00Z']))
-        ->assertOk()
-        ->assertJsonCount(1, 'data')
-        ->assertJsonPath('data.0.kind', 'visit');
-});
-
-it('refuses ranges longer than a month', function () {
-    $this->actingAs($this->alfonso)
-        ->getJson(route('api.location-points.index', ['from' => '2026-10-01', 'to' => '2026-12-01']))
-        ->assertUnprocessable();
-});
-
 it('rejects coordinates that cannot exist', function () {
     $this->actingAs($this->alfonso)
         ->postJson(route('api.location-points.store'), ['points' => [locationPoint(['latitude' => 120])]])
@@ -98,6 +67,12 @@ it('deletes only the signed-in person\'s history', function () {
     expect(LocationPoint::count())->toBe(1);
 });
 
+it('has no way to read the history back', function () {
+    LocationPoint::factory()->for($this->alfonso)->create();
+
+    $this->actingAs($this->alfonso)->getJson('/api/location-points')->assertMethodNotAllowed();
+});
+
 it('requires being signed in', function () {
-    $this->getJson(route('api.location-points.index', ['from' => '2026-12-19', 'to' => '2026-12-20']))->assertUnauthorized();
+    $this->postJson(route('api.location-points.store'), ['points' => [locationPoint()]])->assertUnauthorized();
 });

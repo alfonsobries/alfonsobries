@@ -83,6 +83,18 @@ final class Tour: XCTestCase {
         XCTAssertTrue(app.buttons["Quitar foto"].firstMatch.waitForExistence(timeout: 5))
     }
 
+    func testLocationHistory() {
+        XCTAssertTrue(app.tabBars.buttons["Apps"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["Apps"].tap()
+        tap("Ajustes")
+        app.staticTexts["Historial de ubicación"].firstMatch.tap()
+        shot("history-off", wait: 2)
+        app.switches["Guardar mi historial"].firstMatch.tap()
+        let allow = app.alerts.buttons.element(boundBy: 0)
+        if allow.waitForExistence(timeout: 3) { shot("history-ask", wait: 0.5); allow.tap() }
+        shot("history-on", wait: 2)
+    }
+
     func testApps() {
         app.tabBars.buttons["Apps"].tap()
         shot("apps", wait: 3)

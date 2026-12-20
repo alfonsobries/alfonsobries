@@ -11,41 +11,12 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 /**
- * The signed-in person's own location history. Nobody else's is ever read
- * or written here.
+ * The signed-in person's own location history. It is only ever written or
+ * deleted here, never read back: the coordinates stay where they are kept.
  */
 class LocationPointController extends Controller
 {
-    private const int MAX_DAYS = 31;
-
     private const int MAX_BATCH = 500;
-
-    /**
-     * The points between `from` and `to`, oldest first. A visit that started
-     * before `from` and was still going counts.
-     */
-    public function index(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'from' => ['required', 'date'],
-            'to' => ['required', 'date', 'after:from'],
-        ]);
-
-        $from = $this->instant($validated['from']);
-        $to = $this->instant($validated['to']);
-
-        abort_if($from->diffInDays($to) > self::MAX_DAYS, 422, __('location.range_too_long', ['days' => self::MAX_DAYS]));
-
-        $points = $request->user()->locationPoints()
-            ->where('recorded_at', '<', $to)
-            ->where(fn ($query) => $query
-                ->where('recorded_at', '>=', $from)
-                ->orWhere('ended_at', '>=', $from))
-            ->orderBy('recorded_at')
-            ->get();
-
-        return response()->json(['data' => $points->map->toPayload()->values()]);
-    }
 
     /**
      * Saves points sent by the phone. Sending one again (a retry after a lost

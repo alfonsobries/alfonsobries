@@ -8,6 +8,7 @@ struct AutomationCard: View {
     @Bindable var store: ClimateStore
     let me: Person.Member?
     @State private var isChoosingHome = false
+    @State private var missing: Permission?
     private var monitor: PresenceMonitor { .shared }
 
     var body: some View {
@@ -16,7 +17,7 @@ struct AutomationCard: View {
                 Toggle(isOn: Binding { automation.enabled } set: { on in
                     Task {
                         await store.setAutomation(enabled: on)
-                        if on { await Push.shared.ask() }
+                        if on, !(await Push.shared.ask()) { missing = .notifications }
                     }
                 }) {
                     VStack(alignment: .leading, spacing: 3) {
@@ -37,6 +38,7 @@ struct AutomationCard: View {
             .animation(.snappy, value: automation)
             .sheet(isPresented: $isChoosingHome) { HomePicker(store: store, current: automation.home) }
             .task(id: monitor.lastReport) { await store.refreshAutomation() }
+            .permissionAlert($missing)
         }
     }
 

@@ -96,7 +96,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/chats/{chat}', [ChatController::class, 'update'])->name('chats.update');
     Route::delete('/chats/{chat}', [ChatController::class, 'destroy'])->name('chats.destroy');
 
-    Route::get('/location-points', [LocationPointController::class, 'index'])->name('location-points.index');
     Route::post('/location-points', [LocationPointController::class, 'store'])->name('location-points.store');
     Route::delete('/location-points', [LocationPointController::class, 'destroy'])->name('location-points.destroy');
 

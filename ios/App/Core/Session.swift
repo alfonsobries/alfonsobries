@@ -109,6 +109,7 @@ final class Session {
         UserDefaults.standard.removeObject(forKey: Self.personKey)
         DiskCache.clearAll()
         PresenceMonitor.shared.forget()
+        LocationHistory.shared.forget()
         realtime?.stop()
         realtime = nil
         api = nil
@@ -127,6 +128,7 @@ final class Session {
         realtime = Realtime(api: api)
         WatchLink.shared.push(token: token)
         PresenceMonitor.shared.start(api: api)
+        LocationHistory.shared.start(api: api)
         Task { await Push.shared.refresh() }
     }
 }

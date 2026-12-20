@@ -52,8 +52,8 @@ targets:
         NSMicrophoneUsageDescription: Graba notas de voz para el chat.
         NSCameraUsageDescription: Toma fotos para el chat y las cajas, y lee los códigos QR.
         NSPhotoLibraryAddUsageDescription: Guarda imágenes en tus fotos.
-        NSLocationWhenInUseUsageDescription: Usa tu ubicación para guardar dónde está la casa.
-        NSLocationAlwaysAndWhenInUseUsageDescription: Sabe si estás en casa para apagar los aires cuando no queda nadie y prenderlos cuando regresas.
+        NSLocationWhenInUseUsageDescription: Usa tu ubicación para guardar dónde está la casa y, si lo prendes, tu historial de lugares.
+        NSLocationAlwaysAndWhenInUseUsageDescription: Sabe si estás en casa para apagar los aires cuando no queda nadie y prenderlos cuando regresas, y guarda tu historial de lugares si lo prendes.
         NSAppTransportSecurity:
           NSExceptionDomains:
             ts.net: { NSIncludesSubdomains: true, NSExceptionAllowsInsecureHTTPLoads: true }

@@ -58,20 +58,4 @@ class LocationPoint extends Model
     {
         return $this->belongsTo(User::class);
     }
-
-    /**
-     * @return array{id: string, kind: string, recorded_at: string, ended_at: string|null, latitude: float, longitude: float, accuracy: float}
-     */
-    public function toPayload(): array
-    {
-        return [
-            'id' => $this->client_id,
-            'kind' => $this->kind,
-            'recorded_at' => $this->recorded_at->toIso8601String(),
-            'ended_at' => $this->ended_at?->toIso8601String(),
-            'latitude' => (float) $this->position['latitude'],
-            'longitude' => (float) $this->position['longitude'],
-            'accuracy' => (float) $this->position['accuracy'],
-        ];
-    }
 }

@@ -182,3 +182,19 @@ import Testing
         #expect(BlockText.problem(with: fine, among: many) != nil)
     }
 }
+
+@Suite struct LocationHistoryTests {
+    @Test func aVisitKeepsItsIdWhenItsEndArrives() {
+        let arrival = Date(timeIntervalSince1970: 1_797_700_000)
+        let place = CLLocationCoordinate2D(latitude: 20.67361, longitude: -103.34402)
+        let first = LocationHistory.visitID(arrival: arrival, coordinate: place)
+        #expect(first == LocationHistory.visitID(arrival: arrival, coordinate: place))
+        #expect(first != LocationHistory.visitID(arrival: arrival.addingTimeInterval(60), coordinate: place))
+    }
+
+    @Test func sendsAnOpenVisitWithoutAnEnd() {
+        let point = LocationHistory.Point(id: UUID(), kind: .visit, recordedAt: .now, endedAt: nil, latitude: 20.67, longitude: -103.34, accuracy: 25)
+        guard case let .object(fields) = point.json else { Issue.record("Not an object"); return }
+        #expect(fields["ended_at"] == .null && fields["kind"] == "visit" && fields["latitude"] == .double(20.67))
+    }
+}
