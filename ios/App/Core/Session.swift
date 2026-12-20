@@ -176,8 +176,13 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
         [.banner, .sound]
     }
 
-    nonisolated func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let text = response.notification.request.content.userInfo["url"] as? String, let url = URL(string: text) else { return }
-        await MainActor.run { Router.shared.open(url) }
+    /// UIKit expects the answer on the main thread; the async form of this
+    /// method returns from another one and the system ends the app for it.
+    nonisolated func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping @Sendable () -> Void) {
+        let link = (response.notification.request.content.userInfo["url"] as? String).flatMap(URL.init(string:))
+        DispatchQueue.main.async {
+            if let link { Router.shared.open(link) }
+            completionHandler()
+        }
     }
 }
