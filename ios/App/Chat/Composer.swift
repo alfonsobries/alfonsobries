@@ -3,7 +3,7 @@ import SwiftUI
 
 struct Composer: View {
     @Binding var draft: Draft
-    var isWriting: FocusState<Bool>.Binding
+    @Binding var isWriting: Bool
     let isResponding: Bool
     let acceptsAudio: Bool
     let acceptsFiles: Bool
@@ -59,10 +59,9 @@ struct Composer: View {
                 .disabled(!acceptsFiles && draft.photos.count >= Self.limit)
                 .accessibilityLabel(acceptsFiles ? "Agregar foto o archivo" : "Agregar foto")
 
-                TextField("Pregunta lo que quieras", text: $draft.text, axis: .vertical)
-                    .lineLimit(1 ... 7)
-                    .focused(isWriting)
-                    .padding(.vertical, 15)
+                ComposerField(placeholder: "Pregunta lo que quieras", text: $draft.text, isFocused: $isWriting) { images in
+                    for image in images where draft.photos.count < Self.limit { add(image) }
+                }
 
                 trailing
             }
@@ -144,7 +143,7 @@ struct Composer: View {
     }
 
     private func record() {
-        isWriting.wrappedValue = false
+        isWriting = false
         Task {
             do { try await recorder.start() } catch { problem = error.localizedDescription }
         }

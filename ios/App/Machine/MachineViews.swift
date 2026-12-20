@@ -58,7 +58,7 @@ struct MachineWelcome: View {
             Toggle(isOn: $machine.isAutomatic) {
                 VStack(alignment: .leading, spacing: 2) {
                     Label("Automático", systemImage: "bolt")
-                    Text(machine.isAutomatic ? "Corre comandos y edita sin preguntarte." : "Te pregunta antes de correr o editar algo.").font(.footnote).foregroundStyle(.secondary)
+                    Text(machine.isAutomatic ? "Prendido: corre comandos y edita sin preguntarte." : "Apagado: te pregunta antes de correr o editar algo.").font(.footnote).foregroundStyle(.secondary)
                 }
             }
             .tint(.orange)

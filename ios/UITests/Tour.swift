@@ -60,6 +60,29 @@ final class Tour: XCTestCase {
         shot("chat-stream-3", wait: 12)
     }
 
+    func testChatPaste() {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 200)).image { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 300, height: 200))
+        }
+        UIPasteboard.general.image = image
+        sleep(2)
+        let field = app.textViews.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        field.tap()
+        field.typeText("Mira")
+        shot("paste-typing", wait: 1)
+        field.press(forDuration: 1.2)
+        shot("paste-menu", wait: 1)
+        let paste = app.menuItems["Pegar"].exists ? app.menuItems["Pegar"] : app.buttons["Pegar"].firstMatch
+        if !paste.waitForExistence(timeout: 3) { return XCTFail("No Pegar") }
+        paste.tap()
+        let allow = app.buttons["Permitir pegar"].firstMatch
+        if allow.waitForExistence(timeout: 2) { allow.tap() }
+        shot("paste-photo", wait: 2)
+        XCTAssertTrue(app.buttons["Quitar foto"].firstMatch.waitForExistence(timeout: 5))
+    }
+
     func testApps() {
         app.tabBars.buttons["Apps"].tap()
         shot("apps", wait: 3)
