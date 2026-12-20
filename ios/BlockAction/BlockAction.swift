@@ -19,25 +19,28 @@ final class BlockAction: ShieldActionDelegate {
     private func respond(to action: ShieldAction, application: ApplicationToken?, domain: WebDomainToken?, reply: Reply) {
         guard action == .secondaryButtonPressed else { return reply(.close) }
         let target = Target(application: application, domain: domain)
-        Task {
-            let application = target.application
-            let domain = target.domain
-            if let ask = Unlocks.ask(for: application, domain: domain), ask.isWaiting() {
-                if await Unlocks.refresh() {
-                    Blocking.apply()
-                    Blocking.monitorUnlocks()
-                }
-            } else {
-                let seen = ShieldMemory.lookup(application: application, domain: domain)
-                let group = seen?.group ?? Blocking.load().group(for: application, domain: domain)?.name ?? "Bloqueo"
-                do {
-                    _ = try await Unlocks.request(group: group, name: seen?.name, application: application, domain: domain)
-                } catch {
-                    await Self.tellToOpenTheApp()
-                }
+        Task { await Self.ask(for: target, reply: reply) }
+    }
+
+    /// Checks the answer to a request still waiting, or sends a new one.
+    private static func ask(for target: Target, reply: Reply) async {
+        let application = target.application
+        let domain = target.domain
+        if let ask = Unlocks.ask(for: application, domain: domain), ask.isWaiting() {
+            if await Unlocks.refresh() {
+                Blocking.apply()
+                Blocking.monitorUnlocks()
             }
-            reply(.defer)
+        } else {
+            let seen = ShieldMemory.lookup(application: application, domain: domain)
+            let group = seen?.group ?? Blocking.load().group(for: application, domain: domain)?.name ?? "Bloqueo"
+            do {
+                _ = try await Unlocks.request(group: group, name: seen?.name, application: application, domain: domain)
+            } catch {
+                await tellToOpenTheApp()
+            }
         }
+        reply(.defer)
     }
 
     /// When the request can't leave from here, the app can still send it.
