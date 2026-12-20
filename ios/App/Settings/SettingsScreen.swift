@@ -44,6 +44,12 @@ struct SettingsScreen: View {
                     .buttonStyle(.plain).disabled(telegram == nil)
                 }
 
+                Section("Privacidad") {
+                    NavigationLink { LocationHistoryScreen() } label: {
+                        LabeledContent { Text(LocationHistory.shared.isOn ? "Prendido" : "Apagado") } label: { Label("Historial de ubicación", systemImage: "location.circle") }
+                    }
+                }
+
                 if person.member == .alfonso {
                     Section("Mi Mac") { NavigationLink { MachineSettings() } label: { LabeledContent { Text(machine.isPaired ? "Conectada" : "Sin conectar") } label: { Label(machine.pairing?.name ?? "Modelo local", systemImage: "desktopcomputer") } } }
                 }

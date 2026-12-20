@@ -3,7 +3,7 @@ import SwiftUI
 
 struct Composer: View {
     @Binding var draft: Draft
-    var isWriting: FocusState<Bool>.Binding
+    @Binding var isWriting: Bool
     let isResponding: Bool
     let acceptsAudio: Bool
     let acceptsFiles: Bool
@@ -16,6 +16,7 @@ struct Composer: View {
     @State private var isPickingFiles = false
     @State private var recorder = VoiceRecorder()
     @State private var problem: String?
+    @State private var missing: Permission?
 
     private static let limit = 4
 
@@ -38,6 +39,7 @@ struct Composer: View {
             Camera { image in add(image) }.ignoresSafeArea()
         }
         .problem("No se pudo", $problem)
+        .permissionAlert($missing)
     }
 
     private var writingBar: some View {
@@ -47,7 +49,7 @@ struct Composer: View {
             HStack(alignment: .bottom, spacing: 2) {
                 Menu {
                     Section {
-                        if Camera.isAvailable { Button("Tomar foto", systemImage: "camera") { isTakingPhoto = true } }
+                        if Camera.isAvailable { Button("Tomar foto", systemImage: "camera") { Task { if await Permission.camera() { isTakingPhoto = true } else { missing = .camera } } } }
                         Button("Elegir fotos", systemImage: "photo.on.rectangle") { isPickingPhotos = true }
                     }
                     .disabled(draft.photos.count >= Self.limit)
@@ -59,10 +61,9 @@ struct Composer: View {
                 .disabled(!acceptsFiles && draft.photos.count >= Self.limit)
                 .accessibilityLabel(acceptsFiles ? "Agregar foto o archivo" : "Agregar foto")
 
-                TextField("Pregunta lo que quieras", text: $draft.text, axis: .vertical)
-                    .lineLimit(1 ... 7)
-                    .focused(isWriting)
-                    .padding(.vertical, 15)
+                ComposerField(placeholder: "Pregunta lo que quieras", text: $draft.text, isFocused: $isWriting) { images in
+                    for image in images where draft.photos.count < Self.limit { add(image) }
+                }
 
                 trailing
             }
@@ -144,9 +145,9 @@ struct Composer: View {
     }
 
     private func record() {
-        isWriting.wrappedValue = false
+        isWriting = false
         Task {
-            do { try await recorder.start() } catch { problem = error.localizedDescription }
+            do { try await recorder.start() } catch VoiceRecorder.Failure.denied { missing = .microphone } catch { problem = error.localizedDescription }
         }
     }
 

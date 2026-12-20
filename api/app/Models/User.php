@@ -97,6 +97,21 @@ class User extends Authenticatable
         return in_array($this->family_member, self::PARENTS, true);
     }
 
+    /** The other parent, who answers this one's requests. */
+    public function partner(): ?self
+    {
+        if (! $this->isParent()) {
+            return null;
+        }
+
+        return self::query()->whereIn('family_member', self::PARENTS)->whereKeyNot($this->getKey())->first();
+    }
+
+    public function firstName(): string
+    {
+        return (string) strtok((string) $this->name, ' ');
+    }
+
     public function isAlfonso(): bool
     {
         return $this->family_member === 'alfonso';
@@ -126,6 +141,14 @@ class User extends Authenticatable
     public function chats(): HasMany
     {
         return $this->hasMany(Chat::class);
+    }
+
+    /**
+     * @return HasMany<LocationPoint, $this>
+     */
+    public function locationPoints(): HasMany
+    {
+        return $this->hasMany(LocationPoint::class);
     }
 
     /**

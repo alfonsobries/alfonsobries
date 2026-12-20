@@ -23,7 +23,7 @@
 ## ios/ - SwiftUI
 
 Purpose: a private app for two people - a chat, plus small apps for the air conditioners,
-storage boxes, expenses and translations. `ios/README.md` has the layout.
+storage boxes, expenses, translations and the home VPN. `ios/README.md` has the layout.
 
 - API access: `API` (`ios/App/Core/API.swift`) sends a Sanctum bearer token kept in the
   keychain. Chats and expenses update live over Reverb private channels.
@@ -38,8 +38,9 @@ storage boxes, expenses and translations. `ios/README.md` has the layout.
 
 ## companion/ - the Mac side
 
-A chat can also run on a Mac's local model. The app talks straight to that Mac over
-Tailscale; nothing from those chats goes through the API.
+A chat can also run on a Mac's local model, and the home VPN is switched through the same
+Mac and the router on its network. The app talks straight to that Mac over Tailscale;
+none of it goes through the API.
 
 ## Data flow
 

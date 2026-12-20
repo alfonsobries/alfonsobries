@@ -60,6 +60,41 @@ final class Tour: XCTestCase {
         shot("chat-stream-3", wait: 12)
     }
 
+    func testChatPaste() {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 200)).image { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 300, height: 200))
+        }
+        UIPasteboard.general.image = image
+        sleep(2)
+        let field = app.textViews.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        field.tap()
+        field.typeText("Mira")
+        shot("paste-typing", wait: 1)
+        field.press(forDuration: 1.2)
+        shot("paste-menu", wait: 1)
+        let paste = app.menuItems["Pegar"].exists ? app.menuItems["Pegar"] : app.buttons["Pegar"].firstMatch
+        if !paste.waitForExistence(timeout: 3) { return XCTFail("No Pegar") }
+        paste.tap()
+        let allow = app.buttons["Permitir pegar"].firstMatch
+        if allow.waitForExistence(timeout: 2) { allow.tap() }
+        shot("paste-photo", wait: 2)
+        XCTAssertTrue(app.buttons["Quitar foto"].firstMatch.waitForExistence(timeout: 5))
+    }
+
+    func testLocationHistory() {
+        XCTAssertTrue(app.tabBars.buttons["Apps"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["Apps"].tap()
+        tap("Ajustes")
+        app.staticTexts["Historial de ubicación"].firstMatch.tap()
+        shot("history-off", wait: 2)
+        app.switches["Guardar mi historial"].firstMatch.tap()
+        let allow = app.alerts.buttons.element(boundBy: 0)
+        if allow.waitForExistence(timeout: 3) { shot("history-ask", wait: 0.5); allow.tap() }
+        shot("history-on", wait: 2)
+    }
+
     func testApps() {
         app.tabBars.buttons["Apps"].tap()
         shot("apps", wait: 3)
@@ -74,6 +109,65 @@ final class Tour: XCTestCase {
         tap("Ajustes")
         shot("settings", wait: 1.5)
         tap("Cerrar")
+    }
+
+    /// Only looks: switching would change the router of whichever Mac TOUR_MACHINE points to.
+    func testVPN() {
+        openApp("VPN")
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Conectado'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        shot("vpn", wait: 1)
+        row.tap()
+        shot("vpn-device", wait: 2)
+        app.swipeUp()
+        shot("vpn-device-more", wait: 1)
+        app.buttons["Listo"].firstMatch.tap()
+        tap("Otro país")
+        shot("vpn-countries", wait: 5)
+    }
+
+    func testBlocking() {
+        app.tabBars.buttons["Apps"].tap()
+        app.swipeLeft()
+        openApp("Bloqueo")
+        shot("blocking", wait: 2)
+    }
+
+    func testBlockingSchedules() {
+        app.terminate()
+        app.launchEnvironment["BLOCKING_PREVIEW"] = "1"
+        app.launch()
+        app.tabBars.buttons["Apps"].tap()
+        app.swipeLeft()
+        openApp("Bloqueo")
+        shot("blocking-plan", wait: 2)
+        app.buttons["Editar Trabajo"].firstMatch.tap()
+        shot("blocking-group", wait: 1.5)
+        app.buttons["Cancelar"].firstMatch.tap()
+        let setup = #"{"groups":[{"name":"Redes","rules":[{"name":"Fin de semana","days":[5,6],"start":420,"end":1140}],"breaks":[{"start":780,"length":30}]},{"name":"Chat","rules":[{"name":"Fin de semana","days":[5,6],"start":420,"end":1140}],"freeFor":120}]}"#
+        let data = Data(setup.utf8).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        app.open(URL(string: "alfonsobries://bloqueo/configurar?datos=\(data)")!)
+        shot("blocking-link", wait: 2)
+        app.buttons["Cargar"].firstMatch.tap()
+        shot("blocking-loaded", wait: 1.5)
+    }
+
+    func testUnlockAnswer() throws {
+        guard let id = settings["TOUR_UNLOCK"] else { throw XCTSkip("Needs a request to answer") }
+        XCTAssertTrue(app.tabBars.buttons["Apps"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["Apps"].tap()
+        app.swipeRight()
+        shot("unlock-summary", wait: 3)
+        app.open(URL(string: "alfonsobries://permiso/\(id)")!)
+        shot("unlock-sheet", wait: 2.5)
+        app.buttons["30 minutos"].firstMatch.tap()
+        shot("unlock-answered", wait: 2)
+    }
+
+    func testSummaryVPN() {
+        app.tabBars.buttons["Apps"].tap()
+        app.swipeRight()
+        shot("summary-vpn", wait: 6)
     }
 
     func testClimate() {

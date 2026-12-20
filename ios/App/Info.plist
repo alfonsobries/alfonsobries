@@ -49,9 +49,9 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Toma fotos para el chat y las cajas, y lee los códigos QR.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Sabe si estás en casa para apagar los aires cuando no queda nadie y prenderlos cuando regresas.</string>
+	<string>Sabe si estás en casa para apagar los aires cuando no queda nadie y prenderlos cuando regresas, y guarda tu historial de lugares si lo prendes.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Usa tu ubicación para guardar dónde está la casa.</string>
+	<string>Usa tu ubicación para guardar dónde está la casa y, si lo prendes, tu historial de lugares.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Graba notas de voz para el chat.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
@@ -61,6 +61,10 @@
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<false/>
 	</dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

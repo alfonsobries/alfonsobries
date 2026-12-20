@@ -16,6 +16,8 @@ struct AppsScreen: View {
     @State private var climate: ClimateStore
     @State private var boxes: BoxStore
     @State private var expenses: ExpenseStore
+    @State private var vpn = VPNStore()
+    @State private var unlocks: UnlockInbox
     @State private var source = "icon"
     @Namespace private var namespace
 
@@ -26,6 +28,7 @@ struct AppsScreen: View {
         _climate = State(initialValue: ClimateStore(api: api, cache: cache))
         _boxes = State(initialValue: BoxStore(api: api, cache: cache))
         _expenses = State(initialValue: ExpenseStore(api: api, realtime: realtime, cache: cache, me: person.member ?? .alfonso))
+        _unlocks = State(initialValue: UnlockInbox(api: api))
     }
 
     var body: some View {
@@ -53,6 +56,7 @@ struct AppsScreen: View {
                 .navigationTransition(.zoom(sourceID: "\(source)-\(app.id)", in: namespace))
         }
         .onChange(of: router.app) { _, app in if app == nil { source = "icon" } }
+        .onChange(of: router.unlockRequestID) { _, id in if id == nil { Task { await unlocks.refresh() } } }
         .sensoryFeedback(.selection, trigger: page)
         .problem("No se pudo cambiar", $climate.problem)
         .task { await refresh() }
@@ -61,7 +65,9 @@ struct AppsScreen: View {
 
     private var summary: some View {
         VStack(spacing: 14) {
+            UnlockInboxCard(inbox: unlocks)
             widget(.climate) { ClimateWidget(store: climate) }
+            if apps.contains(.vpn) { widget(.vpn) { VPNSummary(store: vpn) } }
             widget(.expenses) { ExpensesWidget(store: expenses) }
         }
         .padding(.horizontal, 20).padding(.vertical, 8)
@@ -69,7 +75,7 @@ struct AppsScreen: View {
 
     private var icons: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: typeSize.isAccessibilitySize ? 2 : 4), spacing: 24) {
-            ForEach(MiniApp.allCases) { app in
+            ForEach(apps) { app in
                 Button { open(app, from: "icon") } label: {
                     VStack(spacing: 7) {
                         AppIcon(app: app)
@@ -98,10 +104,15 @@ struct AppsScreen: View {
         .animation(.snappy, value: page)
     }
 
+    /// The VPN goes through Alfonso's Mac, which only pairs with his phone.
+    private var apps: [MiniApp] { MiniApp.allCases.filter { $0 != .vpn || person.member == .alfonso } }
+
     private func refresh() async {
         async let one: Void = climate.refresh()
         async let two: Void = expenses.refresh()
-        _ = await (one, two)
+        async let three: Void = apps.contains(.vpn) ? vpn.refresh(brief: true) : ()
+        async let four: Void = unlocks.refresh()
+        _ = await (one, two, three, four)
     }
 
     private func open(_ app: MiniApp, from source: String) {
@@ -138,6 +149,8 @@ struct AppsScreen: View {
         case .boxes: BoxesScreen(store: boxes)
         case .expenses: ExpensesScreen(store: expenses)
         case .translator: TranslatorScreen(api: api, cacheName: "apps-\(person.id)")
+        case .vpn: VPNScreen(store: vpn)
+        case .blocking: BlockingScreen()
         }
     }
 }

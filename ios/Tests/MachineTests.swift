@@ -98,3 +98,23 @@ struct MachineFilesTests {
         #expect(MachineFiles.question("Hola", sent: []) == "Hola")
     }
 }
+
+@Suite struct VPNTests {
+    @Test func readsWhatTheMacReports() throws {
+        let json = #"""
+        {"on": true, "state": "connected", "country": "CA", "profile": "NordVPN CA", "everyone": false,
+         "devices": [{"mac": "AA-BB-CC-00-00-01", "name": "Sala TV", "kind": "entertainment", "online": true, "vpn": true, "favorite": true}],
+         "reach": "ok", "changing": null, "problem": null}
+        """#
+        let status = try JSONDecoder().decode(HomeVPN.self, from: Data(json.utf8))
+        #expect(status.state == .connected && status.country == "CA" && !status.everyone)
+        #expect(status.devices.first?.icon == "tv")
+        let plug = try JSONDecoder().decode(HomeVPN.Device.self, from: Data(#"{"mac": "24-0A-C4-00-00-01", "name": "ESP_1", "kind": "pc", "online": true, "vpn": false, "favorite": false, "maker": "Espressif", "connection": "2.4 GHz", "router_name": "ESP_1"}"#.utf8))
+        #expect(plug.makerHint == "Suele ser un enchufe, foco o aparato inteligente" && plug.connectionName == "Wi-Fi 2.4 GHz" && plug.routerName == "ESP_1")
+    }
+
+    @Test func namesCountriesInSpanishWithTheirFlag() {
+        #expect(VPNCountry.name("CA") == "Canadá")
+        #expect(VPNCountry.flag("CA") == "🇨🇦")
+    }
+}

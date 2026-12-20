@@ -17,6 +17,7 @@ use App\Http\Controllers\ExpenseCategoryController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExpenseSummaryController;
 use App\Http\Controllers\HomeMessageController;
+use App\Http\Controllers\LocationPointController;
 use App\Http\Controllers\LogoutController;
 use App\Http\Controllers\MachineController;
 use App\Http\Controllers\PaymentAccountController;
@@ -29,6 +30,7 @@ use App\Http\Controllers\TelegramHomeWebhookController;
 use App\Http\Controllers\TelegramLinkController;
 use App\Http\Controllers\TempFileController;
 use App\Http\Controllers\TypoFormController;
+use App\Http\Controllers\UnlockRequestController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
@@ -66,6 +68,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/ai-models', [AiModelController::class, 'update'])->name('ai-models.update');
 
     Route::middleware('parent')->group(function () {
+        Route::get('/unlock-requests', [UnlockRequestController::class, 'index'])->name('unlock-requests.index');
+        Route::post('/unlock-requests', [UnlockRequestController::class, 'store'])->name('unlock-requests.store');
+        Route::get('/unlock-requests/{unlockRequest}', [UnlockRequestController::class, 'show'])->whereNumber('unlockRequest')->name('unlock-requests.show');
+        Route::post('/unlock-requests/{unlockRequest}/answer', [UnlockRequestController::class, 'answer'])->whereNumber('unlockRequest')->name('unlock-requests.answer');
+
         Route::get('/climate', [ClimateController::class, 'index'])->name('climate.index');
         Route::patch('/climate/units/{unit}', [ClimateController::class, 'update'])->whereNumber('unit')->name('climate.units.update');
         Route::get('/climate/automation', [ClimateController::class, 'automation'])->name('climate.automation.show');
@@ -94,6 +101,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/chats/{chat}/messages', [ChatController::class, 'messages'])->name('chats.messages');
     Route::patch('/chats/{chat}', [ChatController::class, 'update'])->name('chats.update');
     Route::delete('/chats/{chat}', [ChatController::class, 'destroy'])->name('chats.destroy');
+
+    Route::post('/location-points', [LocationPointController::class, 'store'])->name('location-points.store');
+    Route::delete('/location-points', [LocationPointController::class, 'destroy'])->name('location-points.destroy');
 
     Route::get('/expenses', [ExpenseController::class, 'index'])->name('expenses.index');
     Route::post('/expenses', [ExpenseController::class, 'store'])->name('expenses.store');

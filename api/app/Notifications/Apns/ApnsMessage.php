@@ -14,6 +14,8 @@ final readonly class ApnsMessage
         public string $body,
         public ?string $url = null,
         public ?string $threadId = null,
+        /** Also wakes the app in the background, when the system allows it. */
+        public bool $wakesApp = false,
     ) {}
 
     /**
@@ -26,6 +28,7 @@ final readonly class ApnsMessage
                 'alert' => ['title' => $this->title, 'body' => $this->body],
                 'sound' => 'default',
                 'thread-id' => $this->threadId,
+                'content-available' => $this->wakesApp ? 1 : null,
             ]),
             ...($this->url === null ? [] : ['url' => $this->url]),
         ];

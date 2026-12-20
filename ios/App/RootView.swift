@@ -16,6 +16,9 @@ struct RootView: View {
             .tabBarMinimizeBehavior(.onScrollDown)
             .id(person.id)
             .sheet(isPresented: $router.isShowingSettings) { SettingsScreen(api: api, person: person) }
+            .sheet(item: Binding { router.unlockRequestID.map(UnlockSheetID.init) } set: { router.unlockRequestID = $0?.id }) { item in
+                UnlockAnswerSheet(api: api, id: item.id)
+            }
             .onAppear { realtime.start() }
         } else if session.api != nil {
             ProgressView().task { await session.refreshPerson() }
@@ -43,4 +46,8 @@ private struct SignInView: View {
         }
         .padding(28)
     }
+}
+
+private struct UnlockSheetID: Identifiable {
+    let id: Int
 }

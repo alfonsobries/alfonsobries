@@ -23,6 +23,7 @@ struct AlfonsoApp: App {
             switch phase {
             case .active:
                 Session.shared.realtime?.start()
+                Task { await BlockingStore.refreshUnlocks() }
                 PresenceMonitor.shared.check()
                 Task { await PresenceMonitor.shared.syncHome() }
             case .background:
@@ -44,5 +45,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         Push.shared.store(deviceToken)
+    }
+
+    /// An answer to a request for time frees the app without opening this one.
+    func application(_: UIApplication, didReceiveRemoteNotification _: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+        await BlockingStore.refreshUnlocks() ? .newData : .noData
     }
 }

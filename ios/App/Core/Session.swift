@@ -109,6 +109,7 @@ final class Session {
         UserDefaults.standard.removeObject(forKey: Self.personKey)
         DiskCache.clearAll()
         PresenceMonitor.shared.forget()
+        LocationHistory.shared.forget()
         realtime?.stop()
         realtime = nil
         api = nil
@@ -118,6 +119,8 @@ final class Session {
 
     private func keep(_ fresh: Person) {
         person = fresh
+        let partner = fresh.member.flatMap { me in Person.Member.allCases.first { $0 != me } }
+        Vault.set(partner?.name, for: "partner-name")
         UserDefaults.standard.set(try? JSONEncoder().encode(fresh), forKey: Self.personKey)
     }
 
@@ -127,6 +130,7 @@ final class Session {
         realtime = Realtime(api: api)
         WatchLink.shared.push(token: token)
         PresenceMonitor.shared.start(api: api)
+        LocationHistory.shared.start(api: api)
         Task { await Push.shared.refresh() }
     }
 }
@@ -135,9 +139,14 @@ final class Session {
 final class Push: NSObject, UNUserNotificationCenterDelegate {
     static let shared = Push()
 
+    /// Asks once: the other parent's requests for time and answers arrive here.
     func refresh() async {
         let settings = await UNUserNotificationCenter.current().notificationSettings()
-        if settings.authorizationStatus == .authorized { UIApplication.shared.registerForRemoteNotifications() }
+        switch settings.authorizationStatus {
+        case .authorized: UIApplication.shared.registerForRemoteNotifications()
+        case .notDetermined: await ask()
+        default: break
+        }
     }
 
     @discardableResult
@@ -167,8 +176,13 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
         [.banner, .sound]
     }
 
-    nonisolated func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let text = response.notification.request.content.userInfo["url"] as? String, let url = URL(string: text) else { return }
-        await MainActor.run { Router.shared.open(url) }
+    /// UIKit expects the answer on the main thread; the async form of this
+    /// method returns from another one and the system ends the app for it.
+    nonisolated func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping @Sendable () -> Void) {
+        let link = (response.notification.request.content.userInfo["url"] as? String).flatMap(URL.init(string:))
+        DispatchQueue.main.async {
+            if let link { Router.shared.open(link) }
+            completionHandler()
+        }
     }
 }

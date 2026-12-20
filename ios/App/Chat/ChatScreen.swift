@@ -120,7 +120,7 @@ struct ThreadView: View {
     @State private var viewport: CGFloat = 0
     @State private var composerTop: CGFloat = .infinity
     @State private var endOfChat: CGFloat = 0
-    @FocusState private var isWriting: Bool
+    @State private var isWriting = false
     @Environment(Session.self) private var session
     @Environment(Machine.self) private var machine
 
