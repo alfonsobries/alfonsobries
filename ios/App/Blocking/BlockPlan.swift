@@ -45,6 +45,19 @@ nonisolated struct BlockSchedule: Codable, Equatable, Sendable {
         private static var week: Int { BlockSchedule.week }
     }
 
+    /// A few free minutes inside a schedule, at the same time every day.
+    struct Break: Codable, Equatable, Identifiable, Sendable {
+        var id = UUID()
+        /// Minutes since midnight.
+        var start: Int
+        var length: Int
+
+        func contains(minuteOfDay minute: Int) -> Bool {
+            let offset = (minute - start + 24 * 60) % (24 * 60)
+            return offset < length
+        }
+    }
+
     enum Manual: Codable, Equatable, Sendable {
         /// Blocked until the date, or until unblocked when there is none.
         case block(until: Date?)
@@ -53,14 +66,61 @@ nonisolated struct BlockSchedule: Codable, Equatable, Sendable {
     }
 
     var rules: [Rule] = []
+    var breaks: [Break] = []
     var manual: Manual?
+
+    init(rules: [Rule] = [], breaks: [Break] = [], manual: Manual? = nil) {
+        self.rules = rules
+        self.breaks = breaks
+        self.manual = manual
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        rules = try container.decodeIfPresent([Rule].self, forKey: .rules) ?? []
+        breaks = try container.decodeIfPresent([Break].self, forKey: .breaks) ?? []
+        manual = try container.decodeIfPresent(Manual.self, forKey: .manual)
+    }
 
     func isBlocked(at date: Date, calendar: Calendar = .current) -> Bool {
         switch manual {
         case .block(let until) where until.map({ date < $0 }) ?? true: return true
         case .unblock(let until) where date < until: return false
-        default: return activeRule(at: date, calendar: calendar) != nil
+        default: return isScheduled(minute: Self.minuteOfWeek(date, calendar: calendar))
         }
+    }
+
+    /// What the schedules alone say for a minute of the week, without anything done by hand.
+    func isScheduled(minute: Int) -> Bool {
+        isRuleActive(minute: minute) && activeBreak(minute: minute) == nil
+    }
+
+    func activeBreak(minute: Int) -> Break? {
+        breaks.first { $0.contains(minuteOfDay: minute % (24 * 60)) }
+    }
+
+    private func isRuleActive(minute: Int) -> Bool {
+        rules.contains { rule in rule.isOn && rule.windows.contains { $0.contains(minute) || $0.contains(minute + Self.week) } }
+    }
+
+    /// The stretches of the week the schedules block, merged and with the breaks
+    /// taken out, as minutes of the week; one that wraps ends past `week`.
+    var blockedWindows: [ClosedRange<Int>] {
+        var windows: [ClosedRange<Int>] = []
+        var start: Int?
+        for minute in 0 ... Self.week {
+            let blocked = minute < Self.week && isScheduled(minute: minute)
+            if blocked, start == nil { start = minute }
+            if !blocked, let from = start {
+                windows.append(from ... minute - 1)
+                start = nil
+            }
+        }
+        if windows.count > 1, let first = windows.first, let last = windows.last, first.lowerBound == 0, last.upperBound == Self.week - 1 {
+            windows.removeFirst()
+            windows[windows.count - 1] = last.lowerBound ... Self.week + first.upperBound
+        }
+        return windows
     }
 
     func activeRule(at date: Date, calendar: Calendar = .current) -> Rule? {
@@ -79,7 +139,7 @@ nonisolated struct BlockSchedule: Codable, Equatable, Sendable {
         var probe = calendar.date(bySetting: .second, value: 0, of: date) ?? date
         for _ in 0 ..< Self.week {
             probe = probe.addingTimeInterval(60)
-            if (activeRule(at: probe, calendar: calendar) != nil) != blocked { return probe }
+            if isScheduled(minute: Self.minuteOfWeek(probe, calendar: calendar)) != blocked { return probe }
         }
         return nil
     }
@@ -92,19 +152,67 @@ nonisolated struct BlockSchedule: Codable, Equatable, Sendable {
     }
 }
 
-/// The apps to block and when, kept in the keychain the app shares with its
-/// schedule monitor, and the shield the system puts over them.
+/// A set of apps with its own schedules, breaks and blocks by hand.
+nonisolated struct BlockGroup: Codable, Identifiable {
+    var id = UUID()
+    var name: String
+    var selection = FamilyActivitySelection()
+    var schedule = BlockSchedule()
+
+    var hasApps: Bool {
+        !(selection.applicationTokens.isEmpty && selection.categoryTokens.isEmpty && selection.webDomainTokens.isEmpty)
+    }
+
+    /// Each group has its own shield, so one can be free while another is blocked.
+    var store: ManagedSettingsStore { ManagedSettingsStore(named: .init("bloqueo-\(id.uuidString)")) }
+
+    /// How many schedules the system watches for this group: one per blocked
+    /// stretch, and one more for a block or unblock by hand.
+    var monitors: Int { (schedule.rules.contains { $0.isOn } ? schedule.blockedWindows.count : 0) + 1 }
+}
+
+/// The groups of apps to block, kept in the keychain the app shares with its
+/// extensions, and the shields the system puts over them.
 nonisolated enum Blocking {
     struct Plan: Codable {
-        var selection = FamilyActivitySelection()
-        var schedule = BlockSchedule()
+        var groups: [BlockGroup] = []
+
+        init(groups: [BlockGroup] = []) { self.groups = groups }
+
+        private enum CodingKeys: String, CodingKey { case groups, selection, schedule }
+
+        /// A plan from before groups had one set of apps and one schedule.
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            if let groups = try container.decodeIfPresent([BlockGroup].self, forKey: .groups) {
+                self.groups = groups
+            } else {
+                let selection = try container.decodeIfPresent(FamilyActivitySelection.self, forKey: .selection) ?? FamilyActivitySelection()
+                let schedule = try container.decodeIfPresent(BlockSchedule.self, forKey: .schedule) ?? BlockSchedule()
+                groups = [BlockGroup(name: "Mis apps", selection: selection, schedule: schedule)]
+            }
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(groups, forKey: .groups)
+        }
+
+        /// The group whose apps include this one, for the shield.
+        func group(for application: ApplicationToken?, category: ActivityCategoryToken? = nil, domain: WebDomainToken? = nil) -> BlockGroup? {
+            groups.first { group in
+                application.map(group.selection.applicationTokens.contains) == true
+                    || category.map(group.selection.categoryTokens.contains) == true
+                    || domain.map(group.selection.webDomainTokens.contains) == true
+            }
+        }
     }
 
     private static let vaultKey = "blocking-plan"
-    /// The system watches at most 20 schedules per app; one stays free for a block made by hand.
-    static let maximumSchedules = 19
-    /// Shared by the app and the monitor through its name.
-    static var store: ManagedSettingsStore { ManagedSettingsStore(named: .init("bloqueo")) }
+    /// The system watches at most 20 schedules per app.
+    static let maximumSchedules = 20
+    /// Where the plan before groups put its shield.
+    private static var legacyStore: ManagedSettingsStore { ManagedSettingsStore(named: .init("bloqueo")) }
 
     static func load() -> Plan {
         Vault.get(vaultKey).flatMap { try? JSONDecoder().decode(Plan.self, from: Data($0.utf8)) } ?? Plan()
@@ -114,11 +222,16 @@ nonisolated enum Blocking {
         Vault.set((try? JSONEncoder().encode(plan)).map { String(decoding: $0, as: UTF8.self) }, for: vaultKey)
     }
 
-    /// Puts up or takes down the shield for what the plan says at `date`.
+    /// Puts up or takes down each group's shield for what the plan says at `date`.
     static func apply(_ plan: Plan = load(), at date: Date = .now) {
-        let selection = plan.selection
-        let store = store
-        if plan.schedule.isBlocked(at: date) {
+        legacyStore.clearAllSettings()
+        for group in plan.groups { apply(group, at: date) }
+    }
+
+    static func apply(_ group: BlockGroup, at date: Date = .now) {
+        let selection = group.selection
+        let store = group.store
+        if group.hasApps, group.schedule.isBlocked(at: date) {
             store.shield.applications = selection.applicationTokens.isEmpty ? nil : selection.applicationTokens
             store.shield.applicationCategories = selection.categoryTokens.isEmpty ? nil : .specific(selection.categoryTokens)
             store.shield.webDomains = selection.webDomainTokens.isEmpty ? nil : selection.webDomainTokens
@@ -129,35 +242,41 @@ nonisolated enum Blocking {
     }
 
     /// Asks the system to wake the monitor at every start and end, so the
-    /// shield changes with the app closed.
+    /// shields change with the app closed.
     static func monitor(_ plan: Plan, now: Date = .now) throws {
         let center = DeviceActivityCenter()
         center.stopMonitoring()
-        for rule in plan.schedule.rules where rule.isOn {
-            for (index, window) in rule.windows.enumerated() {
-                let schedule = DeviceActivitySchedule(
-                    intervalStart: components(window.lowerBound),
-                    intervalEnd: components(window.upperBound + 1),
-                    repeats: true
-                )
-                try center.startMonitoring(.init("rule-\(rule.id.uuidString)-\(index)"), during: schedule)
+        for group in plan.groups {
+            let prefix = String(group.id.uuidString.prefix(8))
+            if group.schedule.rules.contains(where: \.isOn) {
+                for (index, window) in group.schedule.blockedWindows.enumerated() {
+                    let schedule = DeviceActivitySchedule(
+                        intervalStart: components(window.lowerBound),
+                        intervalEnd: components(window.upperBound + 1),
+                        repeats: true
+                    )
+                    try center.startMonitoring(.init("g\(prefix)-\(index)"), during: schedule)
+                }
+            }
+            if let until = group.schedule.change(after: now), group.schedule.manual != nil {
+                try center.startMonitoring(.init("m\(prefix)"), during: oneOff(from: now, until: until))
             }
         }
-        if let until = plan.schedule.change(after: now), plan.schedule.manual != nil {
-            // The system refuses intervals under 15 minutes; a shorter one ends later
-            // and wakes the monitor with the warning at the real end instead.
-            let end = max(until, now.addingTimeInterval(16 * 60))
-            let early = Int(end.timeIntervalSince(until))
-            let calendar = Calendar.current
-            let fields: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute, .second]
-            let schedule = DeviceActivitySchedule(
-                intervalStart: calendar.dateComponents(fields, from: now),
-                intervalEnd: calendar.dateComponents(fields, from: end),
-                repeats: false,
-                warningTime: early > 0 ? DateComponents(second: early) : nil
-            )
-            try center.startMonitoring(.init("manual"), during: schedule)
-        }
+    }
+
+    /// The system refuses intervals under 15 minutes; a shorter one ends later
+    /// and wakes the monitor with the warning at the real end instead.
+    static func oneOff(from now: Date, until: Date) -> DeviceActivitySchedule {
+        let end = max(until, now.addingTimeInterval(16 * 60))
+        let early = Int(end.timeIntervalSince(until))
+        let calendar = Calendar.current
+        let fields: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute, .second]
+        return DeviceActivitySchedule(
+            intervalStart: calendar.dateComponents(fields, from: now),
+            intervalEnd: calendar.dateComponents(fields, from: end),
+            repeats: false,
+            warningTime: early > 0 ? DateComponents(second: early) : nil
+        )
     }
 
     static func components(_ minuteOfWeek: Int) -> DateComponents {
@@ -165,6 +284,57 @@ nonisolated enum Blocking {
         let day = minute / (24 * 60)
         // Back to the calendar's weekdays, where Sunday is 1.
         return DateComponents(hour: minute % (24 * 60) / 60, minute: minute % 60, weekday: (day + 1) % 7 + 1)
+    }
+}
+
+/// Groups and schedules sent in a link, so they don't have to be set up by
+/// hand. Apps can't travel in a link: each group's are chosen on the phone.
+nonisolated struct BlockingSetup: Codable, Equatable, Sendable {
+    struct Group: Codable, Equatable, Sendable {
+        struct Rule: Codable, Equatable, Sendable {
+            var name: String
+            var days: [Int]
+            var start: Int
+            var end: Int
+        }
+
+        struct Break: Codable, Equatable, Sendable {
+            var start: Int
+            var length: Int
+        }
+
+        var name: String
+        var rules: [Rule]
+        var breaks: [Break]?
+        /// Minutes it stays free from the moment the link is opened.
+        var freeFor: Int?
+    }
+
+    var groups: [Group]
+
+    /// `alfonsobries://bloqueo/configurar?datos=<base64url JSON>`
+    init?(url: URL) {
+        guard url.scheme == "alfonsobries", url.host() == "bloqueo", url.path() == "/configurar",
+              var text = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "datos" })?.value
+        else { return nil }
+        text = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        text += String(repeating: "=", count: (4 - text.count % 4) % 4)
+        guard let data = Data(base64Encoded: text), let setup = try? JSONDecoder().decode(Self.self, from: data), !setup.groups.isEmpty else { return nil }
+        self = setup
+    }
+
+    /// The groups it describes. A group with the same name keeps the apps it had.
+    func groups(replacing current: [BlockGroup], now: Date = .now) -> [BlockGroup] {
+        groups.map { setup in
+            var group = current.first { $0.name.localizedCaseInsensitiveCompare(setup.name) == .orderedSame } ?? BlockGroup(name: setup.name)
+            group.name = setup.name
+            group.schedule.rules = setup.rules.map {
+                BlockSchedule.Rule(name: $0.name, kind: .daily, days: Set($0.days.filter { (0 ..< 7).contains($0) }), start: $0.start, end: $0.end)
+            }
+            group.schedule.breaks = (setup.breaks ?? []).map { BlockSchedule.Break(start: $0.start, length: $0.length) }
+            group.schedule.manual = setup.freeFor.map { .unblock(until: now.addingTimeInterval(TimeInterval($0 * 60))) }
+            return group
+        }
     }
 }
 
@@ -209,6 +379,9 @@ nonisolated enum BlockText {
         case .unblock(let until) where now < until:
             return "Libres hasta \(when(until, now: now))"
         default:
+            if schedule.activeRule(at: now) != nil, schedule.activeBreak(minute: BlockSchedule.minuteOfWeek(now)) != nil {
+                return end.map { "Descanso hasta \($0)" } ?? "Descanso"
+            }
             if let rule = schedule.activeRule(at: now) {
                 return end.map { "\(rule.name), hasta \($0)" } ?? rule.name
             }
@@ -216,15 +389,24 @@ nonisolated enum BlockText {
         }
     }
 
+    static func describe(_ pause: BlockSchedule.Break) -> String {
+        "\(time(pause.start)), \(pause.length) min"
+    }
+
     /// Why a schedule can't be saved, if it can't.
-    static func problem(with rule: BlockSchedule.Rule, among rules: [BlockSchedule.Rule]) -> String? {
+    static func problem(with rule: BlockSchedule.Rule) -> String? {
         if rule.name.trimmingCharacters(in: .whitespaces).isEmpty { return "Ponle un nombre." }
         if rule.kind == .daily, rule.days.isEmpty { return "Elige al menos un día." }
         if rule.windows.isEmpty { return "Empieza y termina a la misma hora." }
         if rule.windows.contains(where: { $0.count < 15 }) { return "Tiene que durar al menos 15 minutos." }
-        let others = rules.filter { $0.id != rule.id && $0.isOn }.reduce(0) { $0 + $1.windows.count }
-        if others + rule.windows.count > Blocking.maximumSchedules {
-            return "Son demasiados horarios para el sistema. Junta días o apaga alguno."
+        return nil
+    }
+
+    /// Why a plan can't be handed to the system, if it can't.
+    static func problem(with plan: Blocking.Plan) -> String? {
+        let total = plan.groups.reduce(0) { $0 + $1.monitors }
+        if total > Blocking.maximumSchedules {
+            return "Son demasiados horarios y descansos para el sistema (\(total) de \(Blocking.maximumSchedules)). Junta días, quita descansos o apaga algún horario."
         }
         return nil
     }

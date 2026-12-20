@@ -4,16 +4,24 @@ import UIKit
 
 /// What a blocked app shows: until when, and where to unblock it.
 final class BlockShield: ShieldConfigurationDataSource {
-    override func configuration(shielding application: Application) -> ShieldConfiguration { shield }
+    override func configuration(shielding application: Application) -> ShieldConfiguration {
+        shield(Blocking.load().group(for: application.token))
+    }
 
-    override func configuration(shielding application: Application, in category: ActivityCategory) -> ShieldConfiguration { shield }
+    override func configuration(shielding application: Application, in category: ActivityCategory) -> ShieldConfiguration {
+        shield(Blocking.load().group(for: application.token, category: category.token))
+    }
 
-    override func configuration(shielding webDomain: WebDomain) -> ShieldConfiguration { shield }
+    override func configuration(shielding webDomain: WebDomain) -> ShieldConfiguration {
+        shield(Blocking.load().group(for: nil, domain: webDomain.token))
+    }
 
-    override func configuration(shielding webDomain: WebDomain, in category: ActivityCategory) -> ShieldConfiguration { shield }
+    override func configuration(shielding webDomain: WebDomain, in category: ActivityCategory) -> ShieldConfiguration {
+        shield(Blocking.load().group(for: nil, category: category.token, domain: webDomain.token))
+    }
 
-    private var shield: ShieldConfiguration {
-        let reason = BlockText.reason(Blocking.load().schedule, at: .now)
+    private func shield(_ group: BlockGroup?) -> ShieldConfiguration {
+        let reason = group.map { BlockText.reason($0.schedule, at: .now) } ?? "Bloqueada"
         let indigo = UIColor(red: 0.36, green: 0.30, blue: 0.93, alpha: 1)
         return ShieldConfiguration(
             backgroundBlurStyle: .systemThickMaterial,

@@ -143,12 +143,17 @@ final class Tour: XCTestCase {
         shot("blocking-plan", wait: 2)
         app.buttons["Desbloquear"].firstMatch.tap()
         shot("blocking-menu", wait: 1)
-        app.buttons["15 minutos"].firstMatch.tap()
+        app.buttons["2 horas"].firstMatch.tap()
         shot("blocking-free", wait: 1.5)
-        app.staticTexts["Fin de semana"].firstMatch.tap()
-        shot("blocking-rule", wait: 1.5)
-        app.buttons["Unos días"].firstMatch.tap()
-        shot("blocking-rule-daily", wait: 1)
+        app.buttons["Editar Trabajo"].firstMatch.tap()
+        shot("blocking-group", wait: 1.5)
+        app.buttons["Cancelar"].firstMatch.tap()
+        let setup = #"{"groups":[{"name":"Redes","rules":[{"name":"Fin de semana","days":[5,6],"start":420,"end":1140}],"breaks":[{"start":780,"length":30}]},{"name":"Chat","rules":[{"name":"Fin de semana","days":[5,6],"start":420,"end":1140}],"freeFor":120}]}"#
+        let data = Data(setup.utf8).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        app.open(URL(string: "alfonsobries://bloqueo/configurar?datos=\(data)")!)
+        shot("blocking-link", wait: 2)
+        app.buttons["Cargar"].firstMatch.tap()
+        shot("blocking-loaded", wait: 1.5)
     }
 
     func testSummaryVPN() {

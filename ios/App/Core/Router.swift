@@ -11,6 +11,8 @@ final class Router {
     var app: MiniApp?
     /// A scanned box waiting for Cajas to open it.
     var boxToken: String?
+    /// Groups from a link, waiting for Bloqueo to confirm them.
+    var blockingSetup: BlockingSetup?
     var isShowingSettings = false
 
     func reset() {
@@ -28,6 +30,12 @@ final class Router {
         }
 
         guard url.scheme == "alfonsobries" else { return }
+
+        if let setup = BlockingSetup(url: url) {
+            blockingSetup = setup
+            show(.blocking)
+            return
+        }
 
         if let app = MiniApp(rawValue: url.host() ?? "") { show(app) }
     }

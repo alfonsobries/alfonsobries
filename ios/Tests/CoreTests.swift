@@ -1,3 +1,4 @@
+import FamilyControls
 @testable import Alfonso
 import CoreLocation
 import Foundation
@@ -171,15 +172,74 @@ import Testing
 
     @Test func explainsWhyAScheduleCantBeSaved() {
         let daily = BlockSchedule.Rule(name: "Noches", kind: .daily, days: [], start: 22 * 60, end: 22 * 60 + 10)
-        #expect(BlockText.problem(with: daily, among: []) == "Elige al menos un día.")
+        #expect(BlockText.problem(with: daily) == "Elige al menos un día.")
         var short = daily
         short.days = [0]
-        #expect(BlockText.problem(with: short, among: []) == "Tiene que durar al menos 15 minutos.")
+        #expect(BlockText.problem(with: short) == "Tiene que durar al menos 15 minutos.")
         var fine = short
         fine.end = 7 * 60
-        #expect(BlockText.problem(with: fine, among: []) == nil)
-        let many = (0 ..< 3).map { _ in BlockSchedule.Rule(name: "Todos", kind: .daily, days: Set(0 ..< 7)) }
-        #expect(BlockText.problem(with: fine, among: many) != nil)
+        #expect(BlockText.problem(with: fine) == nil)
+    }
+
+    private static let weekend = BlockSchedule.Rule(name: "Fin de semana", kind: .daily, days: [5, 6], start: 7 * 60, end: 19 * 60)
+    private static let saturday = 5 * 24 * 60
+
+    @Test func takesTheBreaksOutOfTheBlockedStretches() {
+        let schedule = BlockSchedule(rules: [Self.weekend], breaks: [.init(start: 10 * 60, length: 15), .init(start: 13 * 60, length: 15), .init(start: 16 * 60, length: 15)])
+        let day = Self.saturday
+        #expect(Array(schedule.blockedWindows.prefix(4)) == [
+            day + 7 * 60 ... day + 10 * 60 - 1,
+            day + 10 * 60 + 15 ... day + 13 * 60 - 1,
+            day + 13 * 60 + 15 ... day + 16 * 60 - 1,
+            day + 16 * 60 + 15 ... day + 19 * 60 - 1,
+        ])
+        #expect(schedule.blockedWindows.count == 8)
+        #expect(schedule.isScheduled(minute: day + 10 * 60 + 5) == false)
+        #expect(schedule.isScheduled(minute: day + 10 * 60 + 15))
+        #expect(schedule.isScheduled(minute: day + 6 * 60) == false)
+    }
+
+    @Test func joinsAStretchThatRunsPastTheEndOfTheWeek() {
+        let nights = BlockSchedule(rules: [.init(name: "Noche", kind: .daily, days: [6], start: 22 * 60, end: 7 * 60)])
+        #expect(nights.blockedWindows == [Self.saturday + 24 * 60 + 22 * 60 ... BlockSchedule.week + 7 * 60 - 1])
+    }
+
+    @Test func refusesAPlanTheSystemCantWatch() {
+        let breaks = (0 ..< 11).map { BlockSchedule.Break(start: 8 * 60 + $0 * 60, length: 15) }
+        let busy = BlockGroup(name: "Muchos", schedule: BlockSchedule(rules: [Self.weekend], breaks: breaks))
+        #expect(busy.monitors == 25)
+        #expect(BlockText.problem(with: Blocking.Plan(groups: [busy])) != nil)
+        let fine = BlockGroup(name: "Pocos", schedule: BlockSchedule(rules: [Self.weekend]))
+        #expect(fine.monitors == 3)
+        #expect(BlockText.problem(with: Blocking.Plan(groups: [fine])) == nil)
+    }
+
+    @Test func readsAPlanFromBeforeGroups() throws {
+        struct Before: Encodable {
+            var selection = FamilyActivitySelection()
+            var schedule: BlockSchedule
+        }
+        let old = try JSONEncoder().encode(Before(schedule: BlockSchedule(rules: [.init(name: "Noches", kind: .daily, days: [0])])))
+        let plan = try JSONDecoder().decode(Blocking.Plan.self, from: old)
+        #expect(plan.groups.count == 1)
+        #expect(plan.groups.first?.schedule.rules.first?.name == "Noches")
+        #expect(plan.groups.first?.schedule.breaks.isEmpty == true)
+    }
+
+    @Test func readsGroupsFromALink() throws {
+        let json = #"{"groups":[{"name":"Redes","rules":[{"name":"Fin de semana","days":[5,6],"start":420,"end":1140}],"breaks":[{"start":780,"length":30}]},{"name":"Chat","rules":[{"name":"Fin de semana","days":[5,6],"start":420,"end":1140}],"freeFor":120}]}"#
+        let data = Data(json.utf8).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        let setup = try #require(BlockingSetup(url: URL(string: "alfonsobries://bloqueo/configurar?datos=\(data)")!))
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var kept = BlockGroup(name: "redes")
+        kept.schedule.rules = [.init(name: "Vieja", kind: .daily, days: [0])]
+        let groups = setup.groups(replacing: [kept], now: now)
+        #expect(groups.map(\.name) == ["Redes", "Chat"])
+        #expect(groups[0].id == kept.id)
+        #expect(groups[0].schedule.rules.map(\.name) == ["Fin de semana"])
+        #expect(groups[0].schedule.breaks == [.init(id: groups[0].schedule.breaks[0].id, start: 780, length: 30)])
+        #expect(groups[1].schedule.manual == .unblock(until: now.addingTimeInterval(7200)))
+        #expect(BlockingSetup(url: URL(string: "alfonsobries://bloqueo")!) == nil)
     }
 }
 

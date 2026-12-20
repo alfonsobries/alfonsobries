@@ -11,12 +11,10 @@ final class BlockingStore {
 
     func checkAuthorization() { authorization = AuthorizationCenter.shared.authorizationStatus }
 
-    var hasApps: Bool {
-        let selection = plan.selection
-        return !(selection.applicationTokens.isEmpty && selection.categoryTokens.isEmpty && selection.webDomainTokens.isEmpty)
-    }
+    /// Sample groups have no real apps; screenshots treat them as if they had.
+    func hasApps(_ group: BlockGroup) -> Bool { group.hasApps || isPreview }
 
-    /// The simulator can't grant Screen Time, so screenshots run on sample schedules.
+    /// The simulator can't grant Screen Time, so screenshots run on sample groups.
     private var isPreview: Bool {
         #if DEBUG
         ProcessInfo.processInfo.environment["BLOCKING_PREVIEW"] != nil
@@ -28,9 +26,10 @@ final class BlockingStore {
     init() {
         #if DEBUG
         if isPreview {
-            plan.schedule.rules = [
-                .init(name: "Fin de semana", kind: .range, start: 20 * 60, end: 22 * 60, startDay: 4, endDay: 6),
-                .init(name: "Noches", kind: .daily, days: [0, 1, 2, 3], start: 23 * 60, end: 7 * 60),
+            let weekend = BlockSchedule.Rule(name: "Fin de semana", kind: .daily, days: [5, 6], start: 7 * 60, end: 19 * 60)
+            plan.groups = [
+                BlockGroup(name: "Trabajo", schedule: BlockSchedule(rules: [weekend], breaks: [.init(start: 10 * 60, length: 15), .init(start: 13 * 60, length: 15), .init(start: 16 * 60, length: 15)])),
+                BlockGroup(name: "Redes", schedule: BlockSchedule(rules: [weekend], breaks: [.init(start: 13 * 60, length: 30)])),
             ]
         }
         #endif
@@ -49,65 +48,84 @@ final class BlockingStore {
     /// The system may have missed a start or an end while the phone was off.
     func catchUp() { Blocking.apply(plan) }
 
-    func update(_ change: (inout Blocking.Plan) -> Void) {
-        var plan = plan
-        change(&plan)
-        self.plan = plan
-        Blocking.save(plan)
-        if isPreview { return }
+    /// Saves a change and hands it to the system. One the system can't take
+    /// is not saved, and says why.
+    @discardableResult
+    func update(_ change: (inout Blocking.Plan) -> Void) -> Bool {
+        var fresh = plan
+        change(&fresh)
+        if let reason = BlockText.problem(with: fresh) {
+            problem = reason
+            return false
+        }
+        let removed = plan.groups.filter { old in !fresh.groups.contains { $0.id == old.id } }
+        plan = fresh
+        Blocking.save(fresh)
+        if isPreview { return true }
+        for group in removed { group.store.clearAllSettings() }
         do {
-            try Blocking.monitor(plan)
+            try Blocking.monitor(fresh)
         } catch {
             problem = "El sistema no aceptó los horarios: \(error.localizedDescription)"
         }
-        Blocking.apply(plan)
+        Blocking.apply(fresh)
+        return true
     }
 
-    func block(for duration: TimeInterval?) {
-        update { $0.schedule.manual = .block(until: duration.map { .now.addingTimeInterval($0) }) }
-    }
-
-    func unblock(for duration: TimeInterval) {
-        update { $0.schedule.manual = .unblock(until: .now.addingTimeInterval(duration)) }
-    }
-
-    /// Free until the schedule in force now ends.
-    func unblockUntilScheduleEnds() {
-        var schedule = plan.schedule
-        schedule.manual = nil
-        guard let end = schedule.change(after: .now) else { return }
-        update { $0.schedule.manual = .unblock(until: end) }
-    }
-
-    func followSchedule() { update { $0.schedule.manual = nil } }
-
-    func save(_ rule: BlockSchedule.Rule) {
+    func update(group id: BlockGroup.ID, _ change: @escaping (inout BlockGroup) -> Void) {
         update { plan in
-            if let index = plan.schedule.rules.firstIndex(where: { $0.id == rule.id }) {
-                plan.schedule.rules[index] = rule
-            } else {
-                plan.schedule.rules.append(rule)
-            }
+            if let index = plan.groups.firstIndex(where: { $0.id == id }) { change(&plan.groups[index]) }
         }
     }
 
-    func delete(_ rule: BlockSchedule.Rule) { update { $0.schedule.rules.removeAll { $0.id == rule.id } } }
+    func block(_ group: BlockGroup, for duration: TimeInterval?) {
+        update(group: group.id) { $0.schedule.manual = .block(until: duration.map { .now.addingTimeInterval($0) }) }
+    }
+
+    func unblock(_ group: BlockGroup, for duration: TimeInterval) {
+        update(group: group.id) { $0.schedule.manual = .unblock(until: .now.addingTimeInterval(duration)) }
+    }
+
+    /// Free until the schedule in force now ends.
+    func unblockUntilScheduleEnds(_ group: BlockGroup) {
+        var schedule = group.schedule
+        schedule.manual = nil
+        guard let end = schedule.change(after: .now) else { return }
+        update(group: group.id) { $0.schedule.manual = .unblock(until: end) }
+    }
+
+    func followSchedule(_ group: BlockGroup) { update(group: group.id) { $0.schedule.manual = nil } }
+
+    func save(_ group: BlockGroup) -> Bool {
+        update { plan in
+            if let index = plan.groups.firstIndex(where: { $0.id == group.id }) { plan.groups[index] = group } else { plan.groups.append(group) }
+        }
+    }
+
+    func delete(_ group: BlockGroup) { update { $0.groups.removeAll { $0.id == group.id } } }
+
+    func load(_ setup: BlockingSetup) {
+        update { $0.groups = setup.groups(replacing: $0.groups) }
+    }
 
     /// Takes every shield down and turns every schedule off; the apps chosen stay.
     func turnEverythingOff() {
         update { plan in
-            plan.schedule.manual = nil
-            for index in plan.schedule.rules.indices { plan.schedule.rules[index].isOn = false }
+            for group in plan.groups.indices {
+                plan.groups[group].schedule.manual = nil
+                for rule in plan.groups[group].schedule.rules.indices { plan.groups[group].schedule.rules[rule].isOn = false }
+            }
         }
     }
 }
 
-/// Blocks chosen apps on a schedule or by hand, through Screen Time.
+/// Blocks groups of apps on their own schedules or by hand, through Screen Time.
 struct BlockingScreen: View {
     @State private var store = BlockingStore()
-    @State private var isPicking = false
-    @State private var editing: BlockSchedule.Rule?
+    @State private var picking: BlockGroup.ID?
+    @State private var editing: BlockGroup?
     @State private var isConfirmingOff = false
+    @State private var router = Router.shared
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -116,12 +134,23 @@ struct BlockingScreen: View {
                 VStack(spacing: 14) {
                     if store.isAuthorized {
                         TimelineView(.periodic(from: .now, by: 30)) { context in
-                            StatusCard(store: store, now: context.date)
+                            VStack(spacing: 14) {
+                                ForEach(store.plan.groups) { group in
+                                    GroupCard(group: group, store: store, now: context.date) { picking = group.id } edit: { editing = group }
+                                }
+                            }
                         }
-                        appsCard
-                        schedulesCard
-                        Button("Quitar todos los bloqueos", role: .destructive) { isConfirmingOff = true }
-                            .font(.subheadline).padding(.top, 6)
+                        if store.plan.groups.isEmpty { emptyCard }
+                        Button { editing = BlockGroup(name: "", schedule: BlockSchedule(rules: [.init(name: "Fin de semana", kind: .daily, days: [5, 6], start: 7 * 60, end: 19 * 60)])) } label: {
+                            Label("Agregar grupo", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered).tint(.indigo)
+                        Text("No elijas esta app ni su categoría (Utilidades): aquí están los botones para desbloquear.")
+                            .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
+                        if !store.plan.groups.isEmpty {
+                            Button("Quitar todos los bloqueos", role: .destructive) { isConfirmingOff = true }
+                                .font(.subheadline).padding(.top, 6)
+                        }
                     } else {
                         permissionCard
                     }
@@ -132,16 +161,26 @@ struct BlockingScreen: View {
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Bloqueo")
             .toolbar { CloseAppButton() }
-            .familyActivityPicker(isPresented: $isPicking, selection: Binding { store.plan.selection } set: { selection in
-                store.update { $0.selection = selection }
+            .familyActivityPicker(isPresented: Binding { picking != nil } set: { if !$0 { picking = nil } }, selection: Binding {
+                store.plan.groups.first { $0.id == picking }?.selection ?? FamilyActivitySelection()
+            } set: { selection in
+                if let picking { store.update(group: picking) { $0.selection = selection } }
             })
-            .sheet(item: $editing) { rule in
-                RuleEditor(rule: rule, rules: store.plan.schedule.rules, isNew: !store.plan.schedule.rules.contains { $0.id == rule.id }) { store.save($0) } delete: { store.delete($0) }
+            .sheet(item: $editing) { group in
+                GroupEditor(group: group, isNew: !store.plan.groups.contains { $0.id == group.id }, store: store)
             }
             .confirmationDialog("¿Quitar todos los bloqueos?", isPresented: $isConfirmingOff, titleVisibility: .visible) {
                 Button("Quitar y apagar los horarios", role: .destructive) { store.turnEverythingOff() }
             } message: {
                 Text("Las apps quedan libres y los horarios apagados. Las apps elegidas se guardan.")
+            }
+            .confirmationDialog(setupTitle, isPresented: Binding { router.blockingSetup != nil } set: { if !$0 { router.blockingSetup = nil } }, titleVisibility: .visible) {
+                Button("Cargar") {
+                    if let setup = router.blockingSetup { store.load(setup) }
+                    router.blockingSetup = nil
+                }
+            } message: {
+                Text(setupMessage)
             }
         }
         .problem("Bloqueo", $store.problem)
@@ -153,13 +192,32 @@ struct BlockingScreen: View {
         }
     }
 
+    private var setupTitle: String {
+        let names = router.blockingSetup?.groups.map(\.name) ?? []
+        return names.count == 1 ? "¿Cargar el grupo \(names[0])?" : "¿Cargar \(names.count) grupos?"
+    }
+
+    private var setupMessage: String {
+        let names = (router.blockingSetup?.groups.map(\.name) ?? []).joined(separator: ", ")
+        return "\(names). Reemplazan tus grupos de ahora; uno con el mismo nombre conserva sus apps. Después elige las apps de cada uno."
+    }
+
+    private var emptyCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Sin grupos").font(.headline)
+            Text("Un grupo junta apps con su propio horario, por ejemplo las redes sociales los fines de semana.").foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(padding: 18)
+    }
+
     private var permissionCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Image(systemName: "hourglass").font(.largeTitle).foregroundStyle(.indigo)
             Text(store.authorization == .denied ? "Sin permiso de Tiempo en pantalla" : "Bloquea apps con horario").font(.title3.weight(.semibold))
             Text(store.authorization == .denied
-                ? "Sin ese permiso no se bloquea nada. Tus apps y horarios siguen guardados."
-                : "Usa Tiempo en pantalla de este iPhone. Las apps que elijas se tapan durante los horarios que pongas o cuando las bloquees a mano.")
+                ? "Sin ese permiso no se bloquea nada. Tus grupos y horarios siguen guardados."
+                : "Usa Tiempo en pantalla de este iPhone. Las apps de cada grupo se tapan durante sus horarios o cuando las bloquees a mano.")
                 .foregroundStyle(.secondary)
             Button {
                 Task { await store.authorize() }
@@ -170,132 +228,84 @@ struct BlockingScreen: View {
         }
         .card(padding: 18)
     }
-
-    private var appsCard: some View {
-        let selection = store.plan.selection
-        let count = selection.applicationTokens.count + selection.categoryTokens.count + selection.webDomainTokens.count
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Apps").font(.headline)
-                Spacer()
-                Button(count == 0 ? "Elegir" : "Cambiar") { isPicking = true }
-            }
-            if count == 0 {
-                Text("Todavía no eliges apps.").foregroundStyle(.secondary)
-            } else {
-                Text(summary(selection)).font(.subheadline).foregroundStyle(.secondary)
-                ScrollView(.horizontal) {
-                    HStack(spacing: 10) {
-                        ForEach(Array(selection.applicationTokens), id: \.self) { token in
-                            Label(token).labelStyle(.iconOnly).scaleEffect(1.4).frame(width: 40, height: 40)
-                        }
-                        ForEach(Array(selection.categoryTokens), id: \.self) { token in
-                            Label(token).labelStyle(.iconOnly).scaleEffect(1.4).frame(width: 40, height: 40)
-                        }
-                    }
-                }
-                .scrollIndicators(.hidden)
-            }
-            Text("No elijas esta app ni su categoría: aquí está el botón para desbloquear.")
-                .font(.footnote).foregroundStyle(.secondary)
-        }
-        .card(padding: 18)
-    }
-
-    private var schedulesCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Horarios").font(.headline)
-                Spacer()
-                Button("Agregar") { editing = BlockSchedule.Rule(name: "Fin de semana", kind: .range, start: 20 * 60, end: 22 * 60) }
-            }
-            if store.plan.schedule.rules.isEmpty {
-                Text("Sin horarios. Agrega uno, por ejemplo de viernes en la noche al domingo.").foregroundStyle(.secondary)
-            }
-            ForEach(store.plan.schedule.rules) { rule in
-                HStack(spacing: 12) {
-                    Button { editing = rule } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(rule.name).foregroundStyle(.primary)
-                            Text(BlockText.describe(rule)).font(.footnote).foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    Toggle(rule.name, isOn: Binding { rule.isOn } set: { on in
-                        var changed = rule
-                        changed.isOn = on
-                        store.save(changed)
-                    })
-                    .labelsHidden().tint(.indigo)
-                }
-                .frame(minHeight: 50)
-            }
-        }
-        .card(padding: 18)
-    }
-
-    private func summary(_ selection: FamilyActivitySelection) -> String {
-        var parts: [String] = []
-        let apps = selection.applicationTokens.count
-        let categories = selection.categoryTokens.count
-        let sites = selection.webDomainTokens.count
-        if apps > 0 { parts.append(apps == 1 ? "1 app" : "\(apps) apps") }
-        if categories > 0 { parts.append(categories == 1 ? "1 categoría" : "\(categories) categorías") }
-        if sites > 0 { parts.append(sites == 1 ? "1 sitio" : "\(sites) sitios") }
-        return parts.joined(separator: ", ")
-    }
 }
 
-private struct StatusCard: View {
+private struct GroupCard: View {
+    let group: BlockGroup
     let store: BlockingStore
     let now: Date
+    let pick: () -> Void
+    let edit: () -> Void
 
     var body: some View {
-        let schedule = store.plan.schedule
-        let blocked = schedule.isBlocked(at: now)
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 14) {
+        let schedule = group.schedule
+        let hasApps = store.hasApps(group)
+        let blocked = hasApps && schedule.isBlocked(at: now)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
                 Image(systemName: blocked ? "lock.fill" : "lock.open")
-                    .font(.title2).foregroundStyle(blocked ? .white : .secondary)
-                    .frame(width: 52, height: 52)
+                    .font(.headline).foregroundStyle(blocked ? .white : .secondary)
+                    .frame(width: 44, height: 44)
                     .background(blocked ? AnyShapeStyle(Color.indigo) : AnyShapeStyle(Color(.tertiarySystemFill)), in: .circle)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(blocked ? "Bloqueadas" : "Libres").font(.title3.weight(.semibold))
-                    Text(store.hasApps ? BlockText.reason(schedule, at: now) : "Elige apps abajo; todavía no se tapa ninguna").font(.subheadline).foregroundStyle(.secondary)
+                    Text(group.name).font(.headline).lineLimit(1)
+                    Text(hasApps ? BlockText.reason(schedule, at: now) : "Elige sus apps para empezar")
+                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                 }
                 Spacer(minLength: 0)
+                Button("Editar \(group.name)", systemImage: "slider.horizontal.3", action: edit)
+                    .labelStyle(.iconOnly).font(.body.weight(.medium)).frame(width: 44, height: 44).contentShape(.rect)
             }
-            HStack(spacing: 10) {
-                if blocked {
-                    Menu {
-                        Button("15 minutos") { store.unblock(for: 15 * 60) }
-                        Button("30 minutos") { store.unblock(for: 30 * 60) }
-                        Button("1 hora") { store.unblock(for: 60 * 60) }
-                        if schedule.manual == nil, schedule.activeRule(at: now) != nil {
-                            Button("Hasta que termine el horario") { store.unblockUntilScheduleEnds() }
-                        }
-                        if case .block = schedule.manual, schedule.activeRule(at: now) == nil {
-                            Button("Desbloquear ya") { store.followSchedule() }
-                        }
-                    } label: {
-                        pill("Desbloquear", systemImage: "lock.open", prominent: true)
+            .accessibilityElement(children: .combine)
+
+            Button(action: pick) {
+                HStack(spacing: 8) {
+                    if group.hasApps {
+                        AppIcons(selection: group.selection)
+                    } else {
+                        Label("Elegir apps", systemImage: "plus.app").font(.subheadline.weight(.semibold))
                     }
-                } else {
-                    Menu {
-                        Button("30 minutos") { store.block(for: 30 * 60) }
-                        Button("1 hora") { store.block(for: 60 * 60) }
-                        Button("2 horas") { store.block(for: 2 * 60 * 60) }
-                        Button("4 horas") { store.block(for: 4 * 60 * 60) }
-                        Button("Hasta que lo quite") { store.block(for: nil) }
-                    } label: {
-                        pill("Bloquear", systemImage: "lock", prominent: true)
-                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
                 }
-                if schedule.manual != nil {
-                    Button { store.followSchedule() } label: { pill("Volver al horario", systemImage: "calendar", prominent: false) }
-                        .buttonStyle(.plain)
+                .frame(minHeight: 40)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(group.hasApps ? "Cambiar apps de \(group.name)" : "Elegir apps de \(group.name)")
+
+            if hasApps {
+                HStack(spacing: 10) {
+                    if blocked {
+                        Menu {
+                            Button("15 minutos") { store.unblock(group, for: 15 * 60) }
+                            Button("30 minutos") { store.unblock(group, for: 30 * 60) }
+                            Button("1 hora") { store.unblock(group, for: 60 * 60) }
+                            Button("2 horas") { store.unblock(group, for: 2 * 60 * 60) }
+                            if schedule.manual == nil, schedule.activeRule(at: now) != nil {
+                                Button("Hasta que termine el horario") { store.unblockUntilScheduleEnds(group) }
+                            }
+                            if case .block = schedule.manual, schedule.activeRule(at: now) == nil {
+                                Button("Desbloquear ya") { store.followSchedule(group) }
+                            }
+                        } label: {
+                            pill("Desbloquear", systemImage: "lock.open", prominent: true)
+                        }
+                    } else {
+                        Menu {
+                            Button("30 minutos") { store.block(group, for: 30 * 60) }
+                            Button("1 hora") { store.block(group, for: 60 * 60) }
+                            Button("2 horas") { store.block(group, for: 2 * 60 * 60) }
+                            Button("4 horas") { store.block(group, for: 4 * 60 * 60) }
+                            Button("Hasta que lo quite") { store.block(group, for: nil) }
+                        } label: {
+                            pill("Bloquear", systemImage: "lock", prominent: true)
+                        }
+                    }
+                    if schedule.manual != nil {
+                        Button { store.followSchedule(group) } label: { pill("Volver al horario", systemImage: "calendar", prominent: false) }
+                            .buttonStyle(.plain)
+                    }
                 }
             }
         }
@@ -310,12 +320,138 @@ private struct StatusCard: View {
             .foregroundStyle(prominent ? .white : .primary)
             .background(prominent ? AnyShapeStyle(Color.indigo) : AnyShapeStyle(Color(.tertiarySystemFill)), in: .capsule)
     }
+}
 
+private struct AppIcons: View {
+    let selection: FamilyActivitySelection
+
+    var body: some View {
+        let apps = Array(selection.applicationTokens)
+        let categories = Array(selection.categoryTokens)
+        let sites = selection.webDomainTokens.count
+        HStack(spacing: 6) {
+            ForEach(apps.prefix(6), id: \.self) { Label($0).labelStyle(.iconOnly).frame(width: 30, height: 30) }
+            ForEach(categories.prefix(max(0, 6 - apps.count)), id: \.self) { Label($0).labelStyle(.iconOnly).frame(width: 30, height: 30) }
+            let rest = max(0, apps.count + categories.count - 6)
+            if rest > 0 { Text("+\(rest)").font(.footnote.weight(.semibold)).foregroundStyle(.secondary) }
+            if sites > 0 { Label(sites == 1 ? "1 sitio" : "\(sites) sitios", systemImage: "globe").font(.footnote).foregroundStyle(.secondary) }
+        }
+    }
+}
+
+private struct GroupEditor: View {
+    @State var group: BlockGroup
+    let isNew: Bool
+    let store: BlockingStore
+    @State private var editingRule: BlockSchedule.Rule?
+    @State private var isConfirmingDelete = false
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section { TextField("Nombre del grupo", text: $group.name) }
+
+                Section {
+                    ForEach(group.schedule.rules) { rule in
+                        HStack(spacing: 12) {
+                            Button { editingRule = rule } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(rule.name).foregroundStyle(.primary)
+                                    Text(BlockText.describe(rule)).font(.footnote).foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            Toggle(rule.name, isOn: ruleIsOn(rule)).labelsHidden().tint(.indigo)
+                        }
+                    }
+                    .onDelete { group.schedule.rules.remove(atOffsets: $0) }
+                    Button("Agregar horario", systemImage: "plus") {
+                        editingRule = BlockSchedule.Rule(name: "Horario", kind: .daily, days: [5, 6], start: 7 * 60, end: 19 * 60)
+                    }
+                } header: {
+                    Text("Horarios")
+                }
+
+                Section {
+                    ForEach($group.schedule.breaks) { $pause in
+                        HStack {
+                            DatePicker("Descanso", selection: minutes($pause.start), displayedComponents: .hourAndMinute).labelsHidden()
+                            Spacer()
+                            Picker("Duración", selection: $pause.length) {
+                                ForEach([5, 10, 15, 20, 30, 45, 60], id: \.self) { Text("\($0) min").tag($0) }
+                            }
+                            .labelsHidden()
+                        }
+                    }
+                    .onDelete { group.schedule.breaks.remove(atOffsets: $0) }
+                    Button("Agregar descanso", systemImage: "plus") {
+                        let last = group.schedule.breaks.map(\.start).max() ?? 10 * 60 - 3 * 60
+                        group.schedule.breaks.append(.init(start: min(last + 3 * 60, 23 * 60), length: 15))
+                    }
+                } header: {
+                    Text("Descansos")
+                } footer: {
+                    Text("Minutos libres todos los días, aunque el horario esté corriendo.")
+                }
+
+                if !isNew {
+                    Section {
+                        Button("Borrar grupo", role: .destructive) { isConfirmingDelete = true }
+                    }
+                }
+            }
+            .navigationTitle(isNew ? "Nuevo grupo" : group.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Guardar") {
+                        group.schedule.breaks.sort { $0.start < $1.start }
+                        if store.save(group) { dismiss() }
+                    }
+                    .disabled(group.name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .sheet(item: $editingRule) { rule in
+                RuleEditor(rule: rule, isNew: !group.schedule.rules.contains { $0.id == rule.id }) { saved in
+                    if let index = group.schedule.rules.firstIndex(where: { $0.id == saved.id }) { group.schedule.rules[index] = saved } else { group.schedule.rules.append(saved) }
+                } delete: { gone in
+                    group.schedule.rules.removeAll { $0.id == gone.id }
+                }
+            }
+            .confirmationDialog("¿Borrar \(group.name)?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
+                Button("Borrar grupo", role: .destructive) {
+                    store.delete(group)
+                    dismiss()
+                }
+            } message: {
+                Text("Sus apps quedan libres.")
+            }
+            .problem("Bloqueo", Binding { store.problem } set: { store.problem = $0 })
+        }
+    }
+
+    private func ruleIsOn(_ rule: BlockSchedule.Rule) -> Binding<Bool> {
+        Binding { rule.isOn } set: { on in
+            if let index = group.schedule.rules.firstIndex(where: { $0.id == rule.id }) { group.schedule.rules[index].isOn = on }
+        }
+    }
+
+    private func minutes(_ value: Binding<Int>) -> Binding<Date> {
+        Binding {
+            Calendar.current.date(bySettingHour: value.wrappedValue / 60, minute: value.wrappedValue % 60, second: 0, of: .now) ?? .now
+        } set: { date in
+            let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+            value.wrappedValue = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+        }
+    }
 }
 
 private struct RuleEditor: View {
     @State var rule: BlockSchedule.Rule
-    let rules: [BlockSchedule.Rule]
     let isNew: Bool
     let save: (BlockSchedule.Rule) -> Void
     let delete: (BlockSchedule.Rule) -> Void
@@ -395,7 +531,7 @@ private struct RuleEditor: View {
         }
     }
 
-    private var problem: String? { BlockText.problem(with: rule, among: rules) }
+    private var problem: String? { BlockText.problem(with: rule) }
 
     private func dayPicker(_ keyPath: WritableKeyPath<BlockSchedule.Rule, Int>) -> some View {
         Picker("Día", selection: Binding { rule[keyPath: keyPath] } set: { rule[keyPath: keyPath] = $0 }) {
