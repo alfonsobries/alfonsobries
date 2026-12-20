@@ -121,7 +121,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.app.shield-action
         TARGETED_DEVICE_FAMILY: "1"
-        SWIFT_VERSION: "6.0"
+        # The Swift 6 checker in Xcode 26 crashes on this extension's task.
+        SWIFT_VERSION: "5.0"
     info:
       path: BlockAction/Info.plist
       properties:
