@@ -9,7 +9,7 @@ settings:
     DEVELOPMENT_TEAM: TY2LB9Y7DK
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "2.0.0"
-    CURRENT_PROJECT_VERSION: "112"
+    CURRENT_PROJECT_VERSION: "113"
     CODE_SIGN_STYLE: Automatic
     SWIFT_EMIT_LOC_STRINGS: YES
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -121,7 +121,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.app.shield-action
         TARGETED_DEVICE_FAMILY: "1"
-        SWIFT_VERSION: "6.0"
+        # The Swift 6 checker in Xcode 26 crashes on this extension's task.
+        SWIFT_VERSION: "5.0"
     info:
       path: BlockAction/Info.plist
       properties:
