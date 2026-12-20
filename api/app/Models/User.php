@@ -97,6 +97,21 @@ class User extends Authenticatable
         return in_array($this->family_member, self::PARENTS, true);
     }
 
+    /** The other parent, who answers this one's requests. */
+    public function partner(): ?self
+    {
+        if (! $this->isParent()) {
+            return null;
+        }
+
+        return self::query()->whereIn('family_member', self::PARENTS)->whereKeyNot($this->getKey())->first();
+    }
+
+    public function firstName(): string
+    {
+        return (string) strtok((string) $this->name, ' ');
+    }
+
     public function isAlfonso(): bool
     {
         return $this->family_member === 'alfonso';
