@@ -17,6 +17,7 @@ use App\Http\Controllers\ExpenseCategoryController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExpenseSummaryController;
 use App\Http\Controllers\HomeMessageController;
+use App\Http\Controllers\LocationPointController;
 use App\Http\Controllers\LogoutController;
 use App\Http\Controllers\MachineController;
 use App\Http\Controllers\PaymentAccountController;
@@ -94,6 +95,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/chats/{chat}/messages', [ChatController::class, 'messages'])->name('chats.messages');
     Route::patch('/chats/{chat}', [ChatController::class, 'update'])->name('chats.update');
     Route::delete('/chats/{chat}', [ChatController::class, 'destroy'])->name('chats.destroy');
+
+    Route::get('/location-points', [LocationPointController::class, 'index'])->name('location-points.index');
+    Route::post('/location-points', [LocationPointController::class, 'store'])->name('location-points.store');
+    Route::delete('/location-points', [LocationPointController::class, 'destroy'])->name('location-points.destroy');
 
     Route::get('/expenses', [ExpenseController::class, 'index'])->name('expenses.index');
     Route::post('/expenses', [ExpenseController::class, 'store'])->name('expenses.store');

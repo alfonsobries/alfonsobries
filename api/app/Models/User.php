@@ -129,6 +129,14 @@ class User extends Authenticatable
     }
 
     /**
+     * @return HasMany<LocationPoint, $this>
+     */
+    public function locationPoints(): HasMany
+    {
+        return $this->hasMany(LocationPoint::class);
+    }
+
+    /**
      * @return HasMany<DeviceToken, $this>
      */
     public function deviceTokens(): HasMany
