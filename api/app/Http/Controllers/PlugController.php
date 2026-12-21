@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Models\PlugRule;
 use App\Models\PlugSetting;
+use App\Models\User;
 use App\Plugs\PlugException;
 use App\Plugs\PlugFailure;
 use App\Plugs\Plugs;
@@ -78,6 +79,7 @@ class PlugController extends Controller
             'is_on' => ['sometimes', 'boolean'],
             'icon' => ['sometimes', 'nullable', 'string', 'regex:/^[a-z0-9.]+$/', 'max:40'],
             'off_when_away' => ['sometimes', 'boolean'],
+            'away_member' => ['sometimes', 'nullable', Rule::in(User::PARENTS)],
             'timer' => ['sometimes', 'nullable', 'array:minutes,on'],
             'timer.minutes' => ['required_with:timer', 'integer', 'between:1,1440'],
             'timer.on' => ['required_with:timer', 'boolean'],
@@ -85,9 +87,9 @@ class PlugController extends Controller
 
         return $this->answer(function () use ($validated, $plug): array {
             $state = isset($validated['is_on']) ? $this->plugs->switch($plug, $validated['is_on']) : $this->plugs->find($plug);
-            $changes = array_intersect_key($validated, ['icon' => true, 'off_when_away' => true]);
+            $changes = array_intersect_key($validated, ['icon' => true, 'off_when_away' => true, 'away_member' => true]);
 
-            if (array_key_exists('off_when_away', $changes)) {
+            if (array_key_exists('off_when_away', $changes) || array_key_exists('away_member', $changes)) {
                 $changes['away_state'] = null;
             }
 
@@ -155,6 +157,7 @@ class PlugController extends Controller
             ...$plug,
             'icon' => $setting?->icon,
             'off_when_away' => $setting !== null && $setting->off_when_away,
+            'away_member' => $setting?->away_member,
             'timer' => $setting?->timer_at === null ? null : ['on' => (bool) $setting->timer_on, 'at' => $setting->timer_at->toIso8601String()],
             'rules' => $rules->map($this->presentRule(...))->values()->all(),
         ];
