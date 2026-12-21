@@ -15,6 +15,8 @@ final class Router {
     var blockingSetup: BlockingSetup?
     /// A request for time, waiting for this parent's answer.
     var unlockRequestID: Int?
+    /// The code of another device asking to sign in.
+    var deviceCode: String?
     var isShowingSettings = false
 
     func reset() {
@@ -38,6 +40,11 @@ final class Router {
             return
         }
 
+        if let code = Self.deviceCode(in: url) {
+            deviceCode = code
+            return
+        }
+
         if let setup = BlockingSetup(url: url) {
             blockingSetup = setup
             show(.blocking)
@@ -50,6 +57,13 @@ final class Router {
     func show(_ app: MiniApp) {
         tab = .apps
         self.app = app
+    }
+
+    /// `alfonsobries://entrar/<code>`, from the QR code the other device shows.
+    static func deviceCode(in url: URL) -> String? {
+        guard url.scheme == "alfonsobries", url.host() == "entrar" else { return nil }
+        let code = url.lastPathComponent
+        return code.count == 8 && code.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) } ? code.uppercased() : nil
     }
 
     static func boxToken(in url: URL) -> String? {
