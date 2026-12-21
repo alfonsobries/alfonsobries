@@ -27,14 +27,17 @@ nonisolated struct BlockGroup: Codable, Identifiable {
 nonisolated enum Blocking {
     struct Plan: Codable {
         var groups: [BlockGroup] = []
+        /// Apple's own filter of adult sites, at every hour and apart from the groups.
+        var blocksAdult = false
 
         init(groups: [BlockGroup] = []) { self.groups = groups }
 
-        private enum CodingKeys: String, CodingKey { case groups, selection, schedule }
+        private enum CodingKeys: String, CodingKey { case groups, selection, schedule, blocksAdult }
 
         /// A plan from before groups had one set of apps and one schedule.
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
+            blocksAdult = try container.decodeIfPresent(Bool.self, forKey: .blocksAdult) ?? false
             if let groups = try container.decodeIfPresent([BlockGroup].self, forKey: .groups) {
                 self.groups = groups
             } else {
@@ -47,6 +50,7 @@ nonisolated enum Blocking {
         func encode(to encoder: Encoder) throws {
             var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode(groups, forKey: .groups)
+            try container.encode(blocksAdult, forKey: .blocksAdult)
         }
 
         /// The group whose apps include this one, for the shield.
@@ -66,6 +70,8 @@ nonisolated enum Blocking {
     /// Where the plan before groups put its shield.
     private static var legacyStore: ManagedSettingsStore { ManagedSettingsStore(named: .init("bloqueo")) }
 
+    private static var adultStore: ManagedSettingsStore { ManagedSettingsStore(named: .init("adultos")) }
+
     static func load() -> Plan {
         Vault.get(vaultKey).flatMap { try? JSONDecoder().decode(Plan.self, from: Data($0.utf8)) } ?? Plan()
     }
@@ -78,6 +84,7 @@ nonisolated enum Blocking {
     static func apply(_ plan: Plan = load(), at date: Date = .now) {
         legacyStore.clearAllSettings()
         for group in plan.groups { apply(group, at: date) }
+        adultStore.webContent.blockedByFilter = plan.blocksAdult ? .auto() : nil
         GymBlock.apply(at: date)
     }
 
@@ -169,6 +176,7 @@ nonisolated enum BlockLock {
 
     /// Why going from `old` to `new` isn't allowed, if it isn't.
     static func problem(from old: Blocking.Plan, to new: Blocking.Plan, at now: Date) -> String? {
+        if old.blocksAdult, !new.blocksAdult, old.groups.contains(where: { isLocked($0, at: now) }) { return message }
         for before in old.groups where isLocked(before, at: now) {
             guard let after = new.groups.first(where: { $0.id == before.id }) else { return message }
             let selectionShrank = !before.selection.applicationTokens.isSubset(of: after.selection.applicationTokens)
