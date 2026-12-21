@@ -49,6 +49,10 @@ import Testing
         #expect(try Router.boxToken(in: #require(URL(string: "https://example.com/b/abc123"))) == nil)
         #expect(try Router.boxToken(in: #require(URL(string: "https://\(Config.labelsHost)/b"))) == nil)
 
+        #expect(try Router.deviceCode(in: #require(URL(string: "alfonsobries://entrar/abcd2345"))) == "ABCD2345")
+        #expect(try Router.deviceCode(in: #require(URL(string: "alfonsobries://entrar/abc"))) == nil)
+        #expect(try Router.deviceCode(in: #require(URL(string: "https://example.com/abcd2345"))) == nil)
+
         let router = Router()
         try router.open(#require(URL(string: "alfonsobries://aires")))
         #expect(router.app == .climate)

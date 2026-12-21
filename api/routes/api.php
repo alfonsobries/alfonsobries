@@ -12,6 +12,7 @@ use App\Http\Controllers\ChatMessageController;
 use App\Http\Controllers\ClimateController;
 use App\Http\Controllers\ContactFormController;
 use App\Http\Controllers\ConversationController;
+use App\Http\Controllers\DeviceLinkController;
 use App\Http\Controllers\DraftArticleController;
 use App\Http\Controllers\ExpenseCategoryController;
 use App\Http\Controllers\ExpenseController;
@@ -43,6 +44,15 @@ Route::post('/telegram/home/webhook', TelegramHomeWebhookController::class)->nam
 Route::prefix('auth')->name('auth.')->group(function () {
     Route::post('/apple', AppleAuthController::class)->name('apple');
     Route::post('/logout', LogoutController::class)->middleware('auth:sanctum')->name('logout');
+
+    Route::controller(DeviceLinkController::class)->prefix('devices')->name('devices.')->group(function () {
+        Route::post('/', 'store')->middleware('throttle:10,1')->name('store');
+        Route::post('/{code}/claim', 'claim')->whereAlphaNumeric('code')->name('claim');
+        Route::middleware(['auth:sanctum', 'parent'])->group(function () {
+            Route::get('/{code}', 'show')->whereAlphaNumeric('code')->name('show');
+            Route::post('/{code}/approve', 'approve')->whereAlphaNumeric('code')->name('approve');
+        });
+    });
 });
 
 Route::middleware('auth:sanctum')->get('/user', function (Request $request) {

@@ -20,7 +20,18 @@ targets:
   AlfonsoMac:
     type: application
     platform: macOS
-    sources: [App, ../ios/App/Blocking/BlockSchedule.swift]
+    sources:
+      - App
+      - { path: ../ios/App/Blocking/BlockSchedule.swift, group: Compartido }
+      - { path: ../ios/App/Climate/Climate.swift, group: Compartido }
+      - { path: ../ios/App/VPN/VPN.swift, group: Compartido }
+      - { path: ../ios/App/Translator/TranslatorStore.swift, group: Compartido }
+      - { path: ../ios/App/Core/API.swift, group: Compartido }
+      - { path: ../ios/App/Core/Config.swift, group: Compartido }
+      - { path: ../ios/App/Core/DiskCache.swift, group: Compartido }
+      - { path: ../ios/App/Core/Format.swift, group: Compartido }
+      - { path: ../ios/App/Core/Person.swift, group: Compartido }
+      - { path: ../ios/App/Core/Vault.swift, group: Compartido }
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -34,6 +45,9 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSUIElement: true
+        NSAppTransportSecurity:
+          NSExceptionDomains:
+            ts.net: { NSIncludesSubdomains: true, NSExceptionAllowsInsecureHTTPLoads: true }
         NSAppleEventsUsageDescription: Ve qué página está abierta para poner en pausa solo los sitios que elegiste.
     entitlements:
       path: App/Alfonso.entitlements

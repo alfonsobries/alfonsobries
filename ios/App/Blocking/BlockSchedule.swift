@@ -197,7 +197,7 @@ nonisolated enum BlockText {
                 return end.map { "Descanso hasta \($0)" } ?? "Descanso"
             }
             if let rule = schedule.activeRule(at: now) {
-                return end.map { "\(rule.name), hasta \($0)" } ?? rule.name
+                return end.map { "\(rule.name), hasta \($0)" } ?? "Todo el día"
             }
             return end.map { "Siguiente bloqueo: \($0)" } ?? "Sin horarios prendidos"
         }

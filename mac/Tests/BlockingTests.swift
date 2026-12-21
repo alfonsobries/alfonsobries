@@ -69,6 +69,7 @@ struct PlanTests {
         #expect(schedule.rules[0].isAllDay)
         #expect((0 ..< BlockSchedule.week).allSatisfy(schedule.isScheduled))
         #expect(schedule.change(after: .now) == nil)
+        #expect(BlockText.reason(schedule, at: .now) == "Todo el día")
         #expect(BlockText.describe(schedule.rules[0]) == "Todos los días · todo el día")
     }
 

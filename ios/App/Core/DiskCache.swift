@@ -5,8 +5,17 @@ import Foundation
 nonisolated struct DiskCache: Sendable {
     private let folder: URL
 
+    /// Application Support belongs to every app on a Mac, so there it has its own folder.
+    private static var root: URL {
+        #if os(macOS)
+        URL.applicationSupportDirectory.appending(path: "com.alfonsobries.mac/cache", directoryHint: .isDirectory)
+        #else
+        URL.applicationSupportDirectory.appending(path: "cache", directoryHint: .isDirectory)
+        #endif
+    }
+
     init(name: String) {
-        folder = URL.applicationSupportDirectory.appending(path: "cache/\(name)", directoryHint: .isDirectory)
+        folder = Self.root.appending(path: name, directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
@@ -25,7 +34,7 @@ nonisolated struct DiskCache: Sendable {
     }
 
     static func clearAll() {
-        try? FileManager.default.removeItem(at: URL.applicationSupportDirectory.appending(path: "cache"))
+        try? FileManager.default.removeItem(at: root)
     }
 
     private func file(_ key: String) -> URL {

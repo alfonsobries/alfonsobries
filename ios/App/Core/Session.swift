@@ -3,20 +3,6 @@ import Foundation
 import UIKit
 import UserNotifications
 
-nonisolated struct Person: Codable, Equatable, Sendable {
-    enum Member: String, Codable, Sendable, CaseIterable {
-        case alfonso, saida
-        var name: String { rawValue.capitalized }
-    }
-
-    let id: Int
-    let name: String
-    let familyMember: String?
-
-    var member: Member? { familyMember.flatMap(Member.init) }
-    var firstName: String { member?.name ?? name.components(separatedBy: " ").first ?? name }
-}
-
 /// Who is using the app. The stored token is what signed in means: only the
 /// API rejecting it ends the session, never a missing connection.
 @Observable
