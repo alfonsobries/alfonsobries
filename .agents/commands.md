@@ -19,6 +19,12 @@ Daily commands per project. Full reference: `commands.md` at the repo root.
 - `xcodebuild -scheme Alfonso -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -skipMacroValidation test` -
   build and unit tests
 
+## mac/ (SwiftUI)
+
+- `xcodegen` - generate the project from `project.yml`
+- `xcodebuild -scheme AlfonsoMac -destination 'platform=macOS,arch=arm64' test` - build and unit tests
+- `scripts/install.sh` - install it on this Mac
+
 ## companion/ (Python)
 
 - `python3 -m unittest test_companion`

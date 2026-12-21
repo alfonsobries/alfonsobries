@@ -6,6 +6,7 @@ package manager state, plus repo-wide documentation tooling.
 - **`website/`** — Next.js frontend (pnpm)
 - **`api/`** — Laravel API backend (composer + pnpm for build tooling)
 - **`ios/`** — SwiftUI app for iPhone and Apple Watch (Xcode, XcodeGen)
+- **`mac/`** — menu bar app for the Mac (SwiftUI, XcodeGen)
 - **`companion/`** — lets the app reach a Mac's local model (Python, no dependencies)
 
 Run each project's commands from inside its directory unless noted otherwise.
@@ -58,6 +59,12 @@ JS build tooling (pnpm — Vite/Nova components, Puppeteer for the resume PDF):
   — build and run the unit tests
 - `xcodebuild -scheme Tour …` — screenshots of every screen; needs a local API
 
+## mac (`mac/`)
+
+- `xcodegen` — generate `AlfonsoMac.xcodeproj` from `project.yml`
+- `xcodebuild -scheme AlfonsoMac -destination 'platform=macOS,arch=arm64' test` — build and run the unit tests
+- `scripts/install.sh` — build, sign and install in `/Applications` ([mac/README.md](mac/README.md))
+
 ## companion (`companion/`)
 
 - `./install.sh` — publish this Mac's local model to the phone ([companion/README.md](companion/README.md))
@@ -84,5 +91,6 @@ anything under `.github/`) changed.
 - **api** — Pint check → PHPStan → Pest (PHP 8.4, SQLite in-memory)
 - **website** — typecheck → lint → format check
 - **ios** — build → unit tests
+- **mac** — build → unit tests
 - **companion** — unit tests
 - **docs** — markdown format check → markdownlint

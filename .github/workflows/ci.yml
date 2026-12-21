@@ -29,6 +29,7 @@ jobs:
       api: ${{ steps.filter.outputs.api }}
       website: ${{ steps.filter.outputs.website }}
       ios: ${{ steps.filter.outputs.ios }}
+      mac: ${{ steps.filter.outputs.mac }}
       companion: ${{ steps.filter.outputs.companion }}
       docs: ${{ steps.filter.outputs.docs }}
     steps:
@@ -45,6 +46,10 @@ jobs:
               - '.github/**'
             ios:
               - 'ios/**'
+              - '.github/**'
+            mac:
+              - 'mac/**'
+              - 'ios/App/Blocking/BlockSchedule.swift'
               - '.github/**'
             companion:
               - 'companion/**'
@@ -122,6 +127,27 @@ jobs:
           xcodebuild test -project Alfonso.xcodeproj -scheme Alfonso -destination "id=$device" \
             -skipMacroValidation -skipPackagePluginValidation \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= | xcbeautify --quiet --renderer github-actions
+
+  mac:
+    name: Mac (Swift)
+    needs: changes
+    if: needs.changes.outputs.mac == 'true'
+    runs-on: macos-26
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ./mac
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the newest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)" && xcodebuild -version
+      - name: Generate the project
+        run: brew install xcodegen && xcodegen
+      - name: Build and test
+        run: |
+          set -o pipefail
+          xcodebuild test -project AlfonsoMac.xcodeproj -scheme AlfonsoMac -destination 'platform=macOS,arch=arm64' \
+            CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= ENABLE_HARDENED_RUNTIME=NO | xcbeautify --quiet --renderer github-actions
 
   companion:
     name: Companion (Python)

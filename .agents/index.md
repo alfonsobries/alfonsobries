@@ -2,7 +2,7 @@
 
 Personal website and blog (alfonsobries.com), plus a private family app. Top-level
 projects: `website/` (Next.js frontend), `api/` (Laravel API backend), `ios/` (SwiftUI
-app for iPhone and Apple Watch), `companion/` (lets the app reach a Mac's local model).
+app for iPhone and Apple Watch), `mac/` (menu bar app for the Mac), `companion/` (lets the app reach a Mac's local model).
 
 ## When to read what
 
@@ -14,7 +14,7 @@ app for iPhone and Apple Watch), `companion/` (lets the app reach a Mac's local 
 - Before changing any `.env` value, read `.agents/env.md` - several values must stay in
   sync across projects by hand.
 - Before building or styling UI, read `.agents/guides/design-system.md`.
-- Before touching the app, read `ios/README.md`. Before touching what runs on the Mac, read
+- Before touching the app, read `ios/README.md`, and `mac/README.md` for the one on the Mac. Before touching what runs on the Mac, read
   `companion/README.md`: whoever pairs with it can run commands there.
 - Full command reference (quality gates, builds, local dev): `commands.md` at the repo
   root.
