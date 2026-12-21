@@ -2,6 +2,7 @@ import SwiftUI
 
 enum MiniApp: String, CaseIterable, Identifiable {
     case climate = "aires"
+    case plugs = "conectores"
     case boxes = "cajas"
     case expenses = "gastos"
     case translator = "traductor"
@@ -14,6 +15,7 @@ enum MiniApp: String, CaseIterable, Identifiable {
     var name: String {
         switch self {
         case .climate: "Aires"
+        case .plugs: "Conectores"
         case .boxes: "Cajas"
         case .expenses: "Gastos"
         case .translator: "Traductor"
@@ -26,6 +28,7 @@ enum MiniApp: String, CaseIterable, Identifiable {
     var icon: ImageResource {
         switch self {
         case .climate: .iconAires
+        case .plugs: .iconConectores
         case .boxes: .iconCajas
         case .expenses: .iconGastos
         case .translator: .iconTraductor
@@ -38,6 +41,7 @@ enum MiniApp: String, CaseIterable, Identifiable {
     var tint: Color {
         switch self {
         case .climate: .blue
+        case .plugs: .orange
         case .boxes: .orange
         case .expenses: .green
         case .translator: .indigo

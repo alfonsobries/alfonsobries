@@ -22,7 +22,7 @@
 
 ## ios/ - SwiftUI
 
-Purpose: a private app for two people - a chat, plus small apps for the air conditioners,
+Purpose: a private app for two people - a chat, plus small apps for the air conditioners, smart plugs,
 storage boxes, expenses, translations and the home VPN. `ios/README.md` has the layout.
 
 - API access: `API` (`ios/App/Core/API.swift`) sends a Sanctum bearer token kept in the
@@ -35,6 +35,8 @@ storage boxes, expenses, translations and the home VPN. `ios/README.md` has the 
 - Offline: screens open with the last data from an on-disk cache. Writes need the network
   and roll back with a message when they fail.
 - Push: the API talks to Apple's push service directly (`api/app/Notifications/Apns`).
+- Smart plugs: `api/app/Plugs` reaches them through Smart Life's cloud, linked by scanning a code,
+  and runs their hours every minute. New plugs are added in Smart Life and show up by themselves.
 - Presence: the phones report leaving and reaching the house; `api/app/Climate` decides
   what happens to the air conditioners.
 

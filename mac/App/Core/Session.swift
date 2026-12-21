@@ -8,6 +8,7 @@ final class Session {
 
     struct Home {
         let climate: ClimateStore
+        let plugs: PlugStore
         let vpn: VPNStore
         let translator: TranslatorStore
         let gym: GymStore
@@ -56,7 +57,7 @@ final class Session {
         self.person = person
         let cache = "\(person.id)"
         home = Home(
-            climate: ClimateStore(api: api, cache: DiskCache(name: cache)), vpn: VPNStore(), translator: TranslatorStore(api: api, cacheName: cache),
+            climate: ClimateStore(api: api, cache: DiskCache(name: cache)), plugs: PlugStore(api: api, cache: DiskCache(name: cache)), vpn: VPNStore(), translator: TranslatorStore(api: api, cacheName: cache),
             gym: GymStore(name: "gimnasio", standard: .gym, api: api, cache: DiskCache(name: cache)),
             plants: PlantStore(name: "plantas", standard: Plants(), api: api, cache: DiskCache(name: cache))
         )
