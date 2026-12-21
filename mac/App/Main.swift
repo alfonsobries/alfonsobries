@@ -16,13 +16,16 @@ struct AlfonsoMacApp: App {
     init() {
         let blocking = BlockGuard()
         // Unit tests run inside the app and must not touch this Mac's browsers.
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil { blocking.start() }
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            blocking.start()
+            Session.shared.restore()
+        }
         _blocking = State(initialValue: blocking)
     }
 
     var body: some Scene {
         MenuBarExtra {
-            MenuPanel(blocking: blocking)
+            MenuPanel(blocking: blocking, session: .shared)
         } label: {
             Image("MenuIcon")
                 .accessibilityLabel(blocking.blockedGroups.isEmpty ? "Alfonso" : "Alfonso, bloqueo activo")

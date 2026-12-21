@@ -1,6 +1,7 @@
 # Mac app
 
-Menu bar app that puts sites and apps on pause by schedule. Native SwiftUI, macOS 26 or later.
+Menu bar app with the house's air conditioners and VPN, the translator, and sites and apps on pause
+by schedule. Native SwiftUI, macOS 26 or later.
 
 ```sh
 scripts/install.sh
@@ -8,6 +9,16 @@ scripts/install.sh
 
 It builds a Developer ID signed app and installs it in `/Applications`. The first time a site is
 blocked, macOS asks for permission to control each open browser.
+
+## Signing in
+
+The Mac shows a QR code and the iPhone app approves it (`auth/devices` in the API). A code lives ten
+minutes and works once. Blocking works without an account.
+
+The VPN goes through the Mac that runs [companion](../companion/README.md). On that same Mac the app
+takes the password from the companion's own settings.
+
+The logic of each area is the iPhone's, listed in `project.yml`; the views are the Mac's own.
 
 ## How it blocks
 

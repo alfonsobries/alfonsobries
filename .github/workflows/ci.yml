@@ -49,7 +49,7 @@ jobs:
               - '.github/**'
             mac:
               - 'mac/**'
-              - 'ios/App/Blocking/BlockSchedule.swift'
+              - 'ios/App/**'
               - '.github/**'
             companion:
               - 'companion/**'

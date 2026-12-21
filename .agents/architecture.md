@@ -27,9 +27,11 @@ storage boxes, expenses, translations and the home VPN. `ios/README.md` has the 
 
 - API access: `API` (`ios/App/Core/API.swift`) sends a Sanctum bearer token kept in the
   keychain. Chats and expenses update live over Reverb private channels.
-- Auth: Sign in with Apple only. The API exchanges the Apple identity token at
+- Auth: Sign in with Apple. The API exchanges the Apple identity token at
   `POST /api/auth/apple`. Only an API response that rejects the token signs someone out;
   being offline never does. Credential setup: `docs/apple-sign-in.md`.
+- The Mac app has no Apple sign-in: it shows a code from `POST /api/auth/devices` and a parent
+  approves it on their iPhone.
 - Offline: screens open with the last data from an on-disk cache. Writes need the network
   and roll back with a message when they fail.
 - Push: the API talks to Apple's push service directly (`api/app/Notifications/Apns`).

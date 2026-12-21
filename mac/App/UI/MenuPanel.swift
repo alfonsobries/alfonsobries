@@ -1,103 +1,133 @@
 import ServiceManagement
 import SwiftUI
 
-/// What opens from the menu bar: what is on pause now, and until when.
+/// What opens from the menu bar. The first page has what is used every day;
+/// each area opens its own page in the same place.
 struct MenuPanel: View {
+    enum Page: Hashable { case home, unit(String), vpn, countries, translations, blocking }
+
     @Bindable var blocking: BlockGuard
-    @Environment(\.openWindow) private var openWindow
+    let session: Session
+    @State private var page = Page.home
+    @Environment(\.appearsActive) private var isOpen
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            switch page {
+            case .home: homePage
+            case let .unit(id): if let home = session.home { UnitPage(store: home.climate, id: id, back: goHome) }
+            case .vpn: if let home = session.home { VPNPage(store: home.vpn, page: $page) }
+            case .countries: if let home = session.home { CountriesPage(store: home.vpn) { page = .vpn } }
+            case .translations: if let home = session.home { TranslationsPage(store: home.translator, back: goHome) }
+            case .blocking: BlockingPage(blocking: blocking, back: goHome)
+            }
+        }
+        .padding(14)
+        .frame(width: 360)
+        .task(id: isOpen) { if isOpen { await keepFresh() } }
+        .onChange(of: session.home == nil) { page = .home }
+    }
+
+    @ViewBuilder private var homePage: some View {
+        if let home = session.home {
+            TranslatorCard(store: home.translator) { page = .translations }
+            ClimateCard(store: home.climate) { page = .unit($0) }
+            VPNCard(store: home.vpn) { page = .vpn }
+        } else {
+            LinkCard(link: session.link)
+        }
+        BlockingCard(blocking: blocking) { page = .blocking }
+        PanelFooter(blocking: blocking, session: session)
+    }
+
+    private func goHome() { page = .home }
+
+    /// Only while it is open: somebody can use the wall remote or the phone.
+    private func keepFresh() async {
+        guard let home = session.home else { return }
+        async let translations: Void = home.translator.refresh()
+        async let climate: Void = repeating({ .seconds(20) }) { await home.climate.refresh() }
+        async let vpn: Void = repeating({ .seconds(home.vpn.isChanging ? 3 : 20) }) { await home.vpn.refresh(brief: page != .vpn) }
+        _ = await (translations, climate, vpn)
+    }
+
+    private func repeating(_ pause: @MainActor () -> Duration, _ work: @MainActor () async -> Void) async {
+        while !Task.isCancelled {
+            await work()
+            try? await Task.sleep(for: pause())
+        }
+    }
+}
+
+// MARK: - Pieces
+
+extension View {
+    func panelCard() -> some View {
+        padding(12).frame(maxWidth: .infinity, alignment: .leading).background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 14))
+    }
+}
+
+struct PageHeader<Trailing: View>: View {
+    let title: String
+    let back: () -> Void
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button("Atrás", systemImage: "chevron.left", action: back).labelStyle(.iconOnly).buttonStyle(.borderless).font(.headline)
+                .keyboardShortcut(.cancelAction)
+            Text(title).font(.headline).lineLimit(1)
+            Spacer()
+            trailing
+        }
+        .frame(minHeight: 28)
+    }
+}
+
+/// A row that opens a page, with its own controls at the end.
+struct PanelRow<Trailing: View>: View {
+    let icon: String
+    let tint: Color
+    let title: String
+    let detail: String
+    let open: () -> Void
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: open) {
+                HStack(spacing: 10) {
+                    Image(systemName: icon).font(.system(size: 14, weight: .medium)).foregroundStyle(tint == .secondary ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white))
+                        .frame(width: 30, height: 30)
+                        .background(tint == .secondary ? AnyShapeStyle(.quaternary) : AnyShapeStyle(tint), in: .circle)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(title).lineLimit(1)
+                        Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Abre los detalles")
+            trailing
+        }
+        .frame(minHeight: 36)
+    }
+}
+
+private struct PanelFooter: View {
+    let blocking: BlockGuard
+    let session: Session
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            header
-            if !blocking.unseen.isEmpty { permissions }
-            if blocking.plan.groups.isEmpty { empty } else { groups }
-            footer
-        }
-        .padding(16)
-        .frame(width: 340)
-        .animation(.snappy, value: blocking.plan)
-        .animation(.snappy, value: blocking.unseen)
-    }
-
-    private var header: some View {
-        HStack(spacing: 12) {
-            Image(systemName: isPaused ? "lock.fill" : "lock.open.fill")
-                .font(.title3).foregroundStyle(isPaused ? .white : .secondary)
-                .frame(width: 40, height: 40)
-                .background(isPaused ? AnyShapeStyle(.indigo) : AnyShapeStyle(.quaternary), in: .circle)
-                .contentTransition(.symbolEffect(.replace))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.headline)
-                Text("Modo pruebas").font(.subheadline).foregroundStyle(.secondary)
-            }
-            Spacer()
-            if !blocking.plan.groups.isEmpty {
-                Button(blocking.plan.isEverythingFree ? "Volver a bloquear" : "Desbloquear todo") {
-                    blocking.change { $0.isEverythingFree.toggle() }
-                }
-                .controlSize(.regular)
-            }
-        }
-    }
-
-    private var isPaused: Bool { !blocking.blockedGroups.isEmpty }
-
-    private var title: String {
-        if blocking.plan.isEverythingFree { return "Todo abierto" }
-        return isPaused ? "Bloqueo activo" : "Nada en pausa"
-    }
-
-    private var permissions: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(blocking.unseen, id: \.self) { browser in
-                HStack {
-                    Label("\(browser.name) no está cubierto", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                    Spacer()
-                    Button("Permitir") { blocking.allow(browser) }
-                }
-            }
-        }
-        .padding(12)
-        .background(.orange.opacity(0.12), in: .rect(cornerRadius: 12))
-    }
-
-    private var empty: some View {
-        VStack(spacing: 10) {
-            Text("Aún no hay nada que bloquear").foregroundStyle(.secondary)
-            Button("Crear un grupo") { open() }
-        }
-        .frame(maxWidth: .infinity).padding(.vertical, 18)
-    }
-
-    private var groups: some View {
-        VStack(spacing: 0) {
-            ForEach(blocking.plan.groups) { group in
-                let isBlocked = blocking.blockedGroups.contains { $0.id == group.id }
-                HStack(spacing: 10) {
-                    Circle().fill(isBlocked ? AnyShapeStyle(.indigo) : AnyShapeStyle(.quaternary)).frame(width: 8, height: 8)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(group.name).lineLimit(1)
-                        Text(blocking.plan.isEverythingFree ? "Abierto" : BlockText.reason(group.schedule, at: blocking.now))
-                            .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    Spacer()
-                }
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .accessibilityElement(children: .combine)
-                .accessibilityValue(isBlocked ? "Bloqueado" : "Abierto")
-                if group.id != blocking.plan.groups.last?.id { Divider().padding(.leading, 30) }
-            }
-        }
-        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
-    }
-
-    private var footer: some View {
         HStack {
-            Button("Grupos y horarios…") { open() }.buttonStyle(.plain)
+            Text(session.person?.firstName ?? "Alfonso").font(.subheadline)
             Spacer()
             Menu {
                 Toggle("Abrir al iniciar sesión", isOn: Binding { opensAtLogin } set: { setLogin($0) })
+                if session.person != nil { Button("Cerrar sesión") { session.signOut() } }
                 Divider()
                 Button("Salir") { NSApp.terminate(nil) }
             } label: {
@@ -107,20 +137,12 @@ struct MenuPanel: View {
             .accessibilityLabel("Más opciones")
         }
         .foregroundStyle(.secondary)
-    }
-
-    private func open() {
-        openWindow(id: "bloqueo")
-        NSApp.activate()
+        .padding(.horizontal, 4)
     }
 
     private func setLogin(_ on: Bool) {
-        do {
-            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-        } catch {
-            blocking.problem = "No se pudo cambiar. Revísalo en Ajustes, en Ítems de inicio."
-            open()
-        }
+        if on { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
         opensAtLogin = SMAppService.mainApp.status == .enabled
+        if on, !opensAtLogin { SMAppService.openSystemSettingsLoginItems() }
     }
 }
