@@ -24,6 +24,7 @@ targets:
       - App
       - { path: ../ios/App/Blocking/BlockSchedule.swift, group: Compartido }
       - { path: ../ios/App/Climate/Climate.swift, group: Compartido }
+      - { path: ../ios/App/Plugs/Plugs.swift, group: Compartido }
       - { path: ../ios/App/VPN/VPN.swift, group: Compartido }
       - { path: ../ios/App/Translator/TranslatorStore.swift, group: Compartido }
       - { path: ../ios/App/Routine/Routine.swift, group: Compartido }

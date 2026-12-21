@@ -4,7 +4,7 @@ import SwiftUI
 /// What opens from the menu bar. The first page has what is used every day;
 /// each area opens its own page in the same place.
 struct MenuPanel: View {
-    enum Page: Hashable { case home, unit(String), vpn, countries, translations, blocking, gym, plants }
+    enum Page: Hashable { case home, unit(String), plugs, plug(String), vpn, countries, translations, blocking, gym, plants }
 
     @Bindable var blocking: BlockGuard
     let session: Session
@@ -16,6 +16,8 @@ struct MenuPanel: View {
             switch page {
             case .home: homePage
             case let .unit(id): if let home = session.home { UnitPage(store: home.climate, id: id, back: goHome) }
+            case .plugs: if let home = session.home { PlugsPage(store: home.plugs, openPlug: { page = .plug($0) }, back: goHome) }
+            case let .plug(id): if let home = session.home { PlugPage(store: home.plugs, id: id) { page = .plugs } }
             case .vpn: if let home = session.home { VPNPage(store: home.vpn, page: $page) }
             case .countries: if let home = session.home { CountriesPage(store: home.vpn) { page = .vpn } }
             case .translations: if let home = session.home { TranslationsPage(store: home.translator, back: goHome) }
@@ -34,6 +36,7 @@ struct MenuPanel: View {
         if let home = session.home {
             TranslatorCard(store: home.translator) { page = .translations }
             ClimateCard(store: home.climate) { page = .unit($0) }
+            PlugsCard(store: home.plugs) { page = .plugs } openPlug: { page = .plug($0) }
             VPNCard(store: home.vpn) { page = .vpn }
             GymCard(gym: .shared, store: home.gym) { page = .gym }
             PlantsCard(plants: .shared, store: home.plants) { page = .plants }
@@ -53,8 +56,9 @@ struct MenuPanel: View {
         async let gym: Void = home.gym.refresh()
         async let plants: Void = home.plants.refresh()
         async let climate: Void = repeating({ .seconds(20) }) { await home.climate.refresh() }
+        async let plugs: Void = repeating({ .seconds(10) }) { await home.plugs.refresh() }
         async let vpn: Void = repeating({ .seconds(home.vpn.isChanging ? 3 : 20) }) { await home.vpn.refresh(brief: page != .vpn) }
-        _ = await (translations, gym, plants, climate, vpn)
+        _ = await (translations, gym, plants, climate, plugs, vpn)
     }
 
     private func repeating(_ pause: @MainActor () -> Duration, _ work: @MainActor () async -> Void) async {

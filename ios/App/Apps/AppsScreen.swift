@@ -14,6 +14,7 @@ struct AppsScreen: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("apps.page") private var page = Page.apps
     @State private var climate: ClimateStore
+    @State private var plugs: PlugStore
     @State private var boxes: BoxStore
     @State private var expenses: ExpenseStore
     @State private var vpn = VPNStore()
@@ -26,6 +27,7 @@ struct AppsScreen: View {
         self.person = person
         let cache = DiskCache(name: "apps-\(person.id)")
         _climate = State(initialValue: ClimateStore(api: api, cache: cache))
+        _plugs = State(initialValue: PlugStore(api: api, cache: cache))
         _boxes = State(initialValue: BoxStore(api: api, cache: cache))
         _expenses = State(initialValue: ExpenseStore(api: api, realtime: realtime, cache: cache, me: person.member ?? .alfonso))
         _unlocks = State(initialValue: UnlockInbox(api: api))
@@ -67,6 +69,7 @@ struct AppsScreen: View {
         VStack(spacing: 14) {
             UnlockInboxCard(inbox: unlocks)
             widget(.climate) { ClimateWidget(store: climate) }
+            if !plugs.plugs.isEmpty { widget(.plugs) { PlugsWidget(store: plugs) } }
             if apps.contains(.vpn) { widget(.vpn) { VPNSummary(store: vpn) } }
             widget(.expenses) { ExpensesWidget(store: expenses) }
         }
@@ -113,7 +116,8 @@ struct AppsScreen: View {
         async let two: Void = expenses.refresh()
         async let three: Void = apps.contains(.vpn) ? vpn.refresh(brief: true) : ()
         async let four: Void = unlocks.refresh()
-        _ = await (one, two, three, four)
+        async let five: Void = plugs.refresh()
+        _ = await (one, two, three, four, five)
     }
 
     private func open(_ app: MiniApp, from source: String) {
@@ -147,6 +151,7 @@ struct AppsScreen: View {
     @ViewBuilder private func screen(for app: MiniApp) -> some View {
         switch app {
         case .climate: ClimateScreen(store: climate, me: person.member)
+        case .plugs: PlugsScreen(store: plugs)
         case .boxes: BoxesScreen(store: boxes)
         case .expenses: ExpensesScreen(store: expenses)
         case .translator: TranslatorScreen(api: api, cacheName: "apps-\(person.id)")
