@@ -5,7 +5,7 @@ import SwiftUI
 /// Fills the screens while it lasts. Only the main one has controls.
 struct LockView: View {
     let gym: GymGuard
-    let store: RoutineStore
+    let store: GymStore
     let isMain: Bool
 
     private enum Sheet { case progress, photos, emergency }
@@ -154,7 +154,7 @@ private struct PhotoPager: View {
     }
 }
 
-private struct Backdrop: View {
+struct Backdrop: View {
     @Environment(\.accessibilityReduceMotion) private var isStill
 
     var body: some View {
@@ -198,7 +198,7 @@ private struct Celebration: View {
 
 // MARK: - Notices
 
-private struct NoticeStyle: ViewModifier {
+struct NoticeStyle: ViewModifier {
     func body(content: Content) -> some View {
         content.padding(16).glassEffect(in: .rect(cornerRadius: 20)).padding(10)
     }
@@ -207,7 +207,7 @@ private struct NoticeStyle: ViewModifier {
 /// Stays until it is answered, so the day can be planned ahead.
 struct MorningNotice: View {
     let gym: GymGuard
-    let store: RoutineStore
+    let store: GymStore
     private enum Step { case ask, move, cancel }
     @State private var step = Step.ask
     @State private var start: Int?
@@ -279,7 +279,7 @@ struct WarningNotice: View {
 
 /// Close to the time, cancelling costs typing what is being given up.
 struct CancelView: View {
-    let store: RoutineStore
+    let store: GymStore
     let close: () -> Void
     @State private var typed = ""
     @State private var target = ""
@@ -306,7 +306,7 @@ struct CancelView: View {
 
 struct GymCard: View {
     let gym: GymGuard
-    let store: RoutineStore
+    let store: GymStore
     let open: () -> Void
 
     var body: some View {
@@ -319,7 +319,7 @@ struct GymCard: View {
 
 struct GymPage: View {
     let gym: GymGuard
-    @Bindable var store: RoutineStore
+    @Bindable var store: GymStore
     let back: () -> Void
     @State private var isStarting = false
 

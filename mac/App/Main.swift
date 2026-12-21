@@ -13,7 +13,7 @@ enum Main {
 /// Nothing quits the app while the screens are covered.
 private final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
-        GymGuard.shared.isCovering ? .terminateCancel : .terminateNow
+        GymGuard.shared.isCovering || PlantGuard.shared.isCovering ? .terminateCancel : .terminateNow
     }
 }
 
@@ -28,6 +28,7 @@ struct AlfonsoMacApp: App {
             blocking.start()
             Session.shared.restore()
             GymGuard.shared.start()
+            PlantGuard.shared.start()
         }
         _blocking = State(initialValue: blocking)
     }

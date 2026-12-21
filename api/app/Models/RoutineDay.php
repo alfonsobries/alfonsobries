@@ -20,7 +20,7 @@ use Illuminate\Support\Carbon;
  */
 class RoutineDay extends Model
 {
-    public const array OUTCOMES = ['exercise', 'rest', 'draw', 'lieDown', 'cancelled', 'emergency'];
+    public const array OUTCOMES = ['exercise', 'rest', 'draw', 'lieDown', 'cancelled', 'emergency', 'done'];
 
     /** @var list<string> */
     protected $fillable = ['day', 'start_minutes', 'is_seen', 'started_at', 'outcome', 'reason', 'finished_at'];

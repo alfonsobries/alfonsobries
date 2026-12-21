@@ -84,7 +84,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/unlock-requests/{unlockRequest}', [UnlockRequestController::class, 'show'])->whereNumber('unlockRequest')->name('unlock-requests.show');
         Route::post('/unlock-requests/{unlockRequest}/answer', [UnlockRequestController::class, 'answer'])->whereNumber('unlockRequest')->name('unlock-requests.answer');
 
-        Route::controller(RoutineController::class)->prefix('routines/{routine}')->name('routines.')->whereIn('routine', ['gimnasio'])->group(function () {
+        Route::controller(RoutineController::class)->prefix('routines/{routine}')->name('routines.')->whereIn('routine', ['gimnasio', 'plantas'])->group(function () {
             Route::get('/', 'show')->name('show');
             Route::put('/', 'update')->name('update');
             Route::put('/days/{day}', 'day')->where('day', '\d{4}-\d{2}-\d{2}')->name('days.update');

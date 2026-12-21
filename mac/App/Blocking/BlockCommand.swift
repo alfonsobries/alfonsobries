@@ -35,7 +35,9 @@ nonisolated enum BlockCommand {
                 var plan = try file.load()
                 plan.isEverythingFree = arguments[0] == "--desbloquear"
                 try file.save(plan)
-                if plan.isEverythingFree { UserDefaults.standard.set(false, forKey: GymGuard.key) }
+                if plan.isEverythingFree {
+                    for key in [GymGuard.key, PlantGuard.key] { UserDefaults.standard.set(false, forKey: key) }
+                }
                 print(plan.isEverythingFree ? "Todo abierto." : "Los horarios mandan otra vez.")
             default:
                 print(help)

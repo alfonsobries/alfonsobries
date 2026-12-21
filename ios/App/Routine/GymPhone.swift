@@ -9,13 +9,13 @@ final class GymPhone {
 
     private(set) var selection = GymBlock.load().selection
     var problem: String?
-    @ObservationIgnored private var current: (id: Int, store: RoutineStore)?
+    @ObservationIgnored private var current: (id: Int, store: GymStore)?
 
     /// Only Alfonso's.
-    var store: RoutineStore? {
+    var store: GymStore? {
         guard let api = Session.shared.api, let person = Session.shared.person, person.member == .alfonso else { return nil }
         if let current, current.id == person.id { return current.store }
-        let store = RoutineStore(name: "gimnasio", standard: .gym, api: api, cache: DiskCache(name: "apps-\(person.id)"))
+        let store = GymStore(name: "gimnasio", standard: .gym, api: api, cache: DiskCache(name: "apps-\(person.id)"))
         store.changed = { [weak self, weak store] in if let store { self?.follow(store) } }
         current = (person.id, store)
         return store
@@ -51,7 +51,7 @@ final class GymPhone {
         watch()
     }
 
-    private func follow(_ store: RoutineStore) {
+    private func follow(_ store: GymStore) {
         var state = GymBlock.load()
         var routine = store.routine
         // The extensions only need the hours.

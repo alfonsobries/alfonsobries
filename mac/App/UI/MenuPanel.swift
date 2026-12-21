@@ -4,7 +4,7 @@ import SwiftUI
 /// What opens from the menu bar. The first page has what is used every day;
 /// each area opens its own page in the same place.
 struct MenuPanel: View {
-    enum Page: Hashable { case home, unit(String), vpn, countries, translations, blocking, gym }
+    enum Page: Hashable { case home, unit(String), vpn, countries, translations, blocking, gym, plants }
 
     @Bindable var blocking: BlockGuard
     let session: Session
@@ -19,6 +19,7 @@ struct MenuPanel: View {
             case .vpn: if let home = session.home { VPNPage(store: home.vpn, page: $page) }
             case .countries: if let home = session.home { CountriesPage(store: home.vpn) { page = .vpn } }
             case .translations: if let home = session.home { TranslationsPage(store: home.translator, back: goHome) }
+            case .plants: if let home = session.home { PlantsPage(plants: .shared, store: home.plants, back: goHome) }
             case .gym: if let home = session.home { GymPage(gym: .shared, store: home.gym, back: goHome) }
             case .blocking: BlockingPage(blocking: blocking, back: goHome)
             }
@@ -35,6 +36,7 @@ struct MenuPanel: View {
             ClimateCard(store: home.climate) { page = .unit($0) }
             VPNCard(store: home.vpn) { page = .vpn }
             GymCard(gym: .shared, store: home.gym) { page = .gym }
+            PlantsCard(plants: .shared, store: home.plants) { page = .plants }
         } else {
             LinkCard(link: session.link)
         }
@@ -49,9 +51,10 @@ struct MenuPanel: View {
         guard let home = session.home else { return }
         async let translations: Void = home.translator.refresh()
         async let gym: Void = home.gym.refresh()
+        async let plants: Void = home.plants.refresh()
         async let climate: Void = repeating({ .seconds(20) }) { await home.climate.refresh() }
         async let vpn: Void = repeating({ .seconds(home.vpn.isChanging ? 3 : 20) }) { await home.vpn.refresh(brief: page != .vpn) }
-        _ = await (translations, gym, climate, vpn)
+        _ = await (translations, gym, plants, climate, vpn)
     }
 
     private func repeating(_ pause: @MainActor () -> Duration, _ work: @MainActor () async -> Void) async {
