@@ -24,7 +24,7 @@ struct AlfonsoMacApp: App {
         MenuBarExtra {
             MenuPanel(blocking: blocking)
         } label: {
-            Image(systemName: blocking.blockedGroups.isEmpty ? "pause.circle" : "pause.circle.fill")
+            Image("MenuIcon")
                 .accessibilityLabel(blocking.blockedGroups.isEmpty ? "Alfonso" : "Alfonso, bloqueo activo")
         }
         .menuBarExtraStyle(.window)

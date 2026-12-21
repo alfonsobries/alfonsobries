@@ -23,6 +23,7 @@ targets:
     sources: [App, ../ios/App/Blocking/BlockSchedule.swift]
     settings:
       base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         PRODUCT_NAME: Alfonso
         PRODUCT_MODULE_NAME: AlfonsoMac
         PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.mac
