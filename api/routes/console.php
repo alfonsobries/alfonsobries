@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('climate:enforce')->everyMinute()->withoutOverlapping();
+Schedule::command('plugs:run')->everyMinute()->withoutOverlapping(5);

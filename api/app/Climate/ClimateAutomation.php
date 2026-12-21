@@ -146,7 +146,7 @@ class ClimateAutomation
             return;
         }
 
-        if ($settings['complete'] || $this->lastDeparture()?->gt(now()->subMinutes(self::GRACE_MINUTES))) {
+        if ($settings['complete'] || ! $this->isHouseEmpty()) {
             return;
         }
 
@@ -169,6 +169,12 @@ class ClimateAutomation
         $parents = $this->parents();
 
         return $parents->isNotEmpty() && $parents->every(fn (User $parent): bool => $parent->presence === Presence::Away);
+    }
+
+    /** Everyone has been out long enough to act on it. */
+    public function isHouseEmpty(): bool
+    {
+        return $this->everyoneAway() && ! $this->lastDeparture()?->gt(now()->subMinutes(self::GRACE_MINUTES));
     }
 
     private function restore(?User $arrived): void

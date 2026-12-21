@@ -22,6 +22,7 @@ use App\Http\Controllers\LocationPointController;
 use App\Http\Controllers\LogoutController;
 use App\Http\Controllers\MachineController;
 use App\Http\Controllers\PaymentAccountController;
+use App\Http\Controllers\PlugController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\PushTokenController;
 use App\Http\Controllers\ResumeControler;
@@ -88,6 +89,17 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/', 'show')->name('show');
             Route::put('/', 'update')->name('update');
             Route::put('/days/{day}', 'day')->where('day', '\d{4}-\d{2}-\d{2}')->name('days.update');
+        });
+
+        Route::controller(PlugController::class)->name('plugs.')->group(function () {
+            Route::get('/plugs', 'index')->name('index');
+            Route::post('/plugs/link', 'link')->middleware('throttle:10,1')->name('link');
+            Route::post('/plugs/link/{token}/claim', 'claim')->name('claim');
+            Route::delete('/plugs/link', 'unlink')->name('unlink');
+            Route::patch('/plugs/{plug}', 'update')->where('plug', '[A-Za-z0-9_.]+')->name('update');
+            Route::post('/plugs/{plug}/rules', 'storeRule')->where('plug', '[A-Za-z0-9_.]+')->name('rules.store');
+            Route::put('/plug-rules/{rule}', 'updateRule')->whereNumber('rule')->name('rules.update');
+            Route::delete('/plug-rules/{rule}', 'destroyRule')->whereNumber('rule')->name('rules.destroy');
         });
 
         Route::get('/climate', [ClimateController::class, 'index'])->name('climate.index');
