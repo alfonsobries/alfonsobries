@@ -1,0 +1,61 @@
+# Mac app
+
+Menu bar app that puts sites and apps on pause by schedule. Native SwiftUI, macOS 26 or later.
+
+```sh
+scripts/install.sh
+```
+
+It builds a Developer ID signed app and installs it in `/Applications`. The first time a site is
+blocked, macOS asks for permission to control each open browser.
+
+## How it blocks
+
+- **Sites**: it asks each open browser for the address of its tabs, every second for the one in
+  front, and puts a neutral page over the ones on the list. Other tabs keep working. It doesn't
+  touch the network, so it works the same behind a VPN, and in private windows.
+- **Browsers it can't ask**, such as Firefox, close while a site is blocked. The lists are in
+  `App/Blocking/Browser.swift`.
+- **Apps**: it asks them to quit as soon as they open.
+
+Schedules are the ones the iPhone uses: `ios/App/Blocking/BlockSchedule.swift`.
+
+## Loading groups
+
+```sh
+Alfonso=/Applications/Alfonso.app/Contents/MacOS/Alfonso
+$Alfonso --importar grupos.json
+$Alfonso --sitios "Trabajo" lista.txt
+$Alfonso --desbloquear
+```
+
+```json
+{
+  "groups": [
+    {
+      "name": "Trabajo",
+      "sites": ["example.com"],
+      "apps": ["com.example.app"],
+      "rules": [
+        {
+          "name": "Mañana",
+          "days": [0, 1, 2, 3, 4],
+          "start": "09:00",
+          "end": "13:00"
+        }
+      ],
+      "breaks": [{ "start": "11:00", "length": 10 }]
+    }
+  ]
+}
+```
+
+Days go from 0 (Monday) to 6. A group with the same name takes what the file says and keeps the
+rest.
+
+## Privacy
+
+This repository is public. Lists live only in
+`~/Library/Application Support/com.alfonsobries.mac/bloqueo.json`, readable by their owner. Never
+put a real list in the code, tests, commits or messages. The page over a blocked tab and the
+command line never name a site.

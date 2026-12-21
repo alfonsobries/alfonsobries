@@ -1,0 +1,160 @@
+import AppKit
+
+/// Keeps the plan in force: covers tabs and closes apps while their group is blocked.
+@Observable
+final class BlockGuard {
+    private(set) var plan = MacPlan()
+    private(set) var now = Date.now
+    /// Browsers that are open and won't let this app see their pages.
+    private(set) var unseen: [Browser] = []
+    var problem: String?
+
+    @ObservationIgnored private let file: PlanFile
+    @ObservationIgnored private var readAt: Date?
+    @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private var busy: Set<Browser> = []
+    @ObservationIgnored private var tick = 0
+    /// The system's question comes up by itself once; after that, from the panel.
+    @ObservationIgnored private var asked: Set<Browser> = []
+    @ObservationIgnored private var askedToClose: [pid_t: Date] = [:]
+    @ObservationIgnored private let notice = PauseNotice()
+    /// Apple events block until the browser answers, so each has its own queue.
+    @ObservationIgnored private var queues: [Browser: DispatchQueue] = [:]
+
+    init(file: PlanFile = .standard) {
+        self.file = file
+        reload()
+    }
+
+    var blockedGroups: [MacGroup] { plan.blockedGroups(at: now) }
+
+    func start() {
+        guard loop == nil else { return }
+        loop = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.check()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    // MARK: - Plan
+
+    func change(_ edit: (inout MacPlan) throws -> Void) {
+        do {
+            // The command line may have written since the last look.
+            var fresh = try file.load()
+            try edit(&fresh)
+            try file.save(fresh)
+            plan = fresh
+            readAt = file.changedAt
+            check()
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    func save(_ group: MacGroup) {
+        change { plan in
+            if let index = plan.groups.firstIndex(where: { $0.id == group.id }) { plan.groups[index] = group } else { plan.groups.append(group) }
+        }
+    }
+
+    private func reload() {
+        let changed = file.changedAt
+        guard changed != readAt || readAt == nil else { return }
+        do {
+            let fresh = try file.load()
+            if fresh != plan { plan = fresh }
+        } catch {
+            // What was in force stays in force.
+            problem = error.localizedDescription
+        }
+        readAt = changed ?? .distantPast
+    }
+
+    // MARK: - Enforcing
+
+    private func check() {
+        now = .now
+        tick += 1
+        reload()
+
+        let groups = blockedGroups
+        let sites = Set(groups.flatMap(\.sites))
+        closeApps(Set(groups.flatMap(\.apps)), sites: !sites.isEmpty)
+
+        guard !sites.isEmpty else {
+            if !unseen.isEmpty { unseen = [] }
+            return
+        }
+
+        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        for browser in Browser.supported where !NSRunningApplication.runningApplications(withBundleIdentifier: browser.id).isEmpty {
+            // The one in use is looked at every second; the others need less.
+            guard browser.id == front || tick % 5 == 1 else { continue }
+            look(at: browser, for: sites, page: PausePage.address(until: end(of: groups)))
+        }
+        unseen.removeAll { NSRunningApplication.runningApplications(withBundleIdentifier: $0.id).isEmpty }
+    }
+
+    /// One time for the page only when every blocked group agrees on it.
+    private func end(of groups: [MacGroup]) -> Date? {
+        let ends = Set(groups.filter { !$0.sites.isEmpty }.map { $0.schedule.change(after: now) })
+        return ends.count == 1 ? ends.first ?? nil : nil
+    }
+
+    private func look(at browser: Browser, for sites: Set<String>, page: String) {
+        guard busy.insert(browser).inserted else { return }
+        let queue = queues[browser] ?? DispatchQueue(label: "browser.\(browser.id)", qos: .userInitiated)
+        queues[browser] = queue
+        queue.async { [weak self] in
+            let permission = browser.permission()
+            if permission == .granted { _ = try? browser.cover(sites, with: page) }
+            Task { await self?.looked(at: browser, permission: permission) }
+        }
+    }
+
+    private func looked(at browser: Browser, permission: Browser.Permission) {
+        busy.remove(browser)
+        if permission == .denied || permission == .notAsked {
+            if !unseen.contains(browser) { unseen.append(browser) }
+            if permission == .notAsked, asked.insert(browser).inserted { allow(browser) }
+        } else if unseen.contains(browser) {
+            unseen.removeAll { $0 == browser }
+        }
+    }
+
+    /// Shows the system's question, or its settings when it was already refused.
+    func allow(_ browser: Browser) {
+        let queue = queues[browser] ?? DispatchQueue(label: "browser.\(browser.id)")
+        queues[browser] = queue
+        queue.async {
+            guard browser.permission(asking: true) == .denied else { return }
+            Task { @MainActor in
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!)
+            }
+        }
+    }
+
+    // MARK: - Apps
+
+    /// The Mac can't be used without these.
+    static let untouchable: Set<String> = [
+        "com.apple.finder", "com.apple.dock", "com.apple.loginwindow", "com.apple.systemuiserver", "com.apple.controlcenter", "com.apple.systempreferences",
+    ]
+
+    private func closeApps(_ apps: Set<String>, sites: Bool) {
+        let running = NSWorkspace.shared.runningApplications
+        askedToClose = askedToClose.filter { pid, _ in running.contains { $0.processIdentifier == pid } }
+        for app in running {
+            guard let id = app.bundleIdentifier, id != Bundle.main.bundleIdentifier, !Self.untouchable.contains(id) else { continue }
+            guard apps.contains(id) || (sites && Browser.closed.contains(id)) else { continue }
+            // Asked politely, so nothing unsaved is lost, and again if it stays.
+            if let asked = askedToClose[app.processIdentifier], now.timeIntervalSince(asked) < 15 { continue }
+            askedToClose[app.processIdentifier] = now
+            app.terminate()
+            notice.show(app: app.localizedName ?? "Esta app", icon: app.icon)
+        }
+    }
+}
