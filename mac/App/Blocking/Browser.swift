@@ -43,10 +43,10 @@ nonisolated struct Browser: Hashable, Sendable {
         }
     }
 
-    /// Puts `page` over every tab showing one of the sites that isn't free.
+    /// Puts a page over every tab whose address `site` says is paused.
     /// Returns the sites it covered.
-    func cover(_ sites: Set<String>, except free: Set<String>, with page: String) throws -> [String] {
-        func paused(_ address: String?) -> String? { Sites.paused(address ?? "", in: sites, except: free) }
+    func cover(with page: (String) -> String, where site: (String) -> String?) throws -> [String] {
+        func paused(_ address: String?) -> String? { site(address ?? "") }
 
         var covered: [String] = []
         for window in try list(property("ID  ", of: every("cwin"))) {
@@ -66,7 +66,7 @@ nonisolated struct Browser: Hashable, Sendable {
                 }
                 // Tabs may have moved since the list was read.
                 guard let now = try? send("getd", property(addressCode, of: tab))?.stringValue, let site = paused(now) else { continue }
-                _ = try send("setd", property(addressCode, of: tab), value: NSAppleEventDescriptor(string: page))
+                _ = try send("setd", property(addressCode, of: tab), value: NSAppleEventDescriptor(string: page(site)))
                 covered.append(site)
             }
         }

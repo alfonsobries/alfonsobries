@@ -16,6 +16,22 @@ nonisolated struct MacPlan: Codable, Equatable, Sendable {
     var groups: [MacGroup] = []
     /// While testing, everything can be opened with one click.
     var isEverythingFree = false
+    /// The catalogue of adult sites, at every hour and apart from the groups.
+    var blocksAdult = false
+
+    init(groups: [MacGroup] = [], isEverythingFree: Bool = false, blocksAdult: Bool = false) {
+        self.groups = groups
+        self.isEverythingFree = isEverythingFree
+        self.blocksAdult = blocksAdult
+    }
+
+    /// A plan from before the catalogue doesn't mention it.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        groups = try container.decode([MacGroup].self, forKey: .groups)
+        isEverythingFree = try container.decode(Bool.self, forKey: .isEverythingFree)
+        blocksAdult = try container.decodeIfPresent(Bool.self, forKey: .blocksAdult) ?? false
+    }
 
     func blockedGroups(at now: Date) -> [MacGroup] {
         isEverythingFree ? [] : groups.filter { !$0.isEmpty && $0.schedule.isBlocked(at: now) }

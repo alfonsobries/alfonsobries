@@ -10,6 +10,7 @@ final class BlockGuard {
     /// The last thing it covered or closed: what somebody would ask time for.
     private(set) var lastPaused: Asked?
     let asks: Asks
+    let adult: AdultList
     var problem: String?
 
     @ObservationIgnored private let file: PlanFile
@@ -24,9 +25,10 @@ final class BlockGuard {
     /// Apple events block until the browser answers, so each has its own queue.
     @ObservationIgnored private var queues: [Browser: DispatchQueue] = [:]
 
-    init(file: PlanFile = .standard, asks: Asks = Asks()) {
+    init(file: PlanFile = .standard, asks: Asks = Asks(), adult: AdultList = AdultList()) {
         self.file = file
         self.asks = asks
+        self.adult = adult
         reload()
     }
 
@@ -87,9 +89,12 @@ final class BlockGuard {
 
         let groups = blockedGroups
         let sites = Set(groups.flatMap(\.sites))
-        closeApps(Set(groups.flatMap(\.apps)), sites: !sites.isEmpty)
+        if plan.blocksAdult { adult.keep(at: now) }
+        let adultSites = plan.blocksAdult && !plan.isEverythingFree ? adult.sites : []
+        let hasSites = !sites.isEmpty || !adultSites.isEmpty
+        closeApps(Set(groups.flatMap(\.apps)), sites: hasSites)
 
-        guard !sites.isEmpty else {
+        guard hasSites else {
             if !unseen.isEmpty { unseen = [] }
             return
         }
@@ -98,7 +103,7 @@ final class BlockGuard {
         for browser in Browser.supported where !NSRunningApplication.runningApplications(withBundleIdentifier: browser.id).isEmpty {
             // The one in use is looked at every second; the others need less.
             guard browser.id == front || tick % 5 == 1 else { continue }
-            look(at: browser, for: sites, page: PausePage.address(until: end(of: groups)))
+            look(at: browser, for: sites, adult: adultSites, until: end(of: groups))
         }
         unseen.removeAll { NSRunningApplication.runningApplications(withBundleIdentifier: $0.id).isEmpty }
     }
@@ -109,15 +114,22 @@ final class BlockGuard {
         return ends.count == 1 ? ends.first ?? nil : nil
     }
 
-    private func look(at browser: Browser, for sites: Set<String>, page: String) {
+    private func look(at browser: Browser, for sites: Set<String>, adult: Set<String>, until: Date?) {
         guard busy.insert(browser).inserted else { return }
         let queue = queues[browser] ?? DispatchQueue(label: "browser.\(browser.id)", qos: .userInitiated)
         queues[browser] = queue
         let free = asks.freeSites(at: now)
         queue.async { [weak self] in
             let permission = browser.permission()
-            let covered = permission == .granted ? (try? browser.cover(sites, except: free, with: page)) ?? [] : []
-            Task { await self?.looked(at: browser, permission: permission, covered: covered) }
+            let covered = permission == .granted ? (try? browser.cover { site in
+                // An adult site has no hour to come back at.
+                PausePage.address(until: sites.contains(site) ? until : nil)
+            } where: { address in
+                Sites.match(address, in: adult) ?? Sites.paused(address, in: sites, except: free)
+            }) ?? [] : []
+            // Nobody asks for time on an adult site, so its name never leaves here.
+            let askable = covered.filter { !adult.contains($0) }
+            Task { await self?.looked(at: browser, permission: permission, covered: askable) }
         }
     }
 

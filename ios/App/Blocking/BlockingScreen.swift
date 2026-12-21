@@ -159,6 +159,7 @@ final class BlockingStore {
     /// Takes every shield down and turns every schedule off; the apps chosen stay.
     func turnEverythingOff() {
         update { plan in
+            plan.blocksAdult = false
             for group in plan.groups.indices {
                 plan.groups[group].schedule.manual = nil
                 for rule in plan.groups[group].schedule.rules.indices { plan.groups[group].schedule.rules[rule].isOn = false }
@@ -193,9 +194,10 @@ struct BlockingScreen: View {
                             Label("Agregar grupo", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered).tint(.indigo)
+                        AdultCard(store: store)
                         Text("No elijas esta app ni su categoría (Utilidades): aquí están los botones para desbloquear.")
                             .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
-                        if !store.plan.groups.isEmpty, !store.isAnyLocked {
+                        if !store.plan.groups.isEmpty || store.plan.blocksAdult, !store.isAnyLocked {
                             Button("Quitar todos los bloqueos", role: .destructive) { isConfirmingOff = true }
                                 .font(.subheadline).padding(.top, 6)
                         }
@@ -279,6 +281,21 @@ struct BlockingScreen: View {
             }
             .buttonStyle(.borderedProminent).tint(.indigo)
         }
+        .card(padding: 18)
+    }
+}
+
+private struct AdultCard: View {
+    let store: BlockingStore
+
+    var body: some View {
+        Toggle(isOn: Binding { store.plan.blocksAdult } set: { isOn in store.update { $0.blocksAdult = isOn } }) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Sitios para adultos").font(.headline)
+                Text("A toda hora, con el filtro de Apple. También quita la navegación privada de Safari.").font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .tint(.indigo)
         .card(padding: 18)
     }
 }

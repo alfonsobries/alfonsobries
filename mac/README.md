@@ -58,6 +58,12 @@ time ends.
 
 Schedules are the ones the iPhone uses: `ios/App/Blocking/BlockSchedule.swift`.
 
+## Adult sites
+
+"Sitios para adultos" is apart from the groups and always on. The Mac downloads HaGeZi's NSFW list
+every eight hours, from GitHub or its mirror, and keeps the last good copy when it fails. Nobody can be
+asked for time on those sites. The iPhone uses Apple's own filter.
+
 ## Loading groups
 
 ```sh
