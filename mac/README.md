@@ -20,6 +20,19 @@ takes the password from the companion's own settings.
 
 The logic of each area is the iPhone's, listed in `project.yml`; the views are the Mac's own.
 
+## The gym
+
+A notice in the morning, a warning before the time, and then every display covered until its time
+ends and what was done is answered. The Mac stays awake, so what runs behind goes on. Cancelling
+costs more the closer it is: one click in the morning, a typed sentence after the warnings, a long
+typed text once covered. `--desbloquear` also stops covering this Mac.
+
+Photos go in `~/Library/Application Support/com.alfonsobries.mac/Fotos`, and only a button opens them.
+
+It is off on each Mac until "Cubrir esta Mac" is turned on. The schedule, the phrases and the history
+come from `routines/gimnasio` in the API. The rules are in `ios/App/Routine`, and another routine only
+needs its own name and settings.
+
 ## Asking for time
 
 After something is covered or closed, the panel offers to ask the other parent for time on it. Only

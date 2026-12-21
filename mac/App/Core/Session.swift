@@ -10,6 +10,7 @@ final class Session {
         let climate: ClimateStore
         let vpn: VPNStore
         let translator: TranslatorStore
+        let gym: RoutineStore
     }
 
     private(set) var person: Person?
@@ -53,7 +54,10 @@ final class Session {
         self.api = api
         self.person = person
         let cache = "\(person.id)"
-        home = Home(climate: ClimateStore(api: api, cache: DiskCache(name: cache)), vpn: VPNStore(), translator: TranslatorStore(api: api, cacheName: cache))
+        home = Home(
+            climate: ClimateStore(api: api, cache: DiskCache(name: cache)), vpn: VPNStore(), translator: TranslatorStore(api: api, cacheName: cache),
+            gym: RoutineStore(name: "gimnasio", standard: .gym, api: api, cache: DiskCache(name: cache))
+        )
     }
 }
 

@@ -10,7 +10,15 @@ enum Main {
     }
 }
 
+/// Nothing quits the app while the screens are covered.
+private final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
+        GymGuard.shared.isCovering ? .terminateCancel : .terminateNow
+    }
+}
+
 struct AlfonsoMacApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var blocking: BlockGuard
 
     init() {
@@ -19,6 +27,7 @@ struct AlfonsoMacApp: App {
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
             blocking.start()
             Session.shared.restore()
+            GymGuard.shared.start()
         }
         _blocking = State(initialValue: blocking)
     }
