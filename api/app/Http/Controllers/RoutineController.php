@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Routine;
 use App\Models\RoutineDay;
+use App\Notifications\RoutineChangedNotification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -76,6 +77,11 @@ class RoutineController extends Controller
 
             return $record;
         });
+
+        // What moves or ends the pause of the phone's apps.
+        if ($stored->wasRecentlyCreated || $stored->wasChanged(['start_minutes', 'outcome'])) {
+            $request->user()->notify(new RoutineChangedNotification);
+        }
 
         return response()->json(['data' => $stored->toPayload()]);
     }

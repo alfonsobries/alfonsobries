@@ -3,9 +3,12 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Notifications\RoutineChangedNotification;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 
 beforeEach(function (): void {
+    Notification::fake();
     $this->alfonso = User::factory()->create(['family_member' => 'alfonso']);
     $this->saida = User::factory()->create(['family_member' => 'saida']);
     $this->settings = ['weekdays' => [0, 1, 2, 3], 'morning' => 540, 'start' => 770, 'length' => 40, 'warnings' => [20, 10], 'phrases' => ['Una frase'], 'emergency' => 'Un texto'];
@@ -49,4 +52,18 @@ it('belongs to each parent', function (): void {
     $this->actingAs($this->alfonso)->putJson(route('api.routines.update', 'gimnasio'), $this->settings)->assertOk();
     $this->actingAs($this->saida)->getJson(route('api.routines.show', 'gimnasio'))->assertJsonPath('data.settings', null);
     $this->actingAs(User::factory()->create())->getJson(route('api.routines.show', 'gimnasio'))->assertForbidden();
+});
+
+it('wakes the phone when a day is moved or answered', function (): void {
+    $url = route('api.routines.days.update', ['gimnasio', '2026-12-21']);
+    $this->actingAs($this->alfonso)->putJson($url, ['is_seen' => true])->assertOk();
+    $this->actingAs($this->alfonso)->putJson($url, ['is_seen' => true])->assertOk();
+    Notification::assertSentToTimes($this->alfonso, RoutineChangedNotification::class, 1);
+
+    $this->actingAs($this->alfonso)->putJson($url, ['is_seen' => true, 'outcome' => 'exercise'])->assertOk();
+    $this->actingAs($this->alfonso)->putJson($url, ['is_seen' => true, 'outcome' => 'exercise'])->assertOk();
+    Notification::assertSentToTimes($this->alfonso, RoutineChangedNotification::class, 2);
+    Notification::assertNotSentTo($this->saida, RoutineChangedNotification::class);
+
+    expect((new RoutineChangedNotification)->toApns($this->alfonso)->toPayload())->toBe(['aps' => ['content-available' => 1]]);
 });

@@ -35,8 +35,9 @@ class ApnsClient
         return Http::withToken($this->token(), 'bearer')
             ->withHeaders([
                 'apns-topic' => (string) config('services.apple.client_id'),
-                'apns-push-type' => 'alert',
-                'apns-priority' => '10',
+                // Apple refuses a silent push sent as urgent.
+                'apns-push-type' => $message->isSilent() ? 'background' : 'alert',
+                'apns-priority' => $message->isSilent() ? '5' : '10',
             ])
             ->withOptions(['version' => 2.0])
             ->timeout(15)
