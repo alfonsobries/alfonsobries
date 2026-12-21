@@ -39,13 +39,15 @@ class UnlockRequestController extends Controller
 
     /**
      * Asks the other parent. Asking again for the same app while the first
-     * request still waits returns that one instead of notifying twice.
+     * request still waits returns that one, and only notifies again when the
+     * time asked for changed.
      */
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'group' => ['required', 'string', 'max:80'],
             'app' => ['nullable', 'string', 'max:80'],
+            'minutes' => ['nullable', 'integer', 'min:1', 'max:'.self::MAX_MINUTES],
         ]);
 
         $user = $request->user();
@@ -60,7 +62,14 @@ class UnlockRequestController extends Controller
             ->where('app_name', $validated['app'] ?? null)
             ->first();
 
+        $minutes = isset($validated['minutes']) ? (int) $validated['minutes'] : null;
+
         if ($existing !== null) {
+            if ($minutes !== null && $minutes !== $existing->minutes) {
+                $existing->update(['minutes' => $minutes]);
+                $approver->notify(new UnlockRequestedNotification($existing));
+            }
+
             return response()->json(['data' => $existing->load('requester')->toPayload()]);
         }
 
@@ -69,6 +78,7 @@ class UnlockRequestController extends Controller
             'approver_id' => $approver->id,
             'group_name' => $validated['group'],
             'app_name' => $validated['app'] ?? null,
+            'minutes' => $minutes,
             'status' => UnlockRequest::PENDING,
             'expires_at' => now()->addMinutes(UnlockRequest::MINUTES_TO_ANSWER),
         ]);

@@ -10,6 +10,7 @@ struct BlockingCard: View {
                 FreeButton(blocking: blocking)
             }
             UnseenBrowsers(blocking: blocking)
+            AskRows(blocking: blocking)
         }
         .panelCard()
     }
@@ -48,6 +49,36 @@ private struct UnseenBrowsers: View {
     }
 }
 
+/// The requests in course and the way to make one, for what was just paused.
+private struct AskRows: View {
+    @Bindable var blocking: BlockGuard
+
+    var body: some View {
+        let asks = blocking.asks
+        ForEach(asks.live(at: blocking.now)) { ask in
+            Label(text(ask), systemImage: ask.status == .pending ? "hourglass" : "lock.open").font(.subheadline).foregroundStyle(.secondary)
+        }
+        if asks.canAsk, let about = blocking.lastPaused, !blocking.blockedGroups.isEmpty, !asks.live(at: blocking.now).contains(where: { $0.about == about }) {
+            HStack {
+                Text(about.name).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                Menu("Pedirle a \(asks.partner)") {
+                    ForEach([15, 30, 60, 120], id: \.self) { minutes in
+                        Button(BlockText.duration(minutes)) { Task { await asks.ask(for: about, minutes: minutes) } }
+                    }
+                }
+                .fixedSize().disabled(asks.isSending)
+            }
+        }
+        if let problem = asks.problem { ProblemNote(text: problem) { asks.problem = nil } }
+    }
+
+    private func text(_ ask: Asks.Ask) -> String {
+        if let until = ask.until { return "\(ask.about.name), libre hasta \(BlockText.when(until, now: blocking.now))" }
+        return "Esperando a \(blocking.asks.partner): \(ask.about.name), \(BlockText.duration(ask.minutes))"
+    }
+}
+
 struct BlockingPage: View {
     @Bindable var blocking: BlockGuard
     let back: () -> Void
@@ -56,6 +87,7 @@ struct BlockingPage: View {
     var body: some View {
         PageHeader(title: "Bloqueo", back: back) { FreeButton(blocking: blocking) }
         UnseenBrowsers(blocking: blocking)
+        AskRows(blocking: blocking)
         VStack(spacing: 8) {
             if blocking.plan.groups.isEmpty { Text("Aún no hay nada que bloquear.").foregroundStyle(.secondary) }
             ForEach(blocking.plan.groups) { group in

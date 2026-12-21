@@ -35,7 +35,7 @@ final class BlockAction: ShieldActionDelegate {
             let seen = ShieldMemory.lookup(application: application, domain: domain)
             let group = seen?.group ?? Blocking.load().group(for: application, domain: domain)?.name ?? "Bloqueo"
             do {
-                _ = try await Unlocks.request(group: group, name: seen?.name, application: application, domain: domain)
+                _ = try await Unlocks.request(group: group, name: seen?.name, application: application, domain: domain, minutes: Unlocks.shieldMinutes)
             } catch {
                 await tellToOpenTheApp()
             }

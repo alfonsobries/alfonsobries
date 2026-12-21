@@ -20,6 +20,12 @@ takes the password from the companion's own settings.
 
 The logic of each area is the iPhone's, listed in `project.yml`; the views are the Mac's own.
 
+## Asking for time
+
+After something is covered or closed, the panel offers to ask the other parent for time on it. Only
+its name and the time travel. An approved request frees that one site or app on this Mac until its
+time ends.
+
 ## How it blocks
 
 - **Sites**: it asks each open browser for the address of its tabs, every second for the one in

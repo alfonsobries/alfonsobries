@@ -45,6 +45,31 @@ it('does not notify twice while the same request waits', function () {
     Notification::assertSentToTimes($this->saida, UnlockRequestedNotification::class, 1);
 });
 
+it('says how long is asked for', function (int $minutes, string $title) {
+    $this->actingAs($this->alfonso)
+        ->postJson(route('api.unlock-requests.store'), ['group' => 'Mac', 'app' => 'example.com', 'minutes' => $minutes])
+        ->assertCreated()
+        ->assertJsonPath('data.minutes', $minutes);
+
+    Notification::assertSentTo($this->saida, UnlockRequestedNotification::class, fn ($notification) => $notification->toApns($this->saida)->title === $title);
+})->with([
+    [15, 'Alfonso pide usar example.com por 15 minutos'],
+    [60, 'Alfonso pide usar example.com por 1 hora'],
+]);
+
+it('updates the waiting request when the time asked for changes', function () {
+    $ask = fn (?int $minutes) => $this->actingAs($this->alfonso)
+        ->postJson(route('api.unlock-requests.store'), ['group' => 'Mac', 'app' => 'example.com', 'minutes' => $minutes])->json('data');
+
+    $first = $ask(15);
+    $ask(15);
+    $ask(null);
+    Notification::assertSentToTimes($this->saida, UnlockRequestedNotification::class, 1);
+
+    expect($ask(30))->toMatchArray(['id' => $first['id'], 'minutes' => 30]);
+    Notification::assertSentToTimes($this->saida, UnlockRequestedNotification::class, 2);
+});
+
 it('frees the app for the minutes given and wakes the asking phone', function () {
     $unlock = UnlockRequest::factory()->for($this->alfonso, 'requester')->for($this->saida, 'approver')->create();
 

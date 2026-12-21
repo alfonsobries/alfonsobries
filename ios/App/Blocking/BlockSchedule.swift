@@ -203,6 +203,12 @@ nonisolated enum BlockText {
         }
     }
 
+    /// "15 minutos", "2 horas".
+    static func duration(_ minutes: Int) -> String {
+        guard minutes >= 60, minutes % 60 == 0 else { return minutes == 1 ? "1 minuto" : "\(minutes) minutos" }
+        return minutes == 60 ? "1 hora" : "\(minutes / 60) horas"
+    }
+
     static func describe(_ pause: BlockSchedule.Break) -> String {
         "\(time(pause.start)), \(pause.length) min"
     }

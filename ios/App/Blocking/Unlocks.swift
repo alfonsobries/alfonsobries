@@ -39,7 +39,17 @@ nonisolated enum Unlocks {
         let until: Date?
     }
 
+    private struct Body: Encodable {
+        let group: String
+        let app: String?
+        let minutes: Int
+    }
+
     enum Failure: Error { case signedOut, refused(String) }
+
+    /// What can be asked for, and what a shield asks for: it has no room to choose.
+    static let choices = [15, 30, 60, 120]
+    static let shieldMinutes = 15
 
     private static let key = "blocking-asks"
 
@@ -74,9 +84,8 @@ nonisolated enum Unlocks {
     // MARK: - API
 
     /// Asks the other parent, and remembers the app under the request's id.
-    static func request(group: String, name: String?, application: ApplicationToken?, domain: WebDomainToken?, wholeGroup: UUID? = nil) async throws -> Ask {
-        let body: [String: String?] = ["group": group, "app": name]
-        let remote = try await call("POST", "unlock-requests", body: body)
+    static func request(group: String, name: String?, application: ApplicationToken?, domain: WebDomainToken?, minutes: Int, wholeGroup: UUID? = nil) async throws -> Ask {
+        let remote = try await call("POST", "unlock-requests", body: Body(group: group, app: name, minutes: minutes))
         var asks = load()
         asks.removeAll { $0.id == remote.id }
         let ask = Ask(id: remote.id, application: application, domain: domain, group: wholeGroup, name: name ?? group, askedAt: .now, status: Ask.Status(rawValue: remote.status) ?? .pending, until: remote.until)
@@ -103,7 +112,7 @@ nonisolated enum Unlocks {
         return changed
     }
 
-    private static func call(_ method: String, _ path: String, body: [String: String?]? = nil) async throws -> Remote {
+    private static func call(_ method: String, _ path: String, body: Body? = nil) async throws -> Remote {
         guard let token = Vault.get("api-token") else { throw Failure.signedOut }
         var request = URLRequest(url: Config.apiURL.appending(path: path), timeoutInterval: 12)
         request.httpMethod = method
@@ -112,7 +121,7 @@ nonisolated enum Unlocks {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONSerialization.data(withJSONObject: body.mapValues { $0 ?? NSNull() as Any })
+            request.httpBody = try JSONEncoder().encode(body)
         }
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let status = (response as? HTTPURLResponse)?.statusCode, (200 ..< 300).contains(status) else {

@@ -7,6 +7,7 @@ namespace App\Notifications;
 use App\Models\UnlockRequest;
 use App\Notifications\Apns\ApnsChannel;
 use App\Notifications\Apns\ApnsMessage;
+use App\Notifications\Concerns\SaysMinutes;
 use Illuminate\Notifications\Notification;
 
 /**
@@ -15,6 +16,8 @@ use Illuminate\Notifications\Notification;
  */
 class UnlockAnsweredNotification extends Notification
 {
+    use SaysMinutes;
+
     /** The language the household reads notifications in. */
     private const LOCALE = 'es';
 
@@ -51,8 +54,6 @@ class UnlockAnsweredNotification extends Notification
     {
         $minutes = (int) round(($this->unlock->answered_at ?? now())->diffInMinutes($this->unlock->until));
 
-        return $minutes >= 60 && $minutes % 60 === 0
-            ? trans_choice('blocking.hours', intdiv($minutes, 60), ['count' => intdiv($minutes, 60)], self::LOCALE)
-            : trans_choice('blocking.minutes', $minutes, ['count' => $minutes], self::LOCALE);
+        return $this->duration($minutes, self::LOCALE);
     }
 }

@@ -5,12 +5,15 @@ nonisolated struct UnlockRequest: Codable, Identifiable, Equatable, Sendable {
     let id: Int
     let group: String
     let app: String?
+    /// The time asked for.
+    let minutes: Int?
     let status: String
     let requester: String
     let until: Date?
     let expiresAt: Date
 
     var subject: String { app ?? group }
+    var question: String { "\(requester) pide usar \(subject)" + (minutes.map { " por \(BlockText.duration($0))" } ?? "") }
 }
 
 /// Requests waiting for this parent's answer, for the Resumen page.
@@ -41,7 +44,7 @@ struct UnlockInboxCard: View {
                 ForEach(inbox.waiting) { request in
                     Button { router.unlockRequestID = request.id } label: {
                         HStack {
-                            Text("\(request.requester) pide usar \(request.subject)").foregroundStyle(.primary)
+                            Text(request.question).foregroundStyle(.primary)
                             Spacer()
                             Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.tertiary)
                         }
@@ -66,24 +69,25 @@ struct UnlockAnswerSheet: View {
     @State private var isSending = false
     @Environment(\.dismiss) private var dismiss
 
-    private static let choices: [(String, Int)] = [("15 minutos", 15), ("30 minutos", 30), ("1 hora", 60), ("2 horas", 120)]
-
     var body: some View {
         NavigationStack {
             VStack(spacing: 18) {
                 if let request {
                     VStack(spacing: 8) {
                         Image(systemName: "hourglass").font(.largeTitle).foregroundStyle(.indigo)
-                        Text("\(request.requester) pide usar \(request.subject)").font(.title3.weight(.semibold)).multilineTextAlignment(.center)
+                        Text(request.question).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
                         Text(detail(request)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }
                     .padding(.top, 8)
                     if request.status == "pending" {
                         VStack(spacing: 10) {
-                            ForEach(Self.choices, id: \.1) { label, minutes in
-                                choice(label) { await answer(minutes) }
+                            if let asked = request.minutes {
+                                choice("Sí, \(BlockText.duration(asked))", isMain: true) { await answer(asked) }
                             }
-                            choice("Resto del día") { await answer(minutesToMidnight) }
+                            ForEach(Unlocks.choices.filter { $0 != request.minutes }, id: \.self) { minutes in
+                                choice(BlockText.duration(minutes), isMain: request.minutes == nil) { await answer(minutes) }
+                            }
+                            choice("Resto del día", isMain: request.minutes == nil) { await answer(minutesToMidnight) }
                             Button(role: .destructive) { Task { await answer(0) } } label: {
                                 Text("No").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
                             }
@@ -105,11 +109,12 @@ struct UnlockAnswerSheet: View {
         .task { await load() }
     }
 
-    private func choice(_ label: String, action: @escaping () async -> Void) -> some View {
-        Button { Task { await action() } } label: {
+    @ViewBuilder private func choice(_ label: String, isMain: Bool, action: @escaping () async -> Void) -> some View {
+        let button = Button { Task { await action() } } label: {
             Text(label).font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
         }
-        .buttonStyle(.borderedProminent).tint(.indigo)
+        .tint(.indigo)
+        if isMain { button.buttonStyle(.borderedProminent) } else { button.buttonStyle(.bordered) }
     }
 
     private func detail(_ request: UnlockRequest) -> String {

@@ -77,11 +77,11 @@ final class BlockingStore {
     }
 
     /// Asks the other parent for time on a whole group, when the shield couldn't.
-    func ask(for group: BlockGroup) async {
+    func ask(for group: BlockGroup, minutes: Int) async {
         do {
-            _ = try await Unlocks.request(group: group.name, name: nil, application: nil, domain: nil, wholeGroup: group.id)
+            _ = try await Unlocks.request(group: group.name, name: nil, application: nil, domain: nil, minutes: minutes, wholeGroup: group.id)
             asks = Unlocks.load()
-            notice = "Le pediste tiempo a \(Unlocks.partnerName) para \(group.name). Te aviso cuando responda."
+            notice = "Le pediste \(BlockText.duration(minutes)) a \(Unlocks.partnerName) para \(group.name). Te aviso cuando responda."
         } catch let Unlocks.Failure.refused(message) {
             problem = message
         } catch {
@@ -343,10 +343,13 @@ private struct GroupCard: View {
             if hasApps {
                 HStack(spacing: 10) {
                     if blocked {
-                        Button { Task { await store.ask(for: group) } } label: {
+                        Menu {
+                            ForEach(Unlocks.choices, id: \.self) { minutes in
+                                Button(BlockText.duration(minutes)) { Task { await store.ask(for: group, minutes: minutes) } }
+                            }
+                        } label: {
                             pill("Pedirle a \(Unlocks.partnerName)", systemImage: "person.badge.clock", prominent: true)
                         }
-                        .buttonStyle(.plain)
                     } else {
                         Menu {
                             Button("30 minutos") { store.block(group, for: 30 * 60) }

@@ -43,17 +43,20 @@ nonisolated struct Browser: Hashable, Sendable {
         }
     }
 
-    /// Puts `page` over every tab showing one of the sites. Returns how many.
-    func cover(_ sites: Set<String>, with page: String) throws -> Int {
-        var covered = 0
+    /// Puts `page` over every tab showing one of the sites that isn't free.
+    /// Returns the sites it covered.
+    func cover(_ sites: Set<String>, except free: Set<String>, with page: String) throws -> [String] {
+        func paused(_ address: String?) -> String? { Sites.paused(address ?? "", in: sites, except: free) }
+
+        var covered: [String] = []
         for window in try list(property("ID  ", of: every("cwin"))) {
             let window = object("cwin", form: "ID  ", window, in: nil)
             // Some windows, like Safari's settings, have no tabs.
             guard let addresses = try? list(property(addressCode, of: every(tabCode, in: window))) else { continue }
-            guard addresses.contains(where: { Sites.match($0.stringValue ?? "", in: sites) != nil }) else { continue }
+            guard addresses.contains(where: { paused($0.stringValue) != nil }) else { continue }
             let ids = kind == .chromium ? try list(property("ID  ", of: every(tabCode, in: window))) : []
 
-            for (index, address) in addresses.enumerated() where Sites.match(address.stringValue ?? "", in: sites) != nil {
+            for (index, address) in addresses.enumerated() where paused(address.stringValue) != nil {
                 let tab: NSAppleEventDescriptor
                 if kind == .chromium {
                     guard index < ids.count else { continue }
@@ -62,9 +65,9 @@ nonisolated struct Browser: Hashable, Sendable {
                     tab = object(tabCode, form: "indx", NSAppleEventDescriptor(int32: Int32(index + 1)), in: window)
                 }
                 // Tabs may have moved since the list was read.
-                guard let now = try? send("getd", property(addressCode, of: tab))?.stringValue, Sites.match(now, in: sites) != nil else { continue }
+                guard let now = try? send("getd", property(addressCode, of: tab))?.stringValue, let site = paused(now) else { continue }
                 _ = try send("setd", property(addressCode, of: tab), value: NSAppleEventDescriptor(string: page))
-                covered += 1
+                covered.append(site)
             }
         }
         return covered
