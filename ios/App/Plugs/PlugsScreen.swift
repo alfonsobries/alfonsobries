@@ -137,13 +137,18 @@ private struct PlugScreen: View {
                         power(plug, now: context.date)
                         timer(plug, now: context.date)
                         rules(plug)
-                        Toggle(isOn: Binding { plug.offWhenAway } set: { on in Task { await store.setOffWhenAway(id, on) } }) {
-                            VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack {
                                 Text("Apagar al salir").font(.headline)
-                                Text("Cuando no queda nadie se apaga, y al llegar alguien vuelve a prenderse si estaba prendido.").font(.subheadline).foregroundStyle(.secondary)
+                                Spacer()
+                                Picker("Apagar al salir", selection: Binding { plug.leaving } set: { leaving in Task { await store.setLeaving(id, leaving) } }) {
+                                    ForEach(Plug.Leaving.allCases, id: \.self) { Text($0.name).tag($0) }
+                                }
+                                .labelsHidden().tint(.orange)
                             }
+                            Text(plug.leaving.detail).font(.subheadline).foregroundStyle(.secondary)
                         }
-                        .tint(.orange).card(padding: 18)
+                        .frame(maxWidth: .infinity, alignment: .leading).card(padding: 18)
                         icons(plug)
                     }
                     .padding(.horizontal, 16).padding(.bottom, 24)

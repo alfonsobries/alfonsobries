@@ -130,14 +130,18 @@ struct PlugPage: View {
             .panelCard()
             timer(plug)
             rules(plug)
-            Toggle(isOn: Binding { plug.offWhenAway } set: { on in Task { await store.setOffWhenAway(id, on) } }) {
-                VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
                     Text("Apagar al salir")
-                    Text("Cuando no queda nadie en casa.").font(.subheadline).foregroundStyle(.secondary)
+                    Spacer()
+                    Picker("Apagar al salir", selection: Binding { plug.leaving } set: { leaving in Task { await store.setLeaving(id, leaving) } }) {
+                        ForEach(Plug.Leaving.allCases, id: \.self) { Text($0.name).tag($0) }
+                    }
+                    .labelsHidden().fixedSize()
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(plug.leaving.detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            .toggleStyle(.switch).controlSize(.small).panelCard()
+            .panelCard()
             if let problem = store.problem { ProblemNote(text: problem) { store.problem = nil } }
         } else {
             PageHeader(title: "Conectores", back: back) {}

@@ -84,6 +84,11 @@ private final class PlugServer: URLProtocol {
         #expect(rule.next(on: true, after: at(22, 0), calendar: calendar)?.at == at(28, 18))
     }
 
+    @Test(arguments: [(false, nil, Plug.Leaving.nobody), (true, nil, .everyone), (true, "alfonso", .alfonso), (true, "saida", .saida), (false, "alfonso", .nobody)] as [(Bool, String?, Plug.Leaving)])
+    func knowsWhoseLeavingCounts(isOn: Bool, member: String?, leaving: Plug.Leaving) {
+        #expect(Plug(id: "", name: "", online: true, isOn: true, offWhenAway: isOn, awayMember: member, rules: []).leaving == leaving)
+    }
+
     @Test func everyIconExists() {
         for icon in PlugLabel.icons { #expect(UIImage(systemName: icon) != nil, "\(icon)") }
     }

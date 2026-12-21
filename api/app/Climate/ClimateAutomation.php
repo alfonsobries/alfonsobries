@@ -177,6 +177,27 @@ class ClimateAutomation
         return $this->everyoneAway() && ! $this->lastDeparture()?->gt(now()->subMinutes(self::GRACE_MINUTES));
     }
 
+    /** One parent is out, or everyone when no parent is named. */
+    public function isAway(?string $member): bool
+    {
+        return $member === null ? $this->everyoneAway() : $this->parent($member)?->presence === Presence::Away;
+    }
+
+    /** The same, for long enough to act on it. */
+    public function hasLeft(?string $member): bool
+    {
+        if ($member === null) {
+            return $this->isHouseEmpty();
+        }
+
+        return $this->isAway($member) && ! $this->parent($member)?->presence_changed_at?->gt(now()->subMinutes(self::GRACE_MINUTES));
+    }
+
+    private function parent(string $member): ?User
+    {
+        return $this->parents()->firstWhere('family_member', $member);
+    }
+
     private function restore(?User $arrived): void
     {
         $settings = $this->settings();

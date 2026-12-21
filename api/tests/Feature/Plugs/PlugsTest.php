@@ -240,3 +240,58 @@ it('switches off what was on when everyone leaves, and back on when somebody ret
     $this->artisan('plugs:run');
     expect($tuya->commands)->toHaveCount(2)->and($tuya->commands[1])->toMatchArray(['device' => 'lamp1', 'value' => true]);
 });
+
+it('switches off when the chosen parent leaves, whoever stays home', function (): void {
+    $tuya = FakeTuya::install(['lamp1' => FakeTuya::plug('Lámpara', on: true)]);
+    $this->actingAs($this->alfonso);
+    $this->patchJson(route('api.plugs.update', LAMP), ['off_when_away' => true, 'away_member' => 'somebody'])->assertUnprocessable();
+    $this->patchJson(route('api.plugs.update', LAMP), ['off_when_away' => true, 'away_member' => 'alfonso'])->assertOk()->assertJsonPath('data.away_member', 'alfonso');
+
+    $this->saida->forceFill(['presence' => Presence::Away, 'presence_changed_at' => now()->subHour()])->save();
+    $this->artisan('plugs:run');
+    expect($tuya->commands)->toBe([]);
+
+    $this->saida->forceFill(['presence' => Presence::Home])->save();
+    $this->alfonso->forceFill(['presence' => Presence::Away, 'presence_changed_at' => now()])->save();
+    $this->artisan('plugs:run');
+    expect($tuya->commands)->toBe([]);
+
+    $this->travel(6)->minutes();
+    $this->artisan('plugs:run');
+    $this->artisan('plugs:run');
+    expect(array_column($tuya->commands, 'value'))->toBe([false]);
+
+    $this->alfonso->forceFill(['presence' => Presence::Home, 'presence_changed_at' => now()])->save();
+    $this->artisan('plugs:run');
+    $this->artisan('plugs:run');
+    expect(array_column($tuya->commands, 'value'))->toBe([false, true]);
+});
+
+it('keeps its hours for the return of who it follows', function (): void {
+    $tuya = FakeTuya::install(['lamp1' => FakeTuya::plug('Lámpara')]);
+    PlugSetting::query()->create(['plug' => LAMP, 'off_when_away' => true, 'away_member' => 'alfonso']);
+    rule(['off_minute' => 20 * 60]);
+    $moves = function (Presence $presence): void {
+        $this->alfonso->forceFill(['presence' => $presence, 'presence_changed_at' => now()->subMinutes(10)])->save();
+        $this->artisan('plugs:run');
+    };
+
+    // Out at 18:00, when it had to come on; back at 19:00.
+    $moves(Presence::Away);
+    $this->travel(2)->minutes();
+    $this->artisan('plugs:run');
+    expect($tuya->commands)->toBe([]);
+    $this->travel(1)->hours();
+    $moves(Presence::Home);
+    expect(array_column($tuya->commands, 'value'))->toBe([true]);
+
+    // Out again at 19:30 and back at 21:00, when its hours are over.
+    $this->travel(30)->minutes();
+    $moves(Presence::Away);
+    $this->travel(30)->minutes();
+    $this->artisan('plugs:run');
+    $this->travel(1)->hours();
+    $moves(Presence::Home);
+    expect(array_filter(array_column($tuya->commands, 'value')))->toHaveCount(1)
+        ->and(PlugSetting::query()->sole()->away_state)->toBeNull();
+});

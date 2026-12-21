@@ -13,8 +13,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 /**
- * Switches the plugs at their hours, when their timer ends, and when nobody is
- * home. Each change is made once, so a plug switched by hand stays that way
+ * Switches the plugs at their hours, when their timer ends, and when somebody
+ * leaves home. Each change is made once, so a plug switched by hand stays that way
  * until the next one. One that can't be reached is tried again every minute.
  */
 class PlugAutomation
@@ -51,7 +51,7 @@ class PlugAutomation
             $edge = $edges->sortBy(fn (array $edge): array => [$edge['at']->getTimestamp(), $edge['on']])->last();
             $isKeptOn = ! $edge['on'] && $rules->contains(fn (PlugRule $rule): bool => $rule->plug === $plug && $rule->covers($now));
 
-            if ($isKeptOn || $this->attempt((string) $plug, $edge['on'], $edge['at'], $now)) {
+            if ($isKeptOn || $this->waitsForReturn((string) $plug, $edge['on']) || $this->attempt((string) $plug, $edge['on'], $edge['at'], $now)) {
                 $edges->each(fn (array $edge) => $edge['rule']->update(['handled_at' => $edge['at']]));
             }
         }
@@ -62,6 +62,10 @@ class PlugAutomation
         foreach (PlugSetting::query()->where('timer_at', '<=', $now)->get() as $setting) {
             $at = $setting->timer_at;
 
+            if ($at !== null && ! $setting->timer_on) {
+                $this->waitsForReturn($setting->plug, false);
+            }
+
             if ($at !== null && $this->attempt($setting->plug, (bool) $setting->timer_on, $at, $now)) {
                 // Somebody may have set another one meanwhile.
                 PlugSetting::query()->whereKey($setting->plug)->where('timer_at', $at)->update(['timer_at' => null, 'timer_on' => null]);
@@ -71,19 +75,19 @@ class PlugAutomation
 
     private function followPresence(): void
     {
-        $settings = PlugSetting::query()->where('off_when_away', true)->get();
-        $isEmpty = $settings->isNotEmpty() && $this->presence->isHouseEmpty();
-        $pending = $settings->filter(fn (PlugSetting $setting): bool => $isEmpty ? $setting->away_state === null : $setting->away_state !== null);
+        $isOn = null;
 
-        if ($pending->isEmpty() || (! $isEmpty && $this->presence->everyoneAway())) {
-            return;
-        }
+        foreach (PlugSetting::query()->where('off_when_away', true)->get() as $setting) {
+            $isLeaving = $setting->away_state === null && $this->presence->hasLeft($setting->away_member);
+            $isBack = $setting->away_state !== null && ! $this->presence->isAway($setting->away_member);
 
-        $isOn = $isEmpty ? array_column($this->plugs->all(), 'is_on', 'id') : [];
+            if (! $isLeaving && ! $isBack) {
+                continue;
+            }
 
-        foreach ($pending as $setting) {
             try {
-                if ($isEmpty) {
+                if ($isLeaving) {
+                    $isOn ??= array_column($this->plugs->all(), 'is_on', 'id');
                     $wasOn = $isOn[$setting->plug] ?? false;
 
                     if ($wasOn) {
@@ -104,6 +108,18 @@ class PlugAutomation
                 $this->reportUnlessOffline($exception);
             }
         }
+    }
+
+    /**
+     * While the person it follows is out, an hour that switches it on waits for
+     * them, and one that switches it off leaves nothing to switch back on.
+     */
+    private function waitsForReturn(string $plug, bool $on): bool
+    {
+        $isOut = PlugSetting::query()->whereKey($plug)->where('off_when_away', true)->whereNotNull('away_state')
+            ->update(['away_state' => $on ? 'off' : 'idle']) > 0;
+
+        return $isOut && $on;
     }
 
     /** Whether the change is settled: made, or given up on. */

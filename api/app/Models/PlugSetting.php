@@ -13,7 +13,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $plug
  * @property string|null $icon
  * @property bool $off_when_away
- * @property string|null $away_state Null while somebody is home; then "off" if leaving switched it off, or "idle".
+ * @property string|null $away_member The parent whose leaving counts; null waits for everyone to be out.
+ * @property string|null $away_state Null while they are home; then "off" if leaving switched it off, or "idle".
  * @property bool|null $timer_on
  * @property CarbonImmutable|null $timer_at
  */
@@ -26,7 +27,7 @@ class PlugSetting extends Model
     protected $keyType = 'string';
 
     /** @var list<string> */
-    protected $fillable = ['plug', 'icon', 'off_when_away', 'away_state', 'timer_on', 'timer_at'];
+    protected $fillable = ['plug', 'icon', 'off_when_away', 'away_member', 'away_state', 'timer_on', 'timer_at'];
 
     /** @return array<string, string> */
     protected function casts(): array
