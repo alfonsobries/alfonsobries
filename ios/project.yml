@@ -70,7 +70,7 @@ targets:
   AlfonsoBlockMonitor:
     type: app-extension
     platform: iOS
-    sources: [BlockMonitor, App/Blocking/BlockPlan.swift, App/Blocking/Unlocks.swift, App/Core/Vault.swift, App/Core/Config.swift]
+    sources: [BlockMonitor, App/Blocking/BlockPlan.swift, App/Blocking/BlockSchedule.swift, App/Blocking/Unlocks.swift, App/Core/Vault.swift, App/Core/Config.swift]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.app.blockmonitor
@@ -93,7 +93,7 @@ targets:
   AlfonsoBlockShield:
     type: app-extension
     platform: iOS
-    sources: [BlockShield, App/Blocking/BlockPlan.swift, App/Blocking/Unlocks.swift, App/Core/Vault.swift, App/Core/Config.swift]
+    sources: [BlockShield, App/Blocking/BlockPlan.swift, App/Blocking/BlockSchedule.swift, App/Blocking/Unlocks.swift, App/Core/Vault.swift, App/Core/Config.swift]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.app.shield
@@ -116,7 +116,7 @@ targets:
   AlfonsoBlockAction:
     type: app-extension
     platform: iOS
-    sources: [BlockAction, App/Blocking/BlockPlan.swift, App/Blocking/Unlocks.swift, App/Core/Vault.swift, App/Core/Config.swift]
+    sources: [BlockAction, App/Blocking/BlockPlan.swift, App/Blocking/BlockSchedule.swift, App/Blocking/Unlocks.swift, App/Core/Vault.swift, App/Core/Config.swift]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.app.shield-action

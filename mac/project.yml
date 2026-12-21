@@ -1,0 +1,50 @@
+name: AlfonsoMac
+options:
+  bundleIdPrefix: com.alfonsobries
+  deploymentTarget: { macOS: "26.0" }
+  developmentLanguage: es
+  createIntermediateGroups: true
+settings:
+  base:
+    DEVELOPMENT_TEAM: TY2LB9Y7DK
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Manual
+    # Always the same identity: macOS ties the permission over each browser to it.
+    CODE_SIGN_IDENTITY: Developer ID Application
+    ENABLE_HARDENED_RUNTIME: YES
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+targets:
+  AlfonsoMac:
+    type: application
+    platform: macOS
+    sources: [App, ../ios/App/Blocking/BlockSchedule.swift]
+    settings:
+      base:
+        PRODUCT_NAME: Alfonso
+        PRODUCT_MODULE_NAME: AlfonsoMac
+        PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.mac
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Alfonso
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSUIElement: true
+        NSAppleEventsUsageDescription: Ve qué página está abierta para poner en pausa solo los sitios que elegiste.
+    entitlements:
+      path: App/Alfonso.entitlements
+      properties:
+        com.apple.security.automation.apple-events: true
+  AlfonsoMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [Tests]
+    dependencies: [{ target: AlfonsoMac }]
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.mac.tests, TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Alfonso.app/Contents/MacOS/Alfonso" } }
+schemes:
+  AlfonsoMac:
+    build: { targets: { AlfonsoMac: all, AlfonsoMacTests: [test] } }
+    test: { targets: [AlfonsoMacTests] }
