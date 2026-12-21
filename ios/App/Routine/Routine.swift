@@ -86,7 +86,7 @@ nonisolated struct Routine: Codable, Equatable, Sendable {
 
 nonisolated struct RoutineDay: Codable, Equatable, Sendable {
     enum Outcome: String, Codable, CaseIterable, Sendable {
-        case exercise, rest, draw, lieDown, cancelled, emergency
+        case exercise, rest, draw, lieDown, cancelled, emergency, done
 
         /// What can be answered when it ends.
         static let answers: [Outcome] = [.exercise, .rest, .draw, .lieDown]
@@ -99,6 +99,7 @@ nonisolated struct RoutineDay: Codable, Equatable, Sendable {
             case .lieDown: "Recostarme"
             case .cancelled: "Cancelado"
             case .emergency: "Emergencia"
+            case .done: "Listo"
             }
         }
 
@@ -110,6 +111,7 @@ nonisolated struct RoutineDay: Codable, Equatable, Sendable {
             case .lieDown: "bed.double"
             case .cancelled: "xmark.circle"
             case .emergency: "exclamationmark.triangle"
+            case .done: "checkmark"
             }
         }
     }

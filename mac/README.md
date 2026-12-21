@@ -33,6 +33,14 @@ It is off on each Mac until "Cubrir esta Mac" is turned on. The schedule, the ph
 come from `routines/gimnasio` in the API. The rules are in `ios/App/Routine`, and another routine only
 needs its own name and settings.
 
+## The plants
+
+On the days each plant needs water, a notice comes up five minutes before the screens are covered for
+three minutes, with which plants and how much. It can be put off once (5 minutes, 15 minutes or an
+hour) and never skipped: a day the Mac wasn't used moves to the next one. It opens with "Ya las regué".
+It only starts while somebody is using the Mac. "Cubrir esta Mac" turns it on, and the plants come from
+`routines/plantas`.
+
 ## Asking for time
 
 After something is covered or closed, the panel offers to ask the other parent for time on it. Only

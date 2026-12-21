@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The gym: today, the streak, and which apps wait until it is answered.
 struct GymScreen: View {
-    @Bindable var store: RoutineStore
+    @Bindable var store: GymStore
     @State private var phone = GymPhone.shared
     @State private var isPicking = false
     @State private var selection = FamilyActivitySelection()
@@ -133,7 +133,7 @@ struct GymScreen: View {
 }
 
 private struct LeaveSheet: View {
-    let store: RoutineStore
+    let store: GymStore
     let leaving: GymScreen.Leaving
     @State private var typed = ""
     @FocusState private var isTyping: Bool

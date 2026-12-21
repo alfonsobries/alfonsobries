@@ -22,7 +22,7 @@ final class GymGuard {
     @ObservationIgnored private let corner = CornerPanel()
     @ObservationIgnored private var cancelWindow: NSWindow?
 
-    var store: RoutineStore? { Session.shared.home?.gym }
+    var store: GymStore? { Session.shared.home?.gym }
     var isCovering: Bool { shield.isShown }
 
     func start() {
@@ -70,7 +70,7 @@ final class GymGuard {
         show(phase, store)
     }
 
-    private func show(_ phase: Routine.Phase, _ store: RoutineStore?) {
+    private func show(_ phase: Routine.Phase, _ store: GymStore?) {
         let before = self.phase
         if phase != before { self.phase = phase }
 

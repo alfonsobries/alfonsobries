@@ -3,8 +3,8 @@ import Foundation
 /// A routine and its days, the same on every device of this person. Changes
 /// are kept here first and sent when there is a connection.
 @Observable
-final class RoutineStore {
-    private(set) var routine: Routine
+final class RoutineStore<Settings: Codable & Equatable & Sendable> {
+    private(set) var routine: Settings
     private(set) var days: [String: RoutineDay]
     private(set) var stats: RoutineStats
     var problem: String?
@@ -18,17 +18,17 @@ final class RoutineStore {
     private let path: String
 
     nonisolated private struct Kept: Codable {
-        var routine: Routine
+        var routine: Settings
         var days: [String: RoutineDay]
         var unsent: Set<String>
     }
 
     nonisolated private struct Remote: Decodable, Sendable {
-        let settings: Routine?
+        let settings: Settings?
         let days: [RoutineDay]
     }
 
-    init(name: String, standard: Routine, api: API, cache: DiskCache) {
+    init(name: String, standard: Settings, api: API, cache: DiskCache) {
         self.api = api
         self.cache = cache
         path = "routines/\(name)"
@@ -40,7 +40,6 @@ final class RoutineStore {
     }
 
     func today(_ now: Date = .now) -> RoutineDay? { days[Routine.key(now)] }
-    func phase(at now: Date) -> Routine.Phase { routine.phase(at: now, today(now)) }
 
     func refresh() async {
         await send()
@@ -73,24 +72,14 @@ final class RoutineStore {
         }
     }
 
-    func startNow(_ now: Date = .now) {
-        let parts = Routine.calendar().dateComponents([.hour, .minute], from: now)
-        change(now) {
-            $0.startMinutes = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
-            $0.startedAt = now
-            $0.isSeen = true
-        }
-    }
-
-    func save(_ routine: Routine) async {
+    func save(_ routine: Settings) async {
         let before = self.routine
         self.routine = routine
         do {
-            try await api.perform("PUT", path, [
-                "weekdays": .array(routine.weekdays.sorted().map(JSON.int)), "morning": .int(routine.morning), "start": .int(routine.start),
-                "length": .int(routine.length), "warnings": .array(routine.warnings.map(JSON.int)),
-                "phrases": routine.phrases.map { .array($0.map(JSON.string)) } ?? .null, "emergency": JSON(routine.emergency),
-            ])
+            let encoder = JSONEncoder()
+            encoder.keyEncodingStrategy = .convertToSnakeCase
+            let body = try JSONDecoder().decode([String: JSON].self, from: encoder.encode(routine))
+            try await api.perform("PUT", path, body)
             keep()
         } catch {
             self.routine = before
@@ -121,5 +110,20 @@ final class RoutineStore {
         stats = RoutineStats(days, now: .now)
         cache.write(Kept(routine: routine, days: days, unsent: unsent), path)
         changed()
+    }
+}
+
+typealias GymStore = RoutineStore<Routine>
+
+extension RoutineStore where Settings == Routine {
+    func phase(at now: Date) -> Routine.Phase { routine.phase(at: now, today(now)) }
+
+    func startNow(_ now: Date = .now) {
+        let parts = Routine.calendar().dateComponents([.hour, .minute], from: now)
+        change(now) {
+            $0.startMinutes = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+            $0.startedAt = now
+            $0.isSeen = true
+        }
     }
 }

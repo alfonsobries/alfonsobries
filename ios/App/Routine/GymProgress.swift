@@ -9,12 +9,13 @@ extension RoutineDay.Outcome {
         case .lieDown: Color(red: 0.38, green: 0.80, blue: 0.86)
         case .cancelled: .gray
         case .emergency: .orange
+        case .done: .blue
         }
     }
 }
 
 struct GymProgress: View {
-    let store: RoutineStore
+    let store: GymStore
     let now: Date
     @State private var offset = 0
 
@@ -79,7 +80,7 @@ enum GymText {
         routine.emergency ?? "Voy a terminar esta pausa antes de tiempo. Sé que el trabajo puede esperar unos minutos y aun así decido regresar ahora."
     }
 
-    static func today(_ store: RoutineStore, _ now: Date) -> String {
+    static func today(_ store: GymStore, _ now: Date) -> String {
         let day = store.today(now)
         if let outcome = day?.outcome { return "Hoy: \(outcome.label)" }
         if store.phase(at: now).isCovering { return "En pausa" }
@@ -90,21 +91,11 @@ enum GymText {
 
 /// The days, the hour and how long.
 struct GymSchedule: View {
-    let store: RoutineStore
+    let store: GymStore
 
     var body: some View {
         VStack(spacing: 10) {
-            HStack(spacing: 4) {
-                ForEach(Array("LMMJVSD".enumerated()), id: \.offset) { index, letter in
-                    let isOn = store.routine.weekdays.contains(index)
-                    Button { edit { if isOn { $0.weekdays.remove(index) } else { $0.weekdays.insert(index) } } } label: {
-                        Text(String(letter)).font(.callout.weight(.semibold)).foregroundStyle(isOn ? .white : .primary).frame(maxWidth: .infinity, minHeight: Self.height)
-                            .background(isOn ? AnyShapeStyle(.green) : AnyShapeStyle(.quaternary), in: .capsule).contentShape(.capsule)
-                    }
-                    .buttonStyle(.plain).disabled(isOn && store.routine.weekdays.count == 1)
-                    .accessibilityLabel(["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"][index]).accessibilityAddTraits(isOn ? .isSelected : [])
-                }
-            }
+            WeekdayPicker(weekdays: store.routine.weekdays, tint: .green) { days in edit { $0.weekdays = days } }
             HStack {
                 picker("Empieza", store.routine.start, Array(stride(from: 6 * 60, to: 22 * 60, by: 10)), BlockText.time) { value in edit { $0.start = value } }
                 Spacer()
@@ -112,12 +103,6 @@ struct GymSchedule: View {
             }
         }
     }
-
-    #if os(macOS)
-    private static let height: CGFloat = 28
-    #else
-    private static let height: CGFloat = 40
-    #endif
 
     private func picker(_ title: String, _ value: Int, _ options: [Int], _ name: @escaping (Int) -> String, _ choose: @escaping (Int) -> Void) -> some View {
         HStack(spacing: 6) {
@@ -131,4 +116,31 @@ struct GymSchedule: View {
         change(&routine)
         Task { await store.save(routine) }
     }
+}
+
+/// The days of the week as buttons. One always stays on.
+struct WeekdayPicker: View {
+    let weekdays: Set<Int>
+    let tint: Color
+    let change: (Set<Int>) -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(Array("LMMJVSD".enumerated()), id: \.offset) { index, letter in
+                let isOn = weekdays.contains(index)
+                Button { change(weekdays.symmetricDifference([index])) } label: {
+                    Text(String(letter)).font(.callout.weight(.semibold)).foregroundStyle(isOn ? .white : .primary).frame(maxWidth: .infinity, minHeight: Self.height)
+                        .background(isOn ? AnyShapeStyle(tint) : AnyShapeStyle(.quaternary), in: .capsule).contentShape(.capsule)
+                }
+                .buttonStyle(.plain).disabled(isOn && weekdays.count == 1)
+                .accessibilityLabel(["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"][index]).accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+    }
+
+    #if os(macOS)
+    private static let height: CGFloat = 28
+    #else
+    private static let height: CGFloat = 40
+    #endif
 }
