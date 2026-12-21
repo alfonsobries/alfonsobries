@@ -32,6 +32,14 @@ struct SitesTests {
         #expect((Sites.match(address, in: ["example.com"]) != nil) == blocked)
     }
 
+    @Test func freesOnlyWhatWasAskedFor() {
+        let sites: Set = ["example.com", "example.org"]
+        #expect(Sites.paused("https://m.example.com/a", in: sites, except: ["example.com"]) == nil)
+        #expect(Sites.paused("https://example.org/", in: sites, except: ["example.com"]) == "example.org")
+        #expect(Sites.paused("https://example.com/", in: sites, except: ["m.example.com"]) == "example.com")
+        #expect(Sites.paused("https://m.example.com/", in: ["example.com", "m.example.com"], except: ["m.example.com"]) == nil)
+    }
+
     @Test func translatorKeepsHyphens() {
         #expect(Sites.host(of: "https://my--site-example-com.translate.goog/") == "my-site.example.com")
     }

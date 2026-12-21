@@ -7,6 +7,9 @@ final class BlockGuard {
     private(set) var now = Date.now
     /// Browsers that are open and won't let this app see their pages.
     private(set) var unseen: [Browser] = []
+    /// The last thing it covered or closed: what somebody would ask time for.
+    private(set) var lastPaused: Asked?
+    let asks: Asks
     var problem: String?
 
     @ObservationIgnored private let file: PlanFile
@@ -21,8 +24,9 @@ final class BlockGuard {
     /// Apple events block until the browser answers, so each has its own queue.
     @ObservationIgnored private var queues: [Browser: DispatchQueue] = [:]
 
-    init(file: PlanFile = .standard) {
+    init(file: PlanFile = .standard, asks: Asks = Asks()) {
         self.file = file
+        self.asks = asks
         reload()
     }
 
@@ -79,6 +83,7 @@ final class BlockGuard {
         now = .now
         tick += 1
         reload()
+        if tick % 5 == 0, asks.isWaiting(at: now) { Task { await hear() } }
 
         let groups = blockedGroups
         let sites = Set(groups.flatMap(\.sites))
@@ -108,15 +113,17 @@ final class BlockGuard {
         guard busy.insert(browser).inserted else { return }
         let queue = queues[browser] ?? DispatchQueue(label: "browser.\(browser.id)", qos: .userInitiated)
         queues[browser] = queue
+        let free = asks.freeSites(at: now)
         queue.async { [weak self] in
             let permission = browser.permission()
-            if permission == .granted { _ = try? browser.cover(sites, with: page) }
-            Task { await self?.looked(at: browser, permission: permission) }
+            let covered = permission == .granted ? (try? browser.cover(sites, except: free, with: page)) ?? [] : []
+            Task { await self?.looked(at: browser, permission: permission, covered: covered) }
         }
     }
 
-    private func looked(at browser: Browser, permission: Browser.Permission) {
+    private func looked(at browser: Browser, permission: Browser.Permission, covered: [String]) {
         busy.remove(browser)
+        if let site = covered.last { lastPaused = .site(site) }
         if permission == .denied || permission == .notAsked {
             if !unseen.contains(browser) { unseen.append(browser) }
             if permission == .notAsked, asked.insert(browser).inserted { allow(browser) }
@@ -137,6 +144,17 @@ final class BlockGuard {
         }
     }
 
+    /// Says each answer once, even with the panel closed.
+    private func hear() async {
+        for ask in await asks.refresh() {
+            if ask.isFree(at: .now), let until = ask.until {
+                notice.show("\(asks.partner) liberó \(ask.about.name) hasta \(BlockText.when(until))")
+            } else if ask.status == .denied {
+                notice.show("\(asks.partner) dijo que no a \(ask.about.name)")
+            }
+        }
+    }
+
     // MARK: - Apps
 
     /// The Mac can't be used without these.
@@ -146,15 +164,18 @@ final class BlockGuard {
 
     private func closeApps(_ apps: Set<String>, sites: Bool) {
         let running = NSWorkspace.shared.runningApplications
+        let free = asks.freeApps(at: now)
         askedToClose = askedToClose.filter { pid, _ in running.contains { $0.processIdentifier == pid } }
         for app in running {
             guard let id = app.bundleIdentifier, id != Bundle.main.bundleIdentifier, !Self.untouchable.contains(id) else { continue }
-            guard apps.contains(id) || (sites && Browser.closed.contains(id)) else { continue }
+            guard (apps.contains(id) && !free.contains(id)) || (sites && Browser.closed.contains(id)) else { continue }
             // Asked politely, so nothing unsaved is lost, and again if it stays.
             if let asked = askedToClose[app.processIdentifier], now.timeIntervalSince(asked) < 15 { continue }
             askedToClose[app.processIdentifier] = now
             app.terminate()
-            notice.show(app: app.localizedName ?? "Esta app", icon: app.icon)
+            let name = app.localizedName ?? "Esta app"
+            if apps.contains(id) { lastPaused = .app(id: id, name: name) }
+            notice.show("\(name) está en pausa", icon: app.icon)
         }
     }
 }

@@ -46,6 +46,12 @@ nonisolated enum Sites {
         }
     }
 
+    /// The site that keeps an address on pause, unless it was freed.
+    static func paused(_ address: String, in sites: Set<String>, except free: Set<String>) -> String? {
+        guard free.isEmpty || match(address, in: free) == nil else { return nil }
+        return match(address, in: sites)
+    }
+
     static func host(of address: String) -> String? {
         var address = address
         if address.hasPrefix("view-source:") { address.removeFirst("view-source:".count) }

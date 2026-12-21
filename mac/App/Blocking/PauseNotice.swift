@@ -1,13 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// Says, for a few seconds, that the app just opened is on pause.
+/// Says something for a few seconds over everything else.
 final class PauseNotice {
     private var panel: NSPanel?
     private var hide: Task<Void, Never>?
 
-    func show(app: String, icon: NSImage?) {
-        let view = NSHostingView(rootView: PauseNoticeView(app: app, icon: icon))
+    func show(_ text: String, icon: NSImage? = nil) {
+        let view = NSHostingView(rootView: PauseNoticeView(text: text, icon: icon))
         view.setFrameSize(view.fittingSize)
 
         let panel = panel ?? NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -22,7 +22,7 @@ final class PauseNotice {
             panel.setFrameOrigin(NSPoint(x: screen.midX - view.fittingSize.width / 2, y: screen.midY - view.fittingSize.height / 2))
         }
         panel.orderFrontRegardless()
-        NSAccessibility.post(element: panel, notification: .announcementRequested, userInfo: [.announcement: "\(app) está en pausa", .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        NSAccessibility.post(element: panel, notification: .announcementRequested, userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
 
         hide?.cancel()
         hide = Task {
@@ -33,13 +33,13 @@ final class PauseNotice {
 }
 
 private struct PauseNoticeView: View {
-    let app: String
+    let text: String
     let icon: NSImage?
 
     var body: some View {
         VStack(spacing: 14) {
             if let icon { Image(nsImage: icon).resizable().frame(width: 72, height: 72).saturation(0.3) }
-            Text("\(app) está en pausa").font(.title2.weight(.semibold))
+            Text(text).font(.title2.weight(.semibold))
         }
         .padding(.horizontal, 36).padding(.vertical, 28)
         .glassEffect(in: .rect(cornerRadius: 28))
