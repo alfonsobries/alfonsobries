@@ -104,8 +104,9 @@ struct AppsScreen: View {
         .animation(.snappy, value: page)
     }
 
-    /// The VPN goes through Alfonso's Mac, which only pairs with his phone.
-    private var apps: [MiniApp] { MiniApp.allCases.filter { $0 != .vpn || person.member == .alfonso } }
+    /// The VPN goes through Alfonso's Mac, which only pairs with his phone, and
+    /// the gym is his routine.
+    private var apps: [MiniApp] { MiniApp.allCases.filter { ![.vpn, .gym].contains($0) || person.member == .alfonso } }
 
     private func refresh() async {
         async let one: Void = climate.refresh()
@@ -151,6 +152,7 @@ struct AppsScreen: View {
         case .translator: TranslatorScreen(api: api, cacheName: "apps-\(person.id)")
         case .vpn: VPNScreen(store: vpn)
         case .blocking: BlockingScreen()
+        case .gym: if let store = GymPhone.shared.store { GymScreen(store: store) }
         }
     }
 }

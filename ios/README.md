@@ -30,3 +30,9 @@ Debug builds read `API_URL` and `API_TOKEN` from the environment, so a simulator
 ## Presence
 
 The phone reports when it leaves or reaches the house, and the API decides what to do with the air conditioners. Two signals watch for it, a `CLMonitor` zone and significant location changes, because either one can miss a crossing. Both need location access set to Always with precise location.
+
+## The gym
+
+`App/Routine` has the rules the phone and the Mac share. On the phone, the chosen apps get their own
+shield (`GymBlock`) from the start until it is answered on any device; the monitor extension puts it up
+with the app closed, and a silent push takes it down when the answer comes from the Mac.
