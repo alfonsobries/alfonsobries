@@ -67,3 +67,16 @@ it('wakes the phone when a day is moved or answered', function (): void {
 
     expect((new RoutineChangedNotification)->toApns($this->alfonso)->toPayload())->toBe(['aps' => ['content-available' => 1]]);
 });
+
+it('keeps the plants and does not wake the phone for them', function (): void {
+    $plant = ['name' => 'Helecho', 'weekdays' => [0, 3], 'amount' => 500, 'note' => null, 'since' => '2026-12-21'];
+    $settings = ['start' => 600, 'end' => 1080, 'length' => 3, 'plants' => [$plant]];
+
+    $this->actingAs($this->alfonso)->putJson(route('api.routines.update', 'plantas'), $settings)->assertOk();
+    $this->actingAs($this->alfonso)->getJson(route('api.routines.show', 'plantas'))->assertJsonPath('data.settings.plants.0.amount', 500);
+    $this->actingAs($this->alfonso)->putJson(route('api.routines.update', 'plantas'), [...$settings, 'end' => 500, 'plants' => [[...$plant, 'weekdays' => []]]])
+        ->assertJsonValidationErrors(['end', 'plants.0.weekdays']);
+
+    $this->actingAs($this->alfonso)->putJson(route('api.routines.days.update', ['plantas', '2026-12-21']), ['is_seen' => true, 'outcome' => 'done'])->assertOk();
+    Notification::assertNothingSent();
+});

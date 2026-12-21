@@ -15,6 +15,8 @@ use Illuminate\Validation\Rule;
 /** The signed-in parent's routines, the same on each of their devices. */
 class RoutineController extends Controller
 {
+    private const string PLANTS = 'plantas';
+
     public function show(Request $request, string $routine): JsonResponse
     {
         $found = $this->routine($request, $routine);
@@ -27,18 +29,7 @@ class RoutineController extends Controller
 
     public function update(Request $request, string $routine): JsonResponse
     {
-        $settings = $request->validate([
-            'weekdays' => ['required', 'array', 'min:1'],
-            'weekdays.*' => ['integer', 'between:0,6', 'distinct'],
-            'morning' => ['required', 'integer', 'between:0,1439'],
-            'start' => ['required', 'integer', 'between:0,1439'],
-            'length' => ['required', 'integer', 'between:5,240'],
-            'warnings' => ['present', 'array', 'max:5'],
-            'warnings.*' => ['integer', 'between:1,240'],
-            'phrases' => ['nullable', 'array', 'max:100'],
-            'phrases.*' => ['string', 'max:500'],
-            'emergency' => ['nullable', 'string', 'max:2000'],
-        ]);
+        $settings = $request->validate($routine === self::PLANTS ? $this->plantRules() : $this->gymRules());
 
         $this->routine($request, $routine)->update(['settings' => $settings]);
 
@@ -78,8 +69,8 @@ class RoutineController extends Controller
             return $record;
         });
 
-        // What moves or ends the pause of the phone's apps.
-        if ($stored->wasRecentlyCreated || $stored->wasChanged(['start_minutes', 'outcome'])) {
+        // What moves or ends the pause of the phone's apps, which only the gym has.
+        if ($routine !== self::PLANTS && ($stored->wasRecentlyCreated || $stored->wasChanged(['start_minutes', 'outcome']))) {
             $request->user()->notify(new RoutineChangedNotification);
         }
 
@@ -89,5 +80,43 @@ class RoutineController extends Controller
     private function routine(Request $request, string $name): Routine
     {
         return Routine::query()->firstOrCreate(['user_id' => $request->user()->id, 'name' => $name]);
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    private function gymRules(): array
+    {
+        return [
+            'weekdays' => ['required', 'array', 'min:1'],
+            'weekdays.*' => ['integer', 'between:0,6', 'distinct'],
+            'morning' => ['required', 'integer', 'between:0,1439'],
+            'start' => ['required', 'integer', 'between:0,1439'],
+            'length' => ['required', 'integer', 'between:5,240'],
+            'warnings' => ['present', 'array', 'max:5'],
+            'warnings.*' => ['integer', 'between:1,240'],
+            'phrases' => ['nullable', 'array', 'max:100'],
+            'phrases.*' => ['string', 'max:500'],
+            'emergency' => ['nullable', 'string', 'max:2000'],
+        ];
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    private function plantRules(): array
+    {
+        return [
+            'start' => ['required', 'integer', 'between:0,1439'],
+            'end' => ['required', 'integer', 'between:0,1439', 'gt:start'],
+            'length' => ['required', 'integer', 'between:1,30'],
+            'plants' => ['present', 'array', 'max:30'],
+            'plants.*.name' => ['required', 'string', 'max:60'],
+            'plants.*.weekdays' => ['required', 'array', 'min:1'],
+            'plants.*.weekdays.*' => ['integer', 'between:0,6'],
+            'plants.*.amount' => ['required', 'integer', 'between:10,20000'],
+            'plants.*.note' => ['nullable', 'string', 'max:200'],
+            'plants.*.since' => ['required', 'date_format:Y-m-d'],
+        ];
     }
 }
