@@ -44,8 +44,44 @@ nonisolated struct Plug: Codable, Identifiable, Equatable, Sendable {
     var watts: Double?
     var icon: String?
     var offWhenAway: Bool
+    /// The parent whose leaving counts; everyone when missing.
+    var awayMember: String?
     var timer: Timer?
     var rules: [Rule]
+
+    /// Whose leaving switches it off.
+    enum Leaving: Hashable, CaseIterable, Sendable {
+        case nobody, alfonso, saida, everyone
+
+        var member: Person.Member? {
+            switch self {
+            case .alfonso: .alfonso
+            case .saida: .saida
+            case .nobody, .everyone: nil
+            }
+        }
+
+        var name: String {
+            switch self {
+            case .nobody: "No apagar"
+            case .everyone: "Los dos"
+            case .alfonso, .saida: member?.name ?? ""
+            }
+        }
+
+        var detail: String {
+            switch self {
+            case .nobody: "Se queda como esté."
+            case .everyone: "Se apaga cuando no queda nadie, y vuelve a prenderse al llegar alguien si estaba prendido."
+            case .alfonso, .saida: "Se apaga 5 minutos después de que sale \(name), y vuelve a prenderse a su regreso si estaba prendido."
+            }
+        }
+    }
+
+    var leaving: Leaving {
+        guard offWhenAway else { return .nobody }
+        return Leaving.allCases.first { $0.member != nil && $0.member?.rawValue == awayMember } ?? .everyone
+    }
 
     /// What changes next by itself: the timer or an hour that switches it to
     /// the other state.
@@ -147,7 +183,9 @@ final class PlugStore {
     // MARK: - Settings
 
     func setIcon(_ id: String, _ icon: String) async { await update(id, ["icon": .string(icon)]) }
-    func setOffWhenAway(_ id: String, _ on: Bool) async { await update(id, ["off_when_away": .bool(on)]) }
+    func setLeaving(_ id: String, _ leaving: Plug.Leaving) async {
+        await update(id, ["off_when_away": .bool(leaving != .nobody), "away_member": JSON(leaving.member?.rawValue)])
+    }
     func setTimer(_ id: String, minutes: Int, on: Bool) async { await update(id, ["timer": ["minutes": .int(minutes), "on": .bool(on)]]) }
     func cancelTimer(_ id: String) async { await update(id, ["timer": .null]) }
 
