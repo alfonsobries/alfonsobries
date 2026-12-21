@@ -54,6 +54,8 @@ import Testing
         #expect(try Router.deviceCode(in: #require(URL(string: "https://example.com/abcd2345"))) == nil)
 
         let router = Router()
+        try router.open(#require(URL(string: "alfonsobries://entrar/ABCD2345")))
+        #expect(router.deviceCode == "ABCD2345")
         try router.open(#require(URL(string: "alfonsobries://aires")))
         #expect(router.app == .climate)
         #expect(router.tab == .apps)

@@ -42,7 +42,7 @@ final class BlockShield: ShieldConfigurationDataSource {
         } else {
             title = "Bloqueada por ahora"
             subtitle = "\(reason)."
-            button = "Pedirle a \(partner)"
+            button = "Pedirle \(Unlocks.shieldMinutes) min a \(partner)"
         }
 
         return ShieldConfiguration(

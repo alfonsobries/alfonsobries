@@ -4,6 +4,7 @@ nonisolated struct Person: Codable, Equatable, Sendable {
     enum Member: String, Codable, Sendable, CaseIterable {
         case alfonso, saida
         var name: String { rawValue.capitalized }
+        var partner: Member { self == .alfonso ? .saida : .alfonso }
     }
 
     let id: Int
