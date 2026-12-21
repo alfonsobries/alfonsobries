@@ -29,7 +29,7 @@ private struct FreeButton: View {
     let blocking: BlockGuard
 
     var body: some View {
-        if !blocking.plan.groups.isEmpty {
+        if !blocking.plan.groups.isEmpty || blocking.plan.blocksAdult {
             Button(blocking.plan.isEverythingFree ? "Bloquear" : "Desbloquear") { blocking.change { $0.isEverythingFree.toggle() } }
         }
     }
@@ -105,9 +105,33 @@ struct BlockingPage: View {
             }
         }
         .panelCard()
+        AdultRow(blocking: blocking).panelCard()
         Button("Grupos y horarios…") {
             openWindow(id: "bloqueo")
             NSApp.activate()
         }
+    }
+}
+
+private struct AdultRow: View {
+    let blocking: BlockGuard
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Sitios para adultos")
+                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Toggle("Sitios para adultos", isOn: Binding { blocking.plan.blocksAdult } set: { isOn in blocking.change { $0.blocksAdult = isOn } })
+                .labelsHidden().toggleStyle(.switch).controlSize(.small)
+        }
+    }
+
+    private var detail: String {
+        let list = blocking.adult
+        guard blocking.plan.blocksAdult else { return "La lista se actualiza sola" }
+        guard let date = list.updatedAt else { return list.hasFailed ? "No se pudo bajar la lista. Se intenta otra vez." : "Bajando la lista…" }
+        return "\(list.sites.count.formatted(.number.locale(Format.locale))) sitios, lista del \(date.formatted(.dateTime.day().month(.wide).locale(Format.locale)))"
     }
 }

@@ -7,6 +7,7 @@ nonisolated enum BlockCommand {
     --importar <archivo.json>          carga grupos con sus sitios, apps y horarios
     --sitios <grupo> <archivo.txt>     agrega una lista de sitios a un grupo
     --grupos                           dice qué grupos hay
+    --adultos <si|no>                  bloquea siempre los sitios para adultos
     --desbloquear                      abre todo y deja de cubrir la pantalla
     --bloquear                         vuelve a poner los horarios
     Con - en lugar del archivo, lee lo que le mandes por la entrada.
@@ -29,6 +30,11 @@ nonisolated enum BlockCommand {
                 if let index { plan.groups[index] = group } else { plan.groups.append(group) }
                 try file.save(plan)
                 print(summary(plan))
+            case ("--adultos", 2) where ["si", "no"].contains(arguments[1]):
+                var plan = try file.load()
+                plan.blocksAdult = arguments[1] == "si"
+                try file.save(plan)
+                print(plan.blocksAdult ? "Sitios para adultos bloqueados." : "Sitios para adultos abiertos.")
             case ("--grupos", 1):
                 print(try summary(file.load()))
             case ("--desbloquear", 1), ("--bloquear", 1):
