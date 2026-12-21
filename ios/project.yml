@@ -9,7 +9,7 @@ settings:
     DEVELOPMENT_TEAM: TY2LB9Y7DK
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "2.0.0"
-    CURRENT_PROJECT_VERSION: "115"
+    CURRENT_PROJECT_VERSION: "116"
     CODE_SIGN_STYLE: Automatic
     SWIFT_EMIT_LOC_STRINGS: YES
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -70,7 +70,7 @@ targets:
   AlfonsoBlockMonitor:
     type: app-extension
     platform: iOS
-    sources: [BlockMonitor, App/Blocking/BlockPlan.swift, App/Blocking/BlockSchedule.swift, App/Blocking/Unlocks.swift, App/Core/Vault.swift, App/Core/Config.swift]
+    sources: [BlockMonitor, App/Blocking/BlockPlan.swift, App/Blocking/BlockSchedule.swift, App/Blocking/Unlocks.swift, App/Routine/Routine.swift, App/Routine/GymBlock.swift, App/Core/Vault.swift, App/Core/Config.swift]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.app.blockmonitor
@@ -93,7 +93,7 @@ targets:
   AlfonsoBlockShield:
     type: app-extension
     platform: iOS
-    sources: [BlockShield, App/Blocking/BlockPlan.swift, App/Blocking/BlockSchedule.swift, App/Blocking/Unlocks.swift, App/Core/Vault.swift, App/Core/Config.swift]
+    sources: [BlockShield, App/Blocking/BlockPlan.swift, App/Blocking/BlockSchedule.swift, App/Blocking/Unlocks.swift, App/Routine/Routine.swift, App/Routine/GymBlock.swift, App/Core/Vault.swift, App/Core/Config.swift]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.app.shield
@@ -116,7 +116,7 @@ targets:
   AlfonsoBlockAction:
     type: app-extension
     platform: iOS
-    sources: [BlockAction, App/Blocking/BlockPlan.swift, App/Blocking/BlockSchedule.swift, App/Blocking/Unlocks.swift, App/Core/Vault.swift, App/Core/Config.swift]
+    sources: [BlockAction, App/Blocking/BlockPlan.swift, App/Blocking/BlockSchedule.swift, App/Blocking/Unlocks.swift, App/Routine/Routine.swift, App/Routine/GymBlock.swift, App/Core/Vault.swift, App/Core/Config.swift]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.app.shield-action

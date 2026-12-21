@@ -22,6 +22,17 @@ final class BlockShield: ShieldConfigurationDataSource {
     }
 
     private func shield(application: ApplicationToken?, domain: WebDomainToken?, name: String?, group: BlockGroup?) -> ShieldConfiguration {
+        // An app can be on pause for the gym and nothing else, or for both.
+        if GymBlock.load().isCovering(at: .now) {
+            return ShieldConfiguration(
+                backgroundBlurStyle: .systemThickMaterial,
+                icon: UIImage(systemName: "figure.strengthtraining.traditional")?.withTintColor(.systemGreen, renderingMode: .alwaysOriginal),
+                title: ShieldConfiguration.Label(text: "En pausa", color: .label),
+                subtitle: ShieldConfiguration.Label(text: "Se abre cuando respondas en Gimnasio.", color: .secondaryLabel),
+                primaryButtonLabel: ShieldConfiguration.Label(text: "Entendido", color: .white),
+                primaryButtonBackgroundColor: .systemGreen
+            )
+        }
         ShieldMemory.remember(.init(application: application, domain: domain, name: name, group: group?.name))
         let partner = Unlocks.partnerName
         let reason = group.map { BlockText.reason($0.schedule, at: .now) } ?? "Bloqueada"

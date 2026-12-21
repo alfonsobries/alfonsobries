@@ -78,6 +78,7 @@ nonisolated enum Blocking {
     static func apply(_ plan: Plan = load(), at date: Date = .now) {
         legacyStore.clearAllSettings()
         for group in plan.groups { apply(group, at: date) }
+        GymBlock.apply(at: date)
     }
 
     /// Apps the other parent freed stay open in every group that covers them,
@@ -132,6 +133,7 @@ nonisolated enum Blocking {
             }
         }
         monitorUnlocks(now: now)
+        try GymBlock.monitor(now: now)
     }
 
     /// The system refuses intervals under 15 minutes; a shorter one ends later
@@ -238,7 +240,7 @@ nonisolated struct BlockingSetup: Codable, Equatable, Sendable {
 nonisolated extension BlockText {
     /// Why a plan can't be handed to the system, if it can't.
     static func problem(with plan: Blocking.Plan) -> String? {
-        let total = plan.groups.reduce(0) { $0 + $1.monitors }
+        let total = plan.groups.reduce(GymBlock.load().monitors) { $0 + $1.monitors }
         if total > Blocking.maximumSchedules {
             return "Son demasiados horarios y descansos para el sistema (\(total) de \(Blocking.maximumSchedules)). Junta días, quita descansos o apaga algún horario."
         }

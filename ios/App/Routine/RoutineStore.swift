@@ -9,6 +9,8 @@ final class RoutineStore {
     private(set) var stats: RoutineStats
     var problem: String?
 
+    /// Told after every change, whether made here or on another device.
+    @ObservationIgnored var changed: () -> Void = {}
     @ObservationIgnored private var unsent: Set<String>
     @ObservationIgnored private var isSending = false
     private let api: API
@@ -118,5 +120,6 @@ final class RoutineStore {
     private func keep() {
         stats = RoutineStats(days, now: .now)
         cache.write(Kept(routine: routine, days: days, unsent: unsent), path)
+        changed()
     }
 }
