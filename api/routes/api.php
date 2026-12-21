@@ -25,6 +25,7 @@ use App\Http\Controllers\PaymentAccountController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\PushTokenController;
 use App\Http\Controllers\ResumeControler;
+use App\Http\Controllers\RoutineController;
 use App\Http\Controllers\SlugHistoryController;
 use App\Http\Controllers\StatusController;
 use App\Http\Controllers\TelegramHomeWebhookController;
@@ -82,6 +83,12 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/unlock-requests', [UnlockRequestController::class, 'store'])->name('unlock-requests.store');
         Route::get('/unlock-requests/{unlockRequest}', [UnlockRequestController::class, 'show'])->whereNumber('unlockRequest')->name('unlock-requests.show');
         Route::post('/unlock-requests/{unlockRequest}/answer', [UnlockRequestController::class, 'answer'])->whereNumber('unlockRequest')->name('unlock-requests.answer');
+
+        Route::controller(RoutineController::class)->prefix('routines/{routine}')->name('routines.')->whereIn('routine', ['gimnasio'])->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'update')->name('update');
+            Route::put('/days/{day}', 'day')->where('day', '\d{4}-\d{2}-\d{2}')->name('days.update');
+        });
 
         Route::get('/climate', [ClimateController::class, 'index'])->name('climate.index');
         Route::patch('/climate/units/{unit}', [ClimateController::class, 'update'])->whereNumber('unit')->name('climate.units.update');

@@ -7,7 +7,7 @@ nonisolated enum BlockCommand {
     --importar <archivo.json>          carga grupos con sus sitios, apps y horarios
     --sitios <grupo> <archivo.txt>     agrega una lista de sitios a un grupo
     --grupos                           dice qué grupos hay
-    --desbloquear                      abre todo
+    --desbloquear                      abre todo y deja de cubrir la pantalla
     --bloquear                         vuelve a poner los horarios
     Con - en lugar del archivo, lee lo que le mandes por la entrada.
     """
@@ -35,6 +35,7 @@ nonisolated enum BlockCommand {
                 var plan = try file.load()
                 plan.isEverythingFree = arguments[0] == "--desbloquear"
                 try file.save(plan)
+                if plan.isEverythingFree { UserDefaults.standard.set(false, forKey: GymGuard.key) }
                 print(plan.isEverythingFree ? "Todo abierto." : "Los horarios mandan otra vez.")
             default:
                 print(help)

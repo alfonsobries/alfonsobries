@@ -26,6 +26,8 @@ targets:
       - { path: ../ios/App/Climate/Climate.swift, group: Compartido }
       - { path: ../ios/App/VPN/VPN.swift, group: Compartido }
       - { path: ../ios/App/Translator/TranslatorStore.swift, group: Compartido }
+      - { path: ../ios/App/Routine/Routine.swift, group: Compartido }
+      - { path: ../ios/App/Routine/RoutineStore.swift, group: Compartido }
       - { path: ../ios/App/Core/API.swift, group: Compartido }
       - { path: ../ios/App/Core/Config.swift, group: Compartido }
       - { path: ../ios/App/Core/DiskCache.swift, group: Compartido }
