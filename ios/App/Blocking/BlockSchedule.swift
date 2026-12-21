@@ -22,6 +22,9 @@ nonisolated struct BlockSchedule: Codable, Equatable, Sendable {
         var startDay = 4
         var endDay = 6
 
+        /// A daily rule that ends when it starts runs around the clock.
+        var isAllDay: Bool { kind == .daily && start == end }
+
         /// Each stretch it runs, as minutes of the week; one that wraps ends past `week`.
         var windows: [ClosedRange<Int>] {
             switch kind {
@@ -167,7 +170,7 @@ nonisolated enum BlockText {
         switch rule.kind {
         case .daily:
             let days = rule.days.count == 7 ? "Todos los días" : rule.days.sorted().map { Self.days[$0] }.joined(separator: ", ")
-            return "\(days.isEmpty ? "Ningún día" : days) · \(time(rule.start)) a \(time(rule.end))"
+            return "\(days.isEmpty ? "Ningún día" : days) · \(rule.isAllDay ? "todo el día" : "\(time(rule.start)) a \(time(rule.end))")"
         case .range:
             return "\(Self.days[rule.startDay]) \(time(rule.start)) a \(Self.days[rule.endDay]) \(time(rule.end))"
         }

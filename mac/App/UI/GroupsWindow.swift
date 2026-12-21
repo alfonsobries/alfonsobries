@@ -176,9 +176,16 @@ private struct RuleRow: View {
                         .accessibilityAddTraits(isOn ? .isSelected : [])
                     }
                     Spacer()
-                    MinutePicker(title: "De", minutes: $rule.start)
-                    MinutePicker(title: "a", minutes: $rule.end)
+                    if !rule.isAllDay {
+                        MinutePicker(title: "De", minutes: $rule.start)
+                        MinutePicker(title: "a", minutes: $rule.end)
+                    }
                 }
+                Toggle("Todo el día", isOn: Binding { rule.isAllDay } set: { allDay in
+                    rule.start = allDay ? 0 : 9 * 60
+                    rule.end = allDay ? 0 : 13 * 60
+                })
+                .toggleStyle(.checkbox)
             } else {
                 Text(BlockText.describe(rule)).foregroundStyle(.secondary)
             }

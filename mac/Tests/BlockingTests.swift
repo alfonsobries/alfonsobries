@@ -63,6 +63,15 @@ struct PlanTests {
         #expect(try free.blockedGroups(at: at(21, 9, 0)).isEmpty)
     }
 
+    @Test func allDayNeverStops() throws {
+        let plan = try PlanImport.read(Data(#"{"groups":[{"name":"Fijo","sites":["example.com"],"rules":[{"start":"00:00","end":"00:00"}]}]}"#.utf8)).merged(into: MacPlan())
+        let schedule = plan.groups[0].schedule
+        #expect(schedule.rules[0].isAllDay)
+        #expect((0 ..< BlockSchedule.week).allSatisfy(schedule.isScheduled))
+        #expect(schedule.change(after: .now) == nil)
+        #expect(BlockText.describe(schedule.rules[0]) == "Todos los días · todo el día")
+    }
+
     @Test func importingAgainKeepsWhatTheFileLeavesOut() throws {
         let plan = try PlanImport.read(json).merged(into: MacPlan())
         let again = try PlanImport.read(Data(#"{"groups":[{"name":"foco","sites":["example.org"]}]}"#.utf8)).merged(into: plan)
