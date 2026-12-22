@@ -167,12 +167,12 @@ final class SpaceTerminal {
 
     private static func style(_ text: String, _ code: String) -> String { "\u{1B}[\(code)m\(text)\u{1B}[0m" }
 
-    static func name(_ section: SpaceKind.Section?) -> String {
-        switch section { case nil: "Todo"; case .worktrees: "Worktrees"; case .projects: "Proyectos"; case .tools: "Herramientas"; case .mac: "Esta Mac"; case .apps: "Apps"; case .files: "Archivos" }
+    nonisolated static func name(_ section: SpaceKind.Section?) -> String {
+        switch section { case nil: "Todo"; case .worktrees: "Worktrees"; case .projects: "Proyectos"; case .tools: "Herramientas"; case .mac: "Sistema"; case .apps: "Apps"; case .files: "Archivos" }
     }
 
     /// Cut or filled to an exact width. Control characters in a name can't move the cursor.
-    static func fit(_ text: String, _ width: Int, right: Bool = false) -> String {
+    nonisolated static func fit(_ text: String, _ width: Int, right: Bool = false) -> String {
         let clean = String(text.map { $0.unicodeScalars.contains { $0.value < 32 || $0.value == 127 } ? "?" : $0 })
         if clean.count > width { return width < 2 ? String(clean.prefix(width)) : String(clean.prefix(width - 1)) + "…" }
         let space = String(repeating: " ", count: width - clean.count)

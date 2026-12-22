@@ -50,5 +50,10 @@ struct AlfonsoMacApp: App {
             .defaultSize(width: 760, height: 560)
             .defaultLaunchBehavior(.suppressed)
             .restorationBehavior(.disabled)
+
+        Window("Espacio", id: "espacio") { SpaceWindow(store: .shared) }
+            .defaultSize(width: 1040, height: 700)
+            .defaultLaunchBehavior(.suppressed)
+            .restorationBehavior(.disabled)
     }
 }

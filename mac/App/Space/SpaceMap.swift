@@ -127,11 +127,14 @@ nonisolated struct SpaceMap: Sendable {
         guard !Task.isCancelled, let file = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? file.close() }
         var sum = SHA256()
-        while let more = autoreleasepool(invoking: { () -> Bool? in
-            guard let data = try? file.read(upToCount: 4 << 20) else { return nil }
-            sum.update(data: data)
-            return !data.isEmpty
-        }) { if !more { return Data(sum.finalize()) } }
-        return nil
+        do {
+            // At the end of the file there is no more data.
+            while try autoreleasepool(invoking: {
+                guard let data = try file.read(upToCount: 4 << 20), !data.isEmpty else { return false }
+                sum.update(data: data)
+                return true
+            }) {}
+            return Data(sum.finalize())
+        } catch { return nil }
     }
 }

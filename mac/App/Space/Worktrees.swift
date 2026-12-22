@@ -46,7 +46,7 @@ nonisolated enum Worktrees {
         }
         if let process = open.process(in: path) { return .keep("En uso ahora por \(process)") }
 
-        let status = await Shell.run("git", ["status", "--porcelain", "-z", "--ignored"], in: path)
+        let status = await Shell.run("git", ["status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching"], in: path)
         guard status.isGood else { return .keep("git no lo puede leer") }
         let lines = status.output.split(separator: "\0")
         let changed = changes(in: status.output), changes = changed.count
@@ -112,7 +112,7 @@ nonisolated enum Worktrees {
         // A lock that got here is from a session that already ended.
         if Disk.exists(gitFolder(of: path) + "/locked") { _ = await Shell.run("git", ["worktree", "unlock", path], in: repository) }
         // Whoever calls just looked at it, so forcing only drops those skills.
-        let status = await Shell.run("git", ["status", "--porcelain", "-z"], in: path)
+        let status = await Shell.run("git", ["status", "--porcelain", "-z", "--untracked-files=all"], in: path)
         let changed = changes(in: status.output)
         guard status.isGood, changed.allSatisfy(isAgentSkill) else { return "Tiene cambios sin guardar" }
         let result = await Shell.run("git", ["worktree", "remove"] + (changed.isEmpty ? [] : ["--force"]) + [path], in: repository, seconds: 900)

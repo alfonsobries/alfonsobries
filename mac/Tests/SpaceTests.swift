@@ -283,3 +283,16 @@ struct SpaceMapTests {
         #expect(map.root.size >= 33_000_000 && map.root.size < 34_000_000)
     }
 }
+
+struct TreemapTests {
+    @Test func fillsTheAreaWithoutOverlaps() {
+        let area = CGRect(x: 0, y: 0, width: 600, height: 400)
+        let places = TreemapLayout.squares([60, 60, 40, 30, 20, 10, 5], in: area)
+        #expect(abs(places.reduce(0) { $0 + $1.width * $1.height } - 240_000) < 1)
+        for (index, place) in places.enumerated() {
+            #expect(area.insetBy(dx: -0.01, dy: -0.01).contains(place))
+            for other in places.dropFirst(index + 1) { #expect(place.insetBy(dx: 0.01, dy: 0.01).intersection(other.insetBy(dx: 0.01, dy: 0.01)).isEmpty) }
+        }
+        #expect(TreemapLayout.squares([0, 0], in: area).count == 2)
+    }
+}
