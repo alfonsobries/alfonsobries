@@ -3,13 +3,14 @@ import Foundation
 /// Picks what to delete to get some space back, starting with what costs less.
 nonisolated enum SpacePlan {
     /// How much it hurts to delete something. `nil` when only a person can say.
-    static func cost(_ item: SpaceItem) -> Int? {
+    static func cost(_ item: SpaceItem, now: Date = .now) -> Int? {
         guard item.canChoose, item.freed >= 1_000_000 else { return nil }
         if item.isReady { return 0 }
+        let isFresh = item.lastUsed.map { now.timeIntervalSince($0) < 86400 } ?? false
         switch item.kind.section {
         // It is made again, but somebody will wait for it.
-        case .projects: return item.note?.contains("ahora") == true || item.note?.contains("sesión") == true ? 3 : 1
-        case .tools: return [.derivedData, .packageCaches, .deviceSupport].contains(item.kind) ? 1 : item.kind == .simulatorRuntimes ? 2 : nil
+        case .projects: return item.note?.contains("ahora") == true || item.note?.contains("sesión") == true ? 3 : isFresh ? 2 : 1
+        case .tools: return [.derivedData, .packageCaches, .deviceSupport].contains(item.kind) ? (isFresh ? 2 : 1) : item.kind == .simulatorRuntimes ? 2 : nil
         case .mac: return item.kind == .appCaches ? 2 : nil
         case .worktrees, .apps, .files: return nil
         }

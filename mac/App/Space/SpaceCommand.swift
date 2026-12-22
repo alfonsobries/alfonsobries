@@ -209,7 +209,14 @@ nonisolated enum SpaceCommand {
     }
 
     private static func clean(_ options: Options) async throws -> Int32 {
-        let found = await find(options)
+        var found: [SpaceItem] = []
+        if !options.chosen.isEmpty {
+            var quick = options
+            quick.isQuick = true
+            found = await find(quick)
+        }
+        // The last search may not have seen it.
+        if options.chosen.isEmpty || !options.chosen.allSatisfy({ name in found.contains { $0.id == name || $0.path == name } }) { found = await find(options) }
         func isNamed(_ item: SpaceItem) -> Bool { options.chosen.contains(item.id) || item.path.map(options.chosen.contains) == true }
         // Naming something means only that.
         let items = found.filter { options.chosen.isEmpty ? $0.isReady : isNamed($0) }

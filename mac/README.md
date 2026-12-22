@@ -88,7 +88,14 @@ espacio                                  # choose with the keyboard
 espacio lista --json                     # everything found, deletes nothing
 espacio borrar --solo native-builds      # what would go; --si deletes it
 espacio borrar --elegir ~/ruta --si      # one thing that needs review
+espacio plan 100                         # what costs less to delete to free 100 GB
+espacio detalle ~/Worktrees/app/feat     # commits, changes, pull request and sessions
+espacio sesiones                         # open Claude sessions and where they work
 ```
+
+`--rapido` answers with the sizes of the last search; who uses what is always looked up again. An open
+Claude Code session counts as using a worktree when it ran a command there: one that is working keeps
+it, and one that is waiting asks for review.
 
 Full Disk Access, in System Settings, lets the app see the Trash and the device backups. The command
 uses the terminal's own permission.

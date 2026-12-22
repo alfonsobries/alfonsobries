@@ -61,6 +61,8 @@ nonisolated enum AgentSessions {
     static func touches(in transcript: Data, of checkouts: [String], home: String) -> [String: Date] {
         // The same folder is written with ~, with $HOME or whole.
         let names = checkouts.map { ($0, Array(($0.hasPrefix(home + "/") ? String($0.dropFirst(home.count)) : $0).utf8)) }
+        // Asking about a worktree, or cleaning it, isn't working in it.
+        let asking = ["espacio detalle", "espacio borrar", "--espacio", "--elegir"].map { Array($0.utf8) }
         let call = Array("\"type\":\"tool_use\"".utf8), stamp = Array("\"timestamp\":\"".utf8)
         var found: [String: Date] = [:]
         transcript.withUnsafeBytes { bytes in
@@ -73,7 +75,7 @@ nonisolated enum AgentSessions {
             while line < bytes.count {
                 let end = memchr(start + line, 10, bytes.count - line).map { UnsafeRawPointer($0) - start } ?? bytes.count
                 defer { line = end + 1 }
-                guard find(call, from: line, to: end) != nil else { continue }
+                guard find(call, from: line, to: end) != nil, !asking.contains(where: { find($0, from: line, to: end) != nil }) else { continue }
                 var date: Date?
                 for (checkout, name) in names {
                     var from = line

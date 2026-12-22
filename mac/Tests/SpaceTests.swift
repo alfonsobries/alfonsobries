@@ -336,3 +336,10 @@ struct DecisionTests {
         #expect(throws: SpaceCommand.Problem.self) { try SpaceCommand.Options(["plan", "mucho"]) }
     }
 }
+
+extension DecisionTests {
+    @Test func askingAboutAWorktreeIsNotWorkingInIt() {
+        let transcript = Data(#"{"type":"assistant","message":{"content":[{"type":"tool_use","input":{"command":"espacio detalle ~/Worktrees/app/feat"}}]},"timestamp":"2026-12-20T11:00:00.000Z"}"#.utf8)
+        #expect(AgentSessions.touches(in: transcript, of: ["/h/Worktrees/app/feat"], home: "/h").isEmpty)
+    }
+}
