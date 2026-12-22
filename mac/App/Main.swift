@@ -4,6 +4,10 @@ import SwiftUI
 enum Main {
     static func main() {
         let arguments = Array(CommandLine.arguments.dropFirst())
+        if arguments.first == "--espacio" {
+            Task { await exit(SpaceCommand.run(Array(arguments.dropFirst()))) }
+            dispatchMain()
+        }
         // The system adds its own, which start with one dash.
         if let first = arguments.first, first.hasPrefix("--") { exit(BlockCommand.run(arguments)) }
         AlfonsoMacApp.main()
