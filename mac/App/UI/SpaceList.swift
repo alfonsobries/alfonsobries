@@ -32,6 +32,8 @@ struct SpaceList: View {
             store.toggle(selected)
             return .handled
         }
+        // A row left in blue would look like it is still chosen.
+        .onChange(of: store.marked.isEmpty) { _, isEmpty in if isEmpty { selected = [] } }
         .contextMenu(forSelectionType: String.self) { ids in menu(ids) } primaryAction: { store.toggle($0) }
         .searchable(text: $search, prompt: "Buscar por nombre, proyecto o carpeta")
         .toolbar {
@@ -71,7 +73,7 @@ struct SpaceList: View {
             Text(SpaceText.bytes(group.freed)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
             if section != .apps, !some.isEmpty {
                 let isOn = some.allSatisfy(store.isMarked)
-                Button(isOn ? "Quitar" : "Elegir") { store.mark(some, !isOn) }.controlSize(.small).accessibilityLabel("\(isOn ? "Quitar" : "Elegir") todo lo de \(group.id)")
+                Button(isOn ? "Desmarcar" : "Elegir") { store.mark(some, !isOn) }.controlSize(.small).accessibilityLabel("\(isOn ? "Desmarcar" : "Elegir") todo lo de \(group.id)")
             }
         }
         .padding(.vertical, 4)
@@ -79,7 +81,7 @@ struct SpaceList: View {
 
     @ViewBuilder private func menu(_ ids: Set<String>) -> some View {
         let some = ids.compactMap { store.items[$0] }
-        if some.contains(where: \.canChoose) { Button(some.filter(\.canChoose).allSatisfy(store.isMarked) ? "Quitar de lo elegido" : "Elegir") { store.toggle(ids) } }
+        if some.contains(where: \.canChoose) { Button(some.filter(\.canChoose).allSatisfy(store.isMarked) ? "Desmarcar" : "Elegir") { store.toggle(ids) } }
         let paths = some.compactMap(\.path)
         if !paths.isEmpty {
             Button("Mostrar en Finder") { NSWorkspace.shared.activateFileViewerSelecting(paths.map { URL(filePath: $0) }) }
