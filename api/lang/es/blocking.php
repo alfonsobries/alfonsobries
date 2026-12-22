@@ -12,4 +12,5 @@ return [
     'denied_body' => ':app sigue bloqueada.',
     'minutes' => '{1} 1 minuto|[2,*] :count minutos',
     'hours' => '{1} 1 hora|[2,*] :count horas',
+    'plan_changed' => 'Otro dispositivo cambió esto antes. Se junta con lo tuyo.',
 ];
