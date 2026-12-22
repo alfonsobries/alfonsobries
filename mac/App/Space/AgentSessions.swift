@@ -62,7 +62,7 @@ nonisolated enum AgentSessions {
         // The same folder is written with ~, with $HOME or whole.
         let names = checkouts.map { ($0, Array(($0.hasPrefix(home + "/") ? String($0.dropFirst(home.count)) : $0).utf8)) }
         // Asking about a worktree, or cleaning it, isn't working in it.
-        let asking = ["espacio detalle", "espacio borrar", "--espacio", "--elegir"].map { Array($0.utf8) }
+        let asking = ["espacio detalle", "espacio borrar", "--espacio", "--elegir", "memoria detalle", "memoria cerrar", "--memoria"].map { Array($0.utf8) }
         let call = Array("\"type\":\"tool_use\"".utf8), stamp = Array("\"timestamp\":\"".utf8)
         var found: [String: Date] = [:]
         transcript.withUnsafeBytes { bytes in

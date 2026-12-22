@@ -19,8 +19,10 @@ rm -rf "$target"
 ditto "$app" "$target"
 open "$target"
 
-# The cleanup from the terminal.
+# What cleans the disk and the memory, from the terminal.
 mkdir -p "$HOME/.local/bin"
-printf '#!/bin/sh\nexec "%s/Contents/MacOS/Alfonso" --espacio "$@"\n' "$target" >"$HOME/.local/bin/espacio"
-chmod +x "$HOME/.local/bin/espacio"
+for command in espacio memoria; do
+  printf '#!/bin/sh\nexec "%s/Contents/MacOS/Alfonso" --%s "$@"\n' "$target" "$command" >"$HOME/.local/bin/$command"
+  chmod +x "$HOME/.local/bin/$command"
+done
 echo "Installed $target"

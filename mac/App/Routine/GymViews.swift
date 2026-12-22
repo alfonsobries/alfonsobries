@@ -304,19 +304,6 @@ struct CancelView: View {
 
 // MARK: - The panel
 
-struct GymCard: View {
-    let gym: GymGuard
-    let store: GymStore
-    let open: () -> Void
-
-    var body: some View {
-        PanelRow(icon: "figure.strengthtraining.traditional", tint: store.stats.streak > 0 ? .green : .secondary, title: "Gimnasio", detail: GymText.today(store, gym.now), open: open) {
-            if store.stats.streak > 0 { Text("\(store.stats.streak)").font(.title3.weight(.semibold).monospacedDigit()).foregroundStyle(.green).accessibilityLabel("\(store.stats.streak) días seguidos") }
-        }
-        .panelCard()
-    }
-}
-
 struct GymPage: View {
     let gym: GymGuard
     @Bindable var store: GymStore

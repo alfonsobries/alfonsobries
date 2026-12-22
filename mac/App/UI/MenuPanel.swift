@@ -35,17 +35,29 @@ struct MenuPanel: View {
     @ViewBuilder private var homePage: some View {
         if let home = session.home {
             TranslatorCard(store: home.translator) { page = .translations }
+            MacCard(space: .shared, memory: .shared)
             ClimateCard(store: home.climate) { page = .unit($0) }
-            PlugsCard(store: home.plugs) { page = .plugs } openPlug: { page = .plug($0) }
-            VPNCard(store: home.vpn) { page = .vpn }
-            GymCard(gym: .shared, store: home.gym) { page = .gym }
-            PlantsCard(plants: .shared, store: home.plants) { page = .plants }
+            // What needs somebody today comes out of the row below.
+            if isPlantsDay(home) { PlantsCard(plants: .shared, store: home.plants) { page = .plants } }
         } else {
             LinkCard(link: session.link)
+            MacCard(space: .shared, memory: .shared)
         }
         BlockingCard(blocking: blocking) { page = .blocking }
-        SpaceCard(store: .shared)
+        if let home = session.home { more(home) }
         PanelFooter(blocking: blocking, session: session)
+    }
+
+    private func isPlantsDay(_ home: Session.Home) -> Bool { !home.plants.due(at: PlantGuard.shared.now).isEmpty }
+
+    /// Used now and then: only their icon, lit when something is on.
+    private func more(_ home: Session.Home) -> some View {
+        HStack(spacing: 6) {
+            MoreButton(icon: "powerplug.fill", title: "Conectores", tint: home.plugs.onCount > 0 ? .orange : nil, count: home.plugs.onCount) { page = .plugs }
+            MoreButton(icon: "lock.shield.fill", title: "VPN", tint: home.vpn.status?.on == true ? .teal : nil) { page = .vpn }
+            MoreButton(icon: "figure.strengthtraining.traditional", title: "Gimnasio", tint: home.gym.stats.streak > 0 ? .green : nil, count: home.gym.stats.streak) { page = .gym }
+            MoreButton(icon: "leaf.fill", title: "Plantas", tint: isPlantsDay(home) ? .blue : nil) { page = .plants }
+        }
     }
 
     private func goHome() { page = .home }
@@ -124,6 +136,30 @@ struct PanelRow<Trailing: View>: View {
             trailing
         }
         .frame(minHeight: 36)
+    }
+}
+
+private struct MoreButton: View {
+    let icon: String
+    let title: String
+    let tint: Color?
+    var count = 0
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            VStack(spacing: 5) {
+                Image(systemName: icon).font(.system(size: 14, weight: .medium)).foregroundStyle(tint == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white))
+                    .frame(width: 30, height: 30).background(tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.quaternary), in: .circle)
+                    .overlay(alignment: .topTrailing) {
+                        if count > 0 { Text("\(count)").font(.caption2.weight(.bold)).monospacedDigit().padding(.horizontal, 4).background(.background, in: .capsule).offset(x: 6, y: -4) }
+                    }
+                Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 8).background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12)).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title).accessibilityValue(tint == nil ? "" : count > 0 ? "\(count)" : "Activo")
     }
 }
 

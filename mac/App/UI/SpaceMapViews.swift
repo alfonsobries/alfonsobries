@@ -257,21 +257,40 @@ private struct FileRow: View {
 
 // MARK: - Menu bar
 
-struct SpaceCard: View {
-    let store: SpaceStore
+/// The disk and the memory of this Mac, side by side.
+struct MacCard: View {
+    let space: SpaceStore
+    let memory: MemoryStore
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        PanelRow(icon: "internaldrive.fill", tint: store.isLow ? .orange : .secondary, title: "Espacio", detail: detail) {
-            openWindow(id: "espacio")
-            NSApp.activate()
-        } trailing: { if store.isSearching { ProgressView().controlSize(.small) } }
-            .panelCard()
-            .onAppear { store.refresh() }
+        HStack(spacing: 8) {
+            tile("internaldrive.fill", "Espacio", "\(SpaceText.bytes(space.space.free)) libres", 1 - Double(space.space.free) / Double(max(1, space.space.total)), space.isLow, .summary)
+            tile("memorychip.fill", "Memoria", memory.status.title, Double(memory.status.used) / Double(max(1, memory.status.total)), memory.status.isLow, .memory)
+        }
+        .task {
+            // Reading both takes nothing, and only while the menu is open.
+            while !Task.isCancelled {
+                space.refresh()
+                memory.refreshStatus()
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
     }
 
-    private var detail: String {
-        let ready = store.ready.freed
-        return "\(SpaceText.bytes(store.space.free)) libres" + (ready > 0 ? " · \(SpaceText.bytes(ready)) por limpiar" : "")
+    private func tile(_ icon: String, _ title: String, _ detail: String, _ part: Double, _ isLow: Bool, _ place: SpaceWindow.Place) -> some View {
+        Button {
+            space.place = place
+            openWindow(id: "espacio")
+            NSApp.activate()
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                Label(title, systemImage: icon).foregroundStyle(isLow ? .orange : .primary)
+                Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.85)
+                ProgressView(value: min(1, max(0, part))).tint(isLow ? .orange : .blue).controlSize(.small).accessibilityHidden(true)
+            }
+            .panelCard().contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Abre los detalles")
     }
 }

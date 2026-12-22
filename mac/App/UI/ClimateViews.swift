@@ -3,8 +3,11 @@ import SwiftUI
 struct ClimateCard: View {
     @Bindable var store: ClimateStore
     let open: (String) -> Void
+    @AppStorage(MainUnit.key) private var main = ""
+    @State private var showsAll = false
 
     var body: some View {
+        let shown = showsAll ? store.units : MainUnit.shown(store.units, main: main)
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Aires").font(.headline)
@@ -25,13 +28,40 @@ struct ClimateCard: View {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity)
                 }
             }
-            ForEach(store.units) { unit in ClimateRow(store: store, unit: unit) { open(unit.id) } }
+            ForEach(shown) { unit in ClimateRow(store: store, unit: unit) { open(unit.id) } }
+            if showsAll || shown.count < store.units.count {
+                let rest = store.units.count - shown.count
+                Button { withAnimation(.snappy) { showsAll.toggle() } } label: {
+                    HStack {
+                        Text(showsAll ? "Ver menos" : rest == 1 ? "Otro apagado" : "Otros \(rest) apagados")
+                        Spacer()
+                        Image(systemName: "chevron.down").font(.caption.weight(.semibold)).rotationEffect(.degrees(showsAll ? 180 : 0))
+                    }
+                    .font(.subheadline).foregroundStyle(.secondary).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            }
             if let problem = store.problem { ProblemNote(text: problem) { store.problem = nil } }
             if store.isStale, store.failure != nil, !store.units.isEmpty {
                 Label("Sin conexión. Ves lo último guardado.", systemImage: "wifi.slash").font(.subheadline).foregroundStyle(.secondary)
             }
         }
         .panelCard()
+    }
+}
+
+/// The air conditioner next to this Mac: always in sight, the rest only while on.
+enum MainUnit {
+    static let key = "aire-principal"
+
+    static func id(_ units: [ClimateUnit], main: String) -> String? {
+        units.contains { $0.id == main } ? main : units.first { $0.name.localizedStandardContains("oficina") }?.id
+    }
+
+    static func shown(_ units: [ClimateUnit], main: String) -> [ClimateUnit] {
+        let first = id(units, main: main)
+        let some = units.filter { $0.id == first } + units.filter { $0.id != first && $0.isOn }
+        return some.isEmpty ? Array(units.prefix(1)) : some
     }
 }
 
@@ -96,6 +126,7 @@ struct UnitPage: View {
     @Bindable var store: ClimateStore
     let id: String
     let back: () -> Void
+    @AppStorage(MainUnit.key) private var main = ""
 
     var body: some View {
         if let unit = store.unit(id), let state = unit.state {
@@ -137,6 +168,12 @@ struct UnitPage: View {
             }
             .panelCard()
             .disabled(!state.power).opacity(state.power ? 1 : 0.5)
+            HStack {
+                Text("Siempre a la vista en esta Mac")
+                Spacer()
+                Toggle("Siempre a la vista en esta Mac", isOn: Binding { MainUnit.id(store.units, main: main) == id } set: { main = $0 ? id : "" }).labelsHidden().toggleStyle(.switch).controlSize(.small)
+            }
+            .panelCard()
             if let problem = store.problem { ProblemNote(text: problem) { store.problem = nil } }
         } else {
             PageHeader(title: "Aires", back: back) {}

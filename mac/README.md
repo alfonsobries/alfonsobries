@@ -1,14 +1,14 @@
 # Mac app
 
 Menu bar app with the house's air conditioners and VPN, the translator, sites and apps on pause by
-schedule, and what takes space on the disk. Native SwiftUI, macOS 26 or later.
+schedule, and what fills the disk and the memory. Native SwiftUI, macOS 26 or later.
 
 ```sh
 scripts/install.sh
 ```
 
-It builds a Developer ID signed app, installs it in `/Applications` and adds the `espacio` command to
-`~/.local/bin`. The first time a site is
+It builds a Developer ID signed app, installs it in `/Applications` and adds the `espacio` and
+`memoria` commands to `~/.local/bin`. The first time a site is
 blocked, macOS asks for permission to control each open browser.
 
 ## Signing in
@@ -100,6 +100,27 @@ it, and one that is waiting asks for review.
 
 Full Disk Access, in System Settings, lets the app see the Trash and the device backups. The command
 uses the terminal's own permission.
+
+## Memory
+
+"Memoria" groups the open processes by what they are: an app with its helpers, a simulator, a dev
+server with everything it started, a Claude session. It uses the footprint macOS charges to each one,
+which counts what is compressed or swapped.
+
+- **Left over**: nobody uses it. A server whose terminal closed, a simulator or emulator no session
+  named in two days, a process whose folder was deleted, Gradle waiting with nothing to build.
+- **To review**: somebody could be using it, with the reason next to it.
+- **In use**: it belongs to a session that is working, to a build, to the sites or to macOS.
+
+It looks when the page opens, and again right before closing something.
+
+```sh
+memoria                                  # what is open, who uses it and what is left over
+memoria cerrar --proyecto app            # what would close; --si closes it
+memoria cerrar --elegir emu:Pixel_9 --si # one of them, by its id
+```
+
+`App/Memory/MemoryScan.swift` has the rules.
 
 ## Loading groups
 

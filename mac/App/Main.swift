@@ -8,6 +8,10 @@ enum Main {
             Task { await exit(SpaceCommand.run(Array(arguments.dropFirst()))) }
             dispatchMain()
         }
+        if arguments.first == "--memoria" {
+            Task { await exit(MemoryCommand.run(Array(arguments.dropFirst()))) }
+            dispatchMain()
+        }
         // The system adds its own, which start with one dash.
         if let first = arguments.first, first.hasPrefix("--") { exit(BlockCommand.run(arguments)) }
         AlfonsoMacApp.main()
