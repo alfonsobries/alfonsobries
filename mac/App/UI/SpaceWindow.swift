@@ -79,8 +79,8 @@ struct SpaceWindow: View {
                 Text("Al menos \(SpaceText.bytes(store.chosen.freed))").font(.subheadline).foregroundStyle(.secondary).monospacedDigit().contentTransition(.numericText())
             }
             Spacer()
-            Button("Quitar todo") { store.clearChoice() }
-            Button("Revisar y liberar…") { isReviewing = true }.buttonStyle(.borderedProminent).keyboardShortcut(.return, modifiers: .command)
+            Button("Desmarcar todo") { store.clearChoice() }
+            Button("Revisar y borrar…") { isReviewing = true }.buttonStyle(.borderedProminent).keyboardShortcut(.return, modifiers: .command)
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
         .background(.bar)
@@ -185,7 +185,7 @@ private struct SpaceSummary: View {
                 ForEach([25, 50, 100, 200], id: \.self) { size in Button("Liberar \(size) GB") { store.choose(toFree: Int64(size) * 1_000_000_000) } }
             }
             .fixedSize().disabled(store.isSearching).help("Elige por ti lo que menos cuesta volver a crear")
-            Button(isMarked ? "Quitar" : "Elegir todo") { store.mark(ready, !isMarked) }.disabled(ready.isEmpty)
+            Button(isMarked ? "Desmarcar" : "Elegir todo") { store.mark(ready, !isMarked) }.disabled(ready.isEmpty)
         }
         .padding(14).background(.green.opacity(0.12), in: .rect(cornerRadius: 14))
     }

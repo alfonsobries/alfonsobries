@@ -72,7 +72,7 @@ private struct NodeMenu: View {
     let node: SpaceNode
 
     var body: some View {
-        Button(store.isMarked(path: node.path) ? "Quitar de lo elegido" : "Elegir") { store.toggle(path: node.path, size: node.size, modified: node.modified) }
+        Button(store.isMarked(path: node.path) ? "Desmarcar" : "Elegir") { store.toggle(path: node.path, size: node.size, modified: node.modified) }
         Button("Mostrar en Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: node.path)]) }
     }
 }
