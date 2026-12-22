@@ -18,4 +18,9 @@ osascript -e 'tell application id "com.alfonsobries.mac" to quit' >/dev/null 2>&
 rm -rf "$target"
 ditto "$app" "$target"
 open "$target"
+
+# The cleanup from the terminal.
+mkdir -p "$HOME/.local/bin"
+printf '#!/bin/sh\nexec "%s/Contents/MacOS/Alfonso" --espacio "$@"\n' "$target" >"$HOME/.local/bin/espacio"
+chmod +x "$HOME/.local/bin/espacio"
 echo "Installed $target"

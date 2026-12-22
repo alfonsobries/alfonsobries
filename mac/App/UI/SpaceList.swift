@@ -118,7 +118,8 @@ struct SpaceRow: View {
 
     private var detail: String {
         let kind = [.projects, .apps].contains(item.kind.section) || item.owner == item.kind.title ? item.kind.title : item.owner
-        return [kind, item.note ?? "Listo para limpiar"].joined(separator: " · ")
+        // The title of its group already says the repository.
+        return [item.kind == .worktrees ? nil : kind, item.note ?? "Listo para limpiar"].compactMap(\.self).joined(separator: " · ")
     }
 
     private var size: some View {

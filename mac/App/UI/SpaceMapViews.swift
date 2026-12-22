@@ -17,7 +17,7 @@ struct SpaceMapPage: View {
                         list(node).frame(minWidth: 240, idealWidth: 290, maxWidth: 420)
                     }
                 }
-            } else { SpaceMapStart(store: store, title: "Mapa del disco", detail: "Mide todas tus carpetas para ver cuáles pesan más. Tarda uno o dos minutos.") }
+            } else { SpaceMapStart(store: store, title: "Mapa del disco", detail: "Mide todas tus carpetas para ver cuáles pesan más. Tarda unos minutos y puedes seguir usando la app.") }
         }
         .navigationTitle("Mapa")
     }
@@ -205,7 +205,7 @@ struct SpaceFiles: View {
                     case .repeated: repeated
                     }
                 }
-            } else { SpaceMapStart(store: store, title: "Tus archivos", detail: "Busca los más pesados, los que no cambian hace un año y los repetidos. Tarda uno o dos minutos.") }
+            } else { SpaceMapStart(store: store, title: "Tus archivos", detail: "Busca los más pesados, los que no cambian hace un año y los repetidos. Tarda unos minutos y puedes seguir usando la app.") }
         }
         .navigationTitle("Archivos")
     }
