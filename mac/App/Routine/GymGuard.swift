@@ -6,7 +6,7 @@ import SwiftUI
 @Observable
 final class GymGuard {
     static let shared = GymGuard()
-    /// Off until somebody turns it on in the panel; `--desbloquear` turns it off.
+    /// Off until somebody turns it on in the panel.
     nonisolated static let key = "gym-here"
 
     private(set) var now = Date.now

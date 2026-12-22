@@ -26,7 +26,7 @@ The logic of each area is the iPhone's, listed in `project.yml`; the views are t
 A notice in the morning, a warning before the time, and then every display covered until its time
 ends and what was done is answered. The Mac stays awake, so what runs behind goes on. Cancelling
 costs more the closer it is: one click in the morning, a typed sentence after the warnings, a long
-typed text once covered. `--desbloquear` also stops covering this Mac.
+typed text once covered.
 
 Photos go in `~/Library/Application Support/com.alfonsobries.mac/Fotos`, and only a button opens them.
 
@@ -57,14 +57,16 @@ time ends.
   `App/Blocking/Browser.swift`.
 - **Apps**: it asks them to quit as soon as they open.
 
+While a group is blocked it can't be loosened, from the app or from the terminal: only its schedule or
+time the other parent gives opens something. Adding to it is always possible.
+
 Schedules are the ones the iPhone uses: `ios/App/Blocking/BlockSchedule.swift`.
 
 ## Adult sites
 
 "Sitios para adultos" is apart from the groups and always on. The Mac downloads HaGeZi's NSFW list
 every eight hours, from GitHub or its mirror, and keeps the last good copy when it fails. Nobody can be
-asked for time on those sites, and once on it can't be turned off: "Desbloquear" opens the groups and
-nothing else. The iPhone uses Apple's own filter. Only the person it belongs to sees it, on either.
+asked for time on those sites, and once on it can't be turned off: The iPhone uses Apple's own filter. Only the person it belongs to sees it, on either.
 
 ## Disk space
 
@@ -130,7 +132,6 @@ memoria cerrar --elegir emu:Pixel_9 --si # one of them, by its id
 Alfonso=/Applications/Alfonso.app/Contents/MacOS/Alfonso
 $Alfonso --importar grupos.json
 $Alfonso --sitios "Trabajo" lista.txt
-$Alfonso --desbloquear
 ```
 
 ```json
