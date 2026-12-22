@@ -74,7 +74,8 @@ the home folder. Everything chosen waits in one basket until it is reviewed.
 - **Ready**: it can be made again, and nobody used its project in the last week.
 - **To review**: only by choosing it by hand, with the reason next to it.
 - **Stays**: something would be lost. A worktree with changes, with commits that aren't on the remote,
-  locked, or with a process working in it can't be chosen, but its dependencies and builds can.
+  locked, or with a process working in it can't be chosen, but its dependencies and builds can. Those stay
+  too while something is building there or runs from them.
 
 What can be made again is deleted at once. Files, installers and apps go to the Trash, and "Historial"
 puts them back. Each thing is checked again right before it goes: `App/Space/SpaceShield.swift` has

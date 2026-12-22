@@ -45,7 +45,7 @@ private final class Sandbox {
         return try #require(await Worktrees.list(of: home + "/app").first)
     }
 
-    var cleaner: SpaceCleaner { SpaceCleaner(shield: SpaceShield(home: home), history: SpaceHistory(url: URL(filePath: home + "/historial.jsonl"))) }
+    var cleaner: SpaceCleaner { SpaceCleaner(shield: SpaceShield(home: home), history: SpaceHistory(url: URL(filePath: home + "/historial.jsonl")), forget: { _ in }) }
 }
 
 struct DiskMeterTests {
@@ -345,6 +345,14 @@ extension DecisionTests {
 }
 
 struct SpaceMemoryTests {
+    @Test func whatWasDeletedIsMeasuredAgain() {
+        func item(_ kind: SpaceKind, _ path: String, _ checkout: String) -> SpaceItem { SpaceItem(kind, title: "", owner: "", paths: [path], action: .delete, checkout: checkout) }
+        let worktree = item(.worktrees, "/w", "/w"), inside = item(.rustTargets, "/w/target", "/w"), other = item(.rustTargets, "/x/target", "/x")
+        let memory = SpaceMemory(items: Dictionary(uniqueKeysWithValues: [worktree, inside, other].map { ($0.id, $0) }))
+        #expect(Set(memory.forgetting(inside).items.keys) == [worktree.id, other.id])
+        #expect(Set(memory.forgetting(worktree).items.keys) == [other.id])
+    }
+
     @Test func whatWasFoundCanBeReadLater() throws {
         let item = SpaceItem(.worktrees, title: "feat", owner: "app", paths: ["/w"], action: .worktree(repository: "/r"), verdict: .keep("En uso"), size: DiskSize(used: 5, freed: 3))
         let memory = SpaceMemory(items: [item.id: item], small: ["x"])
@@ -366,5 +374,36 @@ struct CacheUseTests {
         #expect(MachineScan.cacheUse("/h/.gradle/caches", commands: commands) == "Gradle está prendido")
         #expect(MachineScan.cacheUse("/h/Library/Caches/Homebrew", commands: commands) == nil)
         #expect(MachineScan.cacheUse("/h/Library/Caches/org.swift.swiftpm", commands: commands) == nil)
+    }
+}
+
+struct BuildInUseTests {
+    private func process(_ command: String, folder: String = "/") -> ProcessEntry {
+        ProcessEntry(pid: 77, parent: 1, started: .now, memory: 0, program: String(command.prefix { $0 != " " }), command: command, folder: folder)
+    }
+
+    private func use(_ process: ProcessEntry) -> String? { OpenFolders.breaking("/h/app/target", checkout: "/h/app", processes: [process]) }
+
+    @Test func aBuildKeepsItsFolder() {
+        #expect(use(process("/x/bin/rustc --crate-name app", folder: "/h/app/crates/a")) == "Se está compilando ahí")
+        #expect(use(process("/h/app/target/debug/server --port 1")) == "Algo está corriendo desde ahí")
+        #expect(use(process("/x/tool --out /h/app/target")) == "La usa tool")
+        #expect(use(process("/x/bin/rustc", folder: "/h/app-two")) == nil)
+        #expect(use(process("/bin/zsh", folder: "/h/app")) == nil)
+        #expect(use(process("/x/tool /h/app/target-old/a")) == nil)
+    }
+
+    @Test func aBuildThatStartedLaterStopsTheCleaning() async throws {
+        let box = try Sandbox()
+        _ = try await box.repository()
+        let tool = try box.write("app/node_modules/tool/run", "#!/bin/sh\nsleep 30\n")
+        let running = Process()
+        running.executableURL = URL(filePath: "/bin/sh")
+        running.arguments = [tool]
+        try running.run()
+        defer { running.terminate() }
+        let item = SpaceItem(.nodeModules, title: "node_modules", owner: "app", paths: [box.home + "/app/node_modules"], action: .delete, checkout: box.home + "/app")
+        #expect(await box.cleaner.clean(item).problem != nil)
+        #expect(Disk.exists(tool))
     }
 }
