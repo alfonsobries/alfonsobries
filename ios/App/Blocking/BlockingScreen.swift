@@ -33,6 +33,11 @@ final class BlockingStore {
     }
 
     init() {
+        // It belongs to one person: anybody else's phone never has it.
+        if plan.blocksAdult, let person = Session.shared.person, person.member != .alfonso {
+            plan.blocksAdult = false
+            Blocking.save(plan)
+        }
         #if DEBUG
         if isPreview {
             let weekend = BlockSchedule.Rule(name: "Fin de semana", kind: .daily, days: [5, 6], start: 7 * 60, end: 19 * 60)
@@ -159,7 +164,6 @@ final class BlockingStore {
     /// Takes every shield down and turns every schedule off; the apps chosen stay.
     func turnEverythingOff() {
         update { plan in
-            plan.blocksAdult = false
             for group in plan.groups.indices {
                 plan.groups[group].schedule.manual = nil
                 for rule in plan.groups[group].schedule.rules.indices { plan.groups[group].schedule.rules[rule].isOn = false }
@@ -194,10 +198,10 @@ struct BlockingScreen: View {
                             Label("Agregar grupo", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered).tint(.indigo)
-                        AdultCard(store: store)
+                        if Session.shared.person?.member == .alfonso { AdultCard(store: store) }
                         Text("No elijas esta app ni su categoría (Utilidades): aquí están los botones para desbloquear.")
                             .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
-                        if !store.plan.groups.isEmpty || store.plan.blocksAdult, !store.isAnyLocked {
+                        if !store.plan.groups.isEmpty, !store.isAnyLocked {
                             Button("Quitar todos los bloqueos", role: .destructive) { isConfirmingOff = true }
                                 .font(.subheadline).padding(.top, 6)
                         }
@@ -287,16 +291,26 @@ struct BlockingScreen: View {
 
 private struct AdultCard: View {
     let store: BlockingStore
+    @State private var isConfirming = false
 
     var body: some View {
-        Toggle(isOn: Binding { store.plan.blocksAdult } set: { isOn in store.update { $0.blocksAdult = isOn } }) {
+        HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Sitios para adultos").font(.headline)
-                Text("A toda hora, con el filtro de Apple. También quita la navegación privada de Safari.").font(.footnote).foregroundStyle(.secondary)
+                Text(store.plan.blocksAdult ? "Bloqueados a toda hora. No se puede apagar ni pedir permiso." : "A toda hora, con el filtro de Apple. También quita la navegación privada de Safari.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            if store.plan.blocksAdult { Image(systemName: "lock.fill").foregroundStyle(.indigo).accessibilityLabel("Prendido") } else {
+                Button("Bloquear") { isConfirming = true }.buttonStyle(.bordered).tint(.indigo)
             }
         }
-        .tint(.indigo)
         .card(padding: 18)
+        .confirmationDialog("¿Bloquear los sitios para adultos?", isPresented: $isConfirming, titleVisibility: .visible) {
+            Button("Bloquear para siempre") { store.update { $0.blocksAdult = true } }
+        } message: {
+            Text("Después no se puede apagar desde la app.")
+        }
     }
 }
 

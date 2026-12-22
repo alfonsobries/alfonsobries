@@ -63,7 +63,8 @@ Schedules are the ones the iPhone uses: `ios/App/Blocking/BlockSchedule.swift`.
 
 "Sitios para adultos" is apart from the groups and always on. The Mac downloads HaGeZi's NSFW list
 every eight hours, from GitHub or its mirror, and keeps the last good copy when it fails. Nobody can be
-asked for time on those sites. The iPhone uses Apple's own filter.
+asked for time on those sites, and once on it can't be turned off: "Desbloquear" opens the groups and
+nothing else. The iPhone uses Apple's own filter. Only the person it belongs to sees it, on either.
 
 ## Disk space
 

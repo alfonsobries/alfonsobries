@@ -136,6 +136,19 @@ nonisolated enum Unlocks {
     }
 }
 
+/// Whether a blocked app or site can be asked for. Only what somebody put in a
+/// group: the web filter covers sites too, and those are nobody else's business.
+nonisolated enum AskRule {
+    static func allows(isSite: Bool, isListed: Bool, isInGroup: Bool, filtersWeb: Bool) -> Bool {
+        // A site that came with a category looks the same as a filtered one.
+        isSite && filtersWeb ? isListed : isInGroup
+    }
+
+    static func allows(application: ApplicationToken?, domain: WebDomainToken?, isInGroup: Bool, plan: Blocking.Plan) -> Bool {
+        allows(isSite: application == nil, isListed: domain.map { domain in plan.groups.contains { $0.selection.webDomainTokens.contains(domain) } } ?? false, isInGroup: isInGroup, filtersWeb: plan.blocksAdult)
+    }
+}
+
 /// What a group's shield covers once some of its apps are free.
 nonisolated enum ShieldCut {
     struct Result<App: Hashable, Category: Hashable, Domain: Hashable> {

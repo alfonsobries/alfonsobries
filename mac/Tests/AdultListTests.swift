@@ -35,6 +35,16 @@ struct AdultListTests {
         #expect(saved.blocksAdult)
     }
 
+    @Test func onceOnItStaysOn() throws {
+        let file = PlanFile(url: folder.appending(path: "bloqueo.json"))
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try file.save(MacPlan(blocksAdult: true))
+        try file.save(MacPlan(isEverythingFree: true))
+        #expect(try file.load() == MacPlan(isEverythingFree: true, blocksAdult: true))
+        #expect(BlockCommand.run(["--adultos", "no"], file: file) != 0)
+        #expect(try file.load().blocksAdult)
+    }
+
     /// Against the real list, to know it still is where it was and how long it takes.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["ADULT_LIST"] != nil), arguments: AdultList.sources) func downloads(_ source: URL) async {
         defer { try? FileManager.default.removeItem(at: folder) }

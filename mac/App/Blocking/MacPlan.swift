@@ -16,7 +16,8 @@ nonisolated struct MacPlan: Codable, Equatable, Sendable {
     var groups: [MacGroup] = []
     /// While testing, everything can be opened with one click.
     var isEverythingFree = false
-    /// The catalogue of adult sites, at every hour and apart from the groups.
+    /// The catalogue of adult sites, at every hour and apart from the groups. Once
+    /// on it stays on, whatever else is opened.
     var blocksAdult = false
 
     init(groups: [MacGroup] = [], isEverythingFree: Bool = false, blocksAdult: Bool = false) {
@@ -60,6 +61,8 @@ nonisolated struct PlanFile: Sendable {
     func save(_ plan: MacPlan) throws {
         let folder = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        var plan = plan
+        if let before = try? load(), before.blocksAdult { plan.blocksAdult = true }
         try JSONEncoder().encode(plan).write(to: url, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }

@@ -250,6 +250,23 @@ import Testing
 }
 
 @Suite struct UnlockTests {
+    @Test func onlyWhatIsInAGroupCanBeAskedFor() {
+        #expect(AskRule.allows(isSite: false, isListed: false, isInGroup: true, filtersWeb: true))
+        #expect(!AskRule.allows(isSite: false, isListed: false, isInGroup: false, filtersWeb: false))
+        #expect(AskRule.allows(isSite: true, isListed: true, isInGroup: true, filtersWeb: true))
+        #expect(AskRule.allows(isSite: true, isListed: false, isInGroup: true, filtersWeb: false))
+        // The filter covered it, whatever category it says it is.
+        #expect(!AskRule.allows(isSite: true, isListed: false, isInGroup: true, filtersWeb: true))
+        #expect(!AskRule.allows(isSite: true, isListed: false, isInGroup: false, filtersWeb: true))
+    }
+
+    @Test func theWebFilterStaysOn() {
+        var on = Blocking.Plan()
+        on.blocksAdult = true
+        #expect(BlockLock.problem(from: on, to: Blocking.Plan(), at: .now) != nil)
+        #expect(BlockLock.problem(from: Blocking.Plan(), to: on, at: .now) == nil)
+    }
+
     @Test func freesOneAppWithoutFreeingTheRest() {
         let cut = ShieldCut.cut(applications: Set(["x", "instagram"]), categories: Set<Int>(), domains: Set(["x.com"]), freeApplications: ["instagram"], freeDomains: [])
         #expect(cut.applications == ["x"])

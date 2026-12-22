@@ -33,6 +33,16 @@ final class BlockShield: ShieldConfigurationDataSource {
                 primaryButtonBackgroundColor: .systemGreen
             )
         }
+        // Nothing to ask for, and nothing kept of what it was.
+        guard AskRule.allows(application: application, domain: domain, isInGroup: group != nil, plan: Blocking.load()) else {
+            return ShieldConfiguration(
+                backgroundBlurStyle: .systemThickMaterial,
+                icon: UIImage(systemName: "lock.fill")?.withTintColor(.systemGray, renderingMode: .alwaysOriginal),
+                title: ShieldConfiguration.Label(text: "No disponible", color: .label),
+                primaryButtonLabel: ShieldConfiguration.Label(text: "Entendido", color: .white),
+                primaryButtonBackgroundColor: .systemGray
+            )
+        }
         ShieldMemory.remember(.init(application: application, domain: domain, name: name, group: group?.name))
         let partner = Unlocks.partnerName
         let reason = group.map { BlockText.reason($0.schedule, at: .now) } ?? "Bloqueada"
