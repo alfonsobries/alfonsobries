@@ -296,3 +296,43 @@ struct TreemapTests {
         #expect(TreemapLayout.squares([0, 0], in: area).count == 2)
     }
 }
+
+struct DecisionTests {
+    @Test func onlyWhatASessionRanCounts() {
+        let transcript = Data("""
+        {"type":"user","message":{"content":[{"type":"tool_result","content":"/h/Worktrees/app/listed"}]},"timestamp":"2026-12-20T10:00:00.000Z"}
+        {"type":"assistant","message":{"content":[{"type":"tool_use","input":{"command":"cd ~/Worktrees/app/feat && ls"}}]},"timestamp":"2026-12-20T11:00:00.000Z"}
+        {"type":"assistant","message":{"content":[{"type":"tool_use","input":{"command":"cd /h/Worktrees/app/feat-two/src"}}]},"timestamp":"2026-12-20T12:00:00.000Z"}
+        """.utf8)
+        let found = AgentSessions.touches(in: transcript, of: ["/h/Worktrees/app/listed", "/h/Worktrees/app/feat", "/h/Worktrees/app/feat-two"], home: "/h")
+        #expect(Set(found.keys) == ["/h/Worktrees/app/feat", "/h/Worktrees/app/feat-two"])
+        #expect(found["/h/Worktrees/app/feat"] == (try? Date("2026-12-20T11:00:00Z", strategy: .iso8601)))
+    }
+
+    @Test func aBusySessionKeepsItsWorktree() async throws {
+        let box = try Sandbox()
+        let entry = try await box.repository()
+        let old = Date.now.addingTimeInterval(-30 * 86400)
+        var open = OpenFolders()
+        open.sessions = [AgentSession(id: "a", name: "Pagos", pid: 1, folder: "/", isBusy: true, updated: .now, touched: [entry.path: .now])]
+        #expect(await Worktrees.verdict(entry, open: open, lastUsed: old) == .keep("La sesión «Pagos» trabaja ahí"))
+        open.sessions = [AgentSession(id: "a", name: "Pagos", pid: 1, folder: "/", isBusy: false, updated: .now, touched: [entry.path: .now])]
+        guard case .review = await Worktrees.verdict(entry, open: open, lastUsed: old) else { Issue.record("An open session has to be reviewed"); return }
+    }
+
+    @Test func aPlanNeverPicksWhatOnlyAPersonCanDecide() {
+        func item(_ kind: SpaceKind, _ name: String, _ size: Int64, _ verdict: SpaceItem.Verdict) -> SpaceItem {
+            SpaceItem(kind, title: name, owner: "", paths: ["/" + name], action: .delete, verdict: verdict, size: DiskSize(used: size, freed: size))
+        }
+        let items = [item(.worktrees, "w", 90_000_000, .review("")), item(.models, "m", 90_000_000, .review("")), item(.rustTargets, "open", 50_000_000, .review("En uso ahora por node")),
+                     item(.rustTargets, "quiet", 30_000_000, .review("Trabajaste ahí ayer")), item(.logs, "logs", 2_000_000, .ready)]
+        #expect(SpacePlan.pick(items, toFree: 1_000_000).map(\.title) == ["logs"])
+        #expect(SpacePlan.pick(items, toFree: 20_000_000).map(\.title) == ["logs", "quiet"])
+        #expect(SpacePlan.pick(items, toFree: 1_000_000_000).map(\.title) == ["logs", "quiet", "open"])
+    }
+
+    @Test func readsAPlan() throws {
+        #expect(try SpaceCommand.Options(["plan", "50", "--rapido"]).goal == 50_000_000_000)
+        #expect(throws: SpaceCommand.Problem.self) { try SpaceCommand.Options(["plan", "mucho"]) }
+    }
+}

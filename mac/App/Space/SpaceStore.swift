@@ -75,6 +75,7 @@ final class SpaceStore {
             marked = marked.filter { items[$0] != nil || added[$0] != nil }
             isSearching = false
             searchedAt = .now
+            SpaceMemory.save(items.values, isWhole: true)
             refresh()
         }
     }
@@ -127,6 +128,12 @@ final class SpaceStore {
     }
 
     func clearChoice() { marked = [] }
+
+    /// Changes the choice for the least costly things that add up to a goal.
+    func choose(toFree goal: Int64) {
+        marked = Set(SpacePlan.pick(items.values, toFree: goal).map(\.id))
+        if chosen.freed < goal { problem = "Sin riesgo solo se llega a \(SpaceText.bytes(chosen.freed)). Lo demás, como worktrees, modelos y archivos, elígelo tú." }
+    }
 
     /// What the search already knows of a path, which knows how to delete it better.
     func known(_ path: String) -> SpaceItem? { items.values.first { $0.paths == [path] } ?? added["files:" + path] }

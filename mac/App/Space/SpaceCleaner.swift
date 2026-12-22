@@ -81,7 +81,8 @@ nonisolated struct SpaceCleaner: Sendable {
             return nil
         case let .worktree(repository):
             guard let path = item.path else { return "No es un worktree." }
-            let open = await OpenFolders.read()
+            var open = await OpenFolders.read()
+            open.sessions = await AgentSessions.read(touching: [path])
             guard let entry = await Worktrees.list(of: repository).first(where: { $0.path == path }) else { return "git ya no lo tiene en su lista." }
             if case let .keep(why) = await Worktrees.verdict(entry, open: open, lastUsed: nil) { return why }
             return await Worktrees.remove(item)

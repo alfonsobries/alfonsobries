@@ -159,6 +159,10 @@ private struct SpaceSummary: View {
                 Text("Se crea otra vez solo y no lo usaste en la última semana.").foregroundStyle(.secondary)
             }
             Spacer()
+            Menu("Necesito…") {
+                ForEach([25, 50, 100, 200], id: \.self) { size in Button("Liberar \(size) GB") { store.choose(toFree: Int64(size) * 1_000_000_000) } }
+            }
+            .fixedSize().disabled(store.isSearching).help("Elige por ti lo que menos cuesta volver a crear")
             Button(isMarked ? "Quitar" : "Elegir todo") { store.mark(ready, !isMarked) }.disabled(ready.isEmpty)
         }
         .padding(14).background(.green.opacity(0.12), in: .rect(cornerRadius: 14))

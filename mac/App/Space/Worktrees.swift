@@ -45,6 +45,8 @@ nonisolated enum Worktrees {
             if kill(pid, 0) == 0 || errno == EPERM { return .keep("Trabaja ahí una sesión de Claude") }
         }
         if let process = open.process(in: path) { return .keep("En uso ahora por \(process)") }
+        let session = open.session(in: path, now: now)
+        if let session, session.session.isBusy, now.timeIntervalSince(session.touched) < 86400 { return .keep("La sesión «\(session.session.name)» trabaja ahí") }
 
         let status = await Shell.run("git", ["status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching"], in: path)
         guard status.isGood else { return .keep("git no lo puede leer") }
@@ -67,6 +69,7 @@ nonisolated enum Worktrees {
             if !isCopy(path + "/" + file, of: entry.repository + "/" + file) { return .review("Su \(name) es distinto al del proyecto") }
         }
         if areSkills { return .review("Solo cambian sus skills de agentes") }
+        if let session { return .review("La sesión «\(session.session.name)» sigue abierta y trabajó ahí \(SpaceText.age(session.touched, now: now))") }
         guard let lastUsed else { return .review("No se sabe cuándo se usó") }
         return now.timeIntervalSince(lastUsed) < ProjectScan.quietDays * 86400 ? .review("Trabajaste ahí \(SpaceText.age(lastUsed, now: now))") : .ready
     }

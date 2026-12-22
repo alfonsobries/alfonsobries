@@ -18,6 +18,7 @@ nonisolated struct Checkout: Sendable, Hashable {
 /// Who works where: the folder of every open process.
 nonisolated struct OpenFolders: Sendable {
     var folders: [(path: String, process: String)] = []
+    var sessions: [AgentSession] = []
 
     static func read() async -> OpenFolders {
         let result = await Shell.run("lsof", ["-a", "-u", NSUserName(), "-d", "cwd", "-Fcn"], seconds: 30)
@@ -30,6 +31,11 @@ nonisolated struct OpenFolders: Sendable {
             if line.first == "c" { process = String(line.dropFirst()) }
             if line.first == "n" { folders.append((String(line.dropFirst()), process)) }
         }
+    }
+
+    /// The open session that touched a checkout last, if it was in the last days.
+    func session(in path: String, now: Date = .now) -> (session: AgentSession, touched: Date)? {
+        sessions.compactMap { session in session.touched[path].map { (session, $0) } }.filter { now.timeIntervalSince($0.1) < 3 * 86400 }.max { $0.1 < $1.1 }
     }
 
     func process(in path: String) -> String? { folders.first { $0.path == path || $0.path.hasPrefix(path + "/") }?.process }
@@ -119,11 +125,12 @@ nonisolated enum ProjectScan {
     static func item(_ found: Found, in checkout: Checkout, open: OpenFolders, now: Date = .now) -> SpaceItem {
         let used = checkout.lastUsed
         let inside = String(found.path.dropFirst(checkout.path.count + 1))
-        return SpaceItem(found.kind, title: inside, owner: checkout.name, paths: [found.path], action: .delete, verdict: verdict(lastUsed: used, process: open.process(in: checkout.path), now: now), lastUsed: used, checkout: checkout.path)
+        return SpaceItem(found.kind, title: inside, owner: checkout.name, paths: [found.path], action: .delete, verdict: verdict(lastUsed: used, process: open.process(in: checkout.path), session: open.session(in: checkout.path, now: now)?.session.name, now: now), lastUsed: used, checkout: checkout.path)
     }
 
-    static func verdict(lastUsed: Date?, process: String?, now: Date = .now) -> SpaceItem.Verdict {
+    static func verdict(lastUsed: Date?, process: String?, session: String? = nil, now: Date = .now) -> SpaceItem.Verdict {
         if let process { return .review("En uso ahora por \(process)") }
+        if let session { return .review("La sesión «\(session)» trabaja ahí") }
         guard let lastUsed else { return .review("No se sabe cuándo se usó") }
         return now.timeIntervalSince(lastUsed) < quietDays * 86400 ? .review("Trabajaste ahí \(SpaceText.age(lastUsed, now: now))") : .ready
     }
