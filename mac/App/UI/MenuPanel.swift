@@ -44,6 +44,7 @@ struct MenuPanel: View {
             LinkCard(link: session.link)
         }
         BlockingCard(blocking: blocking) { page = .blocking }
+        SpaceCard(store: .shared)
         PanelFooter(blocking: blocking, session: session)
     }
 

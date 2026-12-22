@@ -4,6 +4,10 @@ import SwiftUI
 enum Main {
     static func main() {
         let arguments = Array(CommandLine.arguments.dropFirst())
+        if arguments.first == "--espacio" {
+            Task { await exit(SpaceCommand.run(Array(arguments.dropFirst()))) }
+            dispatchMain()
+        }
         // The system adds its own, which start with one dash.
         if let first = arguments.first, first.hasPrefix("--") { exit(BlockCommand.run(arguments)) }
         AlfonsoMacApp.main()
@@ -44,6 +48,11 @@ struct AlfonsoMacApp: App {
 
         Window("Bloqueo", id: "bloqueo") { GroupsWindow(blocking: blocking) }
             .defaultSize(width: 760, height: 560)
+            .defaultLaunchBehavior(.suppressed)
+            .restorationBehavior(.disabled)
+
+        Window("Espacio", id: "espacio") { SpaceWindow(store: .shared) }
+            .defaultSize(width: 1040, height: 700)
             .defaultLaunchBehavior(.suppressed)
             .restorationBehavior(.disabled)
     }

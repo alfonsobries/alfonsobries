@@ -1,13 +1,14 @@
 # Mac app
 
-Menu bar app with the house's air conditioners and VPN, the translator, and sites and apps on pause
-by schedule. Native SwiftUI, macOS 26 or later.
+Menu bar app with the house's air conditioners and VPN, the translator, sites and apps on pause by
+schedule, and what takes space on the disk. Native SwiftUI, macOS 26 or later.
 
 ```sh
 scripts/install.sh
 ```
 
-It builds a Developer ID signed app and installs it in `/Applications`. The first time a site is
+It builds a Developer ID signed app, installs it in `/Applications` and adds the `espacio` command to
+`~/.local/bin`. The first time a site is
 blocked, macOS asks for permission to control each open browser.
 
 ## Signing in
@@ -63,6 +64,41 @@ Schedules are the ones the iPhone uses: `ios/App/Blocking/BlockSchedule.swift`.
 "Sitios para adultos" is apart from the groups and always on. The Mac downloads HaGeZi's NSFW list
 every eight hours, from GitHub or its mirror, and keeps the last good copy when it fails. Nobody can be
 asked for time on those sites. The iPhone uses Apple's own filter.
+
+## Disk space
+
+"Espacio" finds what can be deleted: git worktrees, dependencies and builds of each project, Xcode,
+simulators, package caches, Docker, AI models, installers, apps, big or repeated files, and a map of
+the home folder. Everything chosen waits in one basket until it is reviewed.
+
+- **Ready**: it can be made again, and nobody used its project in the last week.
+- **To review**: only by choosing it by hand, with the reason next to it.
+- **Stays**: something would be lost. A worktree with changes, with commits that aren't on the remote,
+  locked, or with a process working in it can't be chosen, but its dependencies and builds can.
+
+What can be made again is deleted at once. Files, installers and apps go to the Trash, and "Historial"
+puts them back. Each thing is checked again right before it goes: `App/Space/SpaceShield.swift` has
+what is never touched.
+
+Sizes are what deleting gives back. pnpm and Bun share files between projects, so a `node_modules` can
+take 700 MB and free almost nothing.
+
+```sh
+espacio                                  # choose with the keyboard
+espacio lista --json                     # everything found, deletes nothing
+espacio borrar --solo native-builds      # what would go; --si deletes it
+espacio borrar --elegir ~/ruta --si      # one thing that needs review
+espacio plan 100                         # what costs less to delete to free 100 GB
+espacio detalle ~/Worktrees/app/feat     # commits, changes, pull request and sessions
+espacio sesiones                         # open Claude sessions and where they work
+```
+
+`--rapido` answers with the sizes of the last search; who uses what is always looked up again. An open
+Claude Code session counts as using a worktree when it ran a command there: one that is working keeps
+it, and one that is waiting asks for review.
+
+Full Disk Access, in System Settings, lets the app see the Trash and the device backups. The command
+uses the terminal's own permission.
 
 ## Loading groups
 

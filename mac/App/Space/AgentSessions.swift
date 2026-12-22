@@ -1,0 +1,130 @@
+import Foundation
+
+/// A Claude Code session that is open on this Mac, and the folders it worked in.
+/// Most start in the main checkout and work in worktrees from there, so its own
+/// folder says little: what tells is where its commands went.
+nonisolated struct AgentSession: Sendable, Equatable {
+    let id: String
+    let name: String
+    let pid: Int32
+    let folder: String
+    let isBusy: Bool
+    let updated: Date
+    /// When it last ran something in each checkout.
+    var touched: [String: Date] = [:]
+}
+
+nonisolated enum AgentSessions {
+    private struct File: Decodable { let pid: Int32; let sessionId: String; let cwd: String?; let name: String?; let status: String?; let updatedAt: Double? }
+
+    /// Those whose process is still alive.
+    static func alive(home: String = NSHomeDirectory()) -> [AgentSession] {
+        let folder = home + "/.claude/sessions"
+        return (Disk.entries(of: folder) ?? []).filter { $0.name.hasSuffix(".json") }.compactMap { entry in
+            guard let data = FileManager.default.contents(atPath: folder + "/" + entry.name), let file = try? JSONDecoder().decode(File.self, from: data), kill(file.pid, 0) == 0 || errno == EPERM else { return nil }
+            return AgentSession(id: file.sessionId, name: file.name ?? "Sin nombre", pid: file.pid, folder: file.cwd ?? "", isBusy: file.status != "idle", updated: file.updatedAt.map { Date(timeIntervalSince1970: $0 / 1000) } ?? entry.modified)
+        }
+    }
+
+    /// The open sessions with which of these checkouts each one touched.
+    @concurrent static func read(touching checkouts: [String], home: String = NSHomeDirectory()) async -> [AgentSession] {
+        let base = home + "/.claude/projects"
+        let projects = (Disk.entries(of: base) ?? []).filter { $0.kind == .folder }.map { base + "/" + $0.name }
+        return await alive(home: home).concurrently(4) { session in
+            var session = session
+            for project in projects {
+                let transcript = "\(project)/\(session.id).jsonl"
+                guard Disk.exists(transcript) else { continue }
+                merge(touches(in: tail(transcript, 24 << 20), of: checkouts, home: home), into: &session)
+                let agents = "\(project)/\(session.id)/subagents"
+                for agent in Disk.entries(of: agents) ?? [] where agent.name.hasSuffix(".jsonl") && agent.modified > Date.now.addingTimeInterval(-3 * 86400) {
+                    merge(touches(in: tail(agents + "/" + agent.name, 4 << 20), of: checkouts, home: home), into: &session)
+                }
+            }
+            return session
+        }
+    }
+
+    private static func merge(_ found: [String: Date], into session: inout AgentSession) { session.touched.merge(found, uniquingKeysWith: max) }
+
+    /// Transcripts reach hundreds of megabytes and only the end is recent.
+    private static func tail(_ path: String, _ size: UInt64) -> Data {
+        guard let file = FileHandle(forReadingAtPath: path) else { return Data() }
+        defer { try? file.close() }
+        let end = (try? file.seekToEnd()) ?? 0
+        try? file.seek(toOffset: end > size ? end - size : 0)
+        return (try? file.readToEnd()) ?? Data()
+    }
+
+    /// Only what the session ran counts. A path in an answer, such as a list of
+    /// every worktree, doesn't mean anyone works there.
+    static func touches(in transcript: Data, of checkouts: [String], home: String) -> [String: Date] {
+        // The same folder is written with ~, with $HOME or whole.
+        let names = checkouts.map { ($0, Array(($0.hasPrefix(home + "/") ? String($0.dropFirst(home.count)) : $0).utf8)) }
+        // Asking about a worktree, or cleaning it, isn't working in it.
+        let asking = ["espacio detalle", "espacio borrar", "--espacio", "--elegir"].map { Array($0.utf8) }
+        let call = Array("\"type\":\"tool_use\"".utf8), stamp = Array("\"timestamp\":\"".utf8)
+        var found: [String: Date] = [:]
+        transcript.withUnsafeBytes { bytes in
+            guard let start = bytes.baseAddress else { return }
+            func find(_ text: [UInt8], from: Int, to: Int) -> Int? {
+                guard to > from, let at = memmem(start + from, to - from, text, text.count) else { return nil }
+                return UnsafeRawPointer(at) - start
+            }
+            var line = 0
+            while line < bytes.count {
+                let end = memchr(start + line, 10, bytes.count - line).map { UnsafeRawPointer($0) - start } ?? bytes.count
+                defer { line = end + 1 }
+                guard find(call, from: line, to: end) != nil, !asking.contains(where: { find($0, from: line, to: end) != nil }) else { continue }
+                var date: Date?
+                for (checkout, name) in names {
+                    var from = line
+                    while let at = find(name, from: from, to: end) {
+                        let next = at + name.count
+                        from = next
+                        // "feat" isn't "feat-two".
+                        if next < end, let after = Unicode.Scalar(UInt32(bytes[next])), after.properties.isAlphabetic || "0123456789-_.".unicodeScalars.contains(after) { continue }
+                        if date == nil, let mark = find(stamp, from: line, to: end) {
+                            let text = String(decoding: bytes[(mark + stamp.count) ..< min(end, mark + stamp.count + 24)], as: UTF8.self)
+                            date = try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+                        }
+                        if let date { found[checkout] = max(found[checkout] ?? date, date) }
+                        break
+                    }
+                }
+            }
+        }
+        return found
+    }
+
+    /// The title of the last session that started in a folder, open or not.
+    static func lastTitle(in folder: String) -> (title: String, date: Date)? {
+        let project = NSHomeDirectory() + "/.claude/projects/" + folder.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? String($0) : "-" }.joined()
+        guard let last = (Disk.entries(of: project) ?? []).filter({ $0.name.hasSuffix(".jsonl") }).max(by: { $0.modified < $1.modified }) else { return nil }
+        let lines = tail(project + "/" + last.name, 4 << 20).split(separator: 10)
+        nonisolated struct Title: Decodable { let aiTitle: String }
+        let title = lines.last { $0.starts(with: Data("{\"type\":\"ai-title\"".utf8)) }.flatMap { try? JSONDecoder().decode(Title.self, from: $0) }
+        return title.map { ($0.aiTitle, last.modified) }
+    }
+}
+
+/// The sizes of the last search. Measuring is what takes long: with these, a
+/// question about what is there and who uses it takes seconds.
+nonisolated struct SpaceMemory: Codable, Sendable {
+    var date = Date.now
+    var sizes: [String: DiskSize] = [:]
+
+    static let url = URL.applicationSupportDirectory.appending(path: "com.alfonsobries.mac/espacio-tamanos.json")
+
+    static func load() -> SpaceMemory? { (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(SpaceMemory.self, from: $0) } }
+
+    /// Joins what was measured now with what is known of the rest.
+    static func save(_ items: some Collection<SpaceItem>, isWhole: Bool) {
+        var memory = isWhole ? SpaceMemory() : load() ?? SpaceMemory()
+        for item in items { if let size = item.size { memory.sizes[item.id] = size } }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard let data = try? JSONEncoder().encode(memory) else { return }
+        try? data.write(to: url, options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+}
