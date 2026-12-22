@@ -116,11 +116,20 @@ nonisolated struct SpaceMap: Sendable {
 
     /// Files with the same content, the oldest first. Clones already share their blocks.
     static func repeated(_ files: [BigFile]) async -> [[BigFile]] {
-        let candidates = Dictionary(grouping: files, by: \.size).values.filter { group in
-            group.count > 1 && Set(group.map { $0.cloneID == 0 ? $0.fileID : $0.cloneID }).count > 1
-        }.flatMap(\.self)
-        let hashes = await candidates.concurrently(4) { file in (file, hash(file.path)) }
-        return Dictionary(grouping: hashes.filter { $0.1 != nil }) { $0.1! }.values.filter { $0.count > 1 }.map { $0.map(\.0).sorted { $0.modified < $1.modified } }.sorted { $0[0].size * Int64($0.count - 1) > $1[0].size * Int64($1.count - 1) }
+        let sameSize: [[BigFile]] = Array(Dictionary(grouping: files, by: \.size).values)
+        let candidates: [BigFile] = sameSize.filter { group in
+            // Clones and links are one file already.
+            let own = Set(group.map { file in file.cloneID == 0 ? file.fileID : file.cloneID })
+            return own.count > 1
+        }.flatMap { $0 }
+
+        let hashes: [(BigFile, Data?)] = await candidates.concurrently(4) { file in (file, hash(file.path)) }
+        var equal: [Data: [BigFile]] = [:]
+        for (file, hash) in hashes { if let hash { equal[hash, default: []].append(file) } }
+
+        func wasted(_ group: [BigFile]) -> Int64 { group[0].size * Int64(group.count - 1) }
+        let groups: [[BigFile]] = equal.values.filter { $0.count > 1 }.map { group in group.sorted { $0.modified < $1.modified } }
+        return groups.sorted { wasted($0) > wasted($1) }
     }
 
     private static func hash(_ path: String) -> Data? {
