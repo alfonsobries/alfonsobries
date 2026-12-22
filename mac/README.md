@@ -93,7 +93,8 @@ espacio detalle ~/Worktrees/app/feat     # commits, changes, pull request and se
 espacio sesiones                         # open Claude sessions and where they work
 ```
 
-`--rapido` answers with the sizes of the last search; who uses what is always looked up again. An open
+Nothing is searched until somebody asks, and it runs behind other work. A search measures only what is
+new and looks up again who uses what; `--profundo` measures everything. An open
 Claude Code session counts as using a worktree when it ran a command there: one that is working keeps
 it, and one that is waiting asks for review.
 

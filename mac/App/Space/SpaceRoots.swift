@@ -15,6 +15,7 @@ nonisolated enum SpaceRoots {
 
     static var all: [String] { usual + added.filter { !usual.contains($0) } }
 
-    /// Without it macOS hides some folders, or asks for each one.
-    static var hasFullAccess: Bool { access(NSHomeDirectory() + "/Library/Application Support/com.apple.TCC/TCC.db", R_OK) == 0 && FileHandle(forReadingAtPath: NSHomeDirectory() + "/Library/Application Support/com.apple.TCC/TCC.db") != nil }
+    /// Without it macOS hides some folders, or asks for each one. The Trash is
+    /// always there, and only opens with this permission.
+    static var hasFullAccess: Bool { Disk.entries(of: NSHomeDirectory() + "/.Trash") != nil }
 }

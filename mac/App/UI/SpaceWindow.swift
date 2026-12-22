@@ -41,14 +41,23 @@ struct SpaceWindow: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     if store.isSearching {
-                        ProgressView().controlSize(.small).help("Buscando").accessibilityLabel("Buscando")
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small).accessibilityLabel("Buscando")
+                            Button("Detener") { store.stopLooking() }
+                        }
+                        .padding(.horizontal, 6)
                     } else {
-                        Button("Buscar otra vez", systemImage: "arrow.clockwise") { store.look() }.help("Buscar otra vez").keyboardShortcut("r").disabled(store.isCleaning)
+                        Menu("Buscar", systemImage: "arrow.clockwise") {
+                            Button("Búsqueda rápida: mide solo lo nuevo") { store.look() }.keyboardShortcut("r")
+                            Button("Búsqueda profunda: mide todo otra vez") { store.look(isDeep: true) }.keyboardShortcut("r", modifiers: [.command, .shift])
+                        } primaryAction: { store.look() }
+                            .help("Buscar qué ocupa espacio").disabled(store.isCleaning)
                     }
                 }
             }
         }
         .onAppear { store.openWindow() }
+        .onDisappear { store.closeWindow() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in store.refresh() }
         .sheet(isPresented: $isReviewing) { SpaceReview(store: store) }
         .alert("No se puede elegir", isPresented: Binding { store.problem != nil } set: { if !$0 { store.problem = nil } }) {
@@ -96,7 +105,7 @@ private struct SpaceSummary: View {
             VStack(alignment: .leading, spacing: 20) {
                 bar
                 if !store.hasFullAccess { FullAccessNotice() }
-                readyCard
+                if store.searchedAt == nil, !store.isSearching { startCard } else { readyCard }
                 VStack(spacing: 0) {
                     ForEach(Self.parts, id: \.0) { section, title, detail, color in
                         Button { open(.section(section)) } label: {
@@ -150,13 +159,26 @@ private struct SpaceSummary: View {
         }
     }
 
+    private var startCard: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "magnifyingglass").font(.title).foregroundStyle(.tint)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Busca qué puedes borrar").font(.headline)
+                Text("Tarda unos minutos, sin quitarle velocidad a lo que tengas abierto. Solo busca cuando lo pides.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Button("Buscar") { store.look() }.buttonStyle(.borderedProminent)
+        }
+        .padding(14).background(.tint.opacity(0.1), in: .rect(cornerRadius: 14))
+    }
+
     private var readyCard: some View {
         let ready = store.ready, isMarked = !ready.isEmpty && ready.allSatisfy(store.isMarked)
         return HStack(spacing: 12) {
             Image(systemName: "checkmark.seal.fill").font(.title).foregroundStyle(.green)
             VStack(alignment: .leading, spacing: 2) {
                 Text(store.isSearching ? "Buscando… \(SpaceText.bytes(ready.freed)) hasta ahora" : "\(SpaceText.bytes(ready.freed)) listos para limpiar").font(.headline).monospacedDigit().contentTransition(.numericText())
-                Text("Se crea otra vez solo y no lo usaste en la última semana.").foregroundStyle(.secondary)
+                Text("Se crea otra vez solo y no lo usaste en la última semana.\(store.isSearching ? "" : store.searchedAt.map { " Buscado \(SpaceText.age($0))." } ?? "")").foregroundStyle(.secondary)
             }
             Spacer()
             Menu("Necesito…") {

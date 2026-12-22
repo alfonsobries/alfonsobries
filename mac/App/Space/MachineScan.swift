@@ -17,6 +17,27 @@ nonisolated enum MachineScan {
         Disk.exists(path) ? SpaceItem(kind, title: title, owner: owner, paths: [path], action: .delete, verdict: verdict) : nil
     }
 
+    /// Who has something open right now, for what can't be deleted while it is.
+    static func use(of item: SpaceItem) async -> String? {
+        switch item.kind {
+        case .simulators:
+            guard case let .command(_, arguments) = item.action, let id = arguments.last else { return nil }
+            let list = await Shell.run("xcrun", ["simctl", "list", "devices", "booted"])
+            return !list.isGood ? list.problem : list.output.contains(id) ? "Está prendido" : nil
+        case .android:
+            guard let name = item.path.map({ (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }), item.path?.hasSuffix(".avd") == true else { return nil }
+            return await Shell.run("pgrep", ["-fl", "qemu-system"]).output.contains(name) ? "Está prendido" : nil
+        case .apps:
+            guard let id = item.path.flatMap({ Bundle(url: URL(filePath: $0))?.bundleIdentifier }) else { return nil }
+            return NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == id } ? "Está abierta" : nil
+        case .models:
+            guard case let .command("ai", arguments) = item.action else { return nil }
+            let own = await Shell.run("ai", ["models", "--json"], seconds: 15)
+            return (try? JSONDecoder().decode(LocalModels.self, from: Data(own.output.utf8)))?.running == arguments.last ? "Está prendido" : nil
+        default: return nil
+        }
+    }
+
     // MARK: Xcode
 
     @Sendable private static func xcode() async -> [SpaceItem] {
@@ -259,13 +280,27 @@ nonisolated enum MachineScan {
     /// Installed apps with what they left in the Library, matched by their exact identifier.
     static func apps() async -> [SpaceItem] {
         let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-        let found = ["/Applications", home + "/Applications"].flatMap { folder in children(of: folder).filter { $0.name.hasSuffix(".app") }.map { folder + "/" + $0.name } }
-        return found.compactMap { path in
-            guard let id = Bundle(url: URL(filePath: path))?.bundleIdentifier, !id.hasPrefix("com.apple."), id != "com.alfonsobries.mac" else { return nil }
+        return installed().compactMap { path in
+            guard let id = Bundle(url: URL(filePath: path))?.bundleIdentifier else { return nil }
             let used = MDItemCreate(nil, path as CFString).flatMap { MDItemCopyAttribute($0, kMDItemLastUsedDate) as? Date }
-            return SpaceItem(.apps, title: ((path as NSString).lastPathComponent as NSString).deletingPathExtension, owner: "Apps", paths: [path] + leftovers(of: id), action: .trash,
-                             verdict: running.contains(id) ? .keep("Está abierta") : .review(used == nil ? "No se sabe cuándo la abriste" : "La abriste \(SpaceText.age(used))"), lastUsed: used)
+            let isSystem = path.hasPrefix("/System/"), isApple = id.hasPrefix("com.apple.")
+            let verdict: SpaceItem.Verdict = isSystem ? .keep("macOS no deja quitarla") : id == "com.alfonsobries.mac" ? .keep("Es esta app") : running.contains(id) ? .keep("Está abierta")
+                : .review(used == nil ? "No se sabe cuándo la abriste" : "La abriste \(SpaceText.age(used))")
+            // Apple's share folders with each other, so only the app itself goes.
+            return SpaceItem(.apps, title: ((path as NSString).lastPathComponent as NSString).deletingPathExtension, owner: isSystem ? "Vienen con macOS" : isApple ? "De Apple" : "Instaladas",
+                             paths: [path] + (isApple ? [] : leftovers(of: id)), action: .trash, verdict: verdict, lastUsed: used)
         }
+    }
+
+    /// Some come inside a folder of their own, next to their uninstaller.
+    private static func installed() -> [String] {
+        ["/Applications", home + "/Applications", "/System/Applications"].flatMap { folder in
+            children(of: folder).filter { $0.kind == .folder }.flatMap { entry -> [String] in
+                let path = folder + "/" + entry.name
+                if entry.name.hasSuffix(".app") { return [path] }
+                return children(of: path).filter { $0.kind == .folder && $0.name.hasSuffix(".app") }.map { path + "/" + $0.name }
+            }
+        } + ["/System/Cryptexes/App/System/Applications/Safari.app"].filter(Disk.exists)
     }
 
     private static func leftovers(of id: String) -> [String] {

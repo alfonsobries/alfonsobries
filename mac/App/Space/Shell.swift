@@ -21,7 +21,7 @@ nonisolated enum Shell {
         guard let path = tool.hasPrefix("/") ? tool : find(tool) else { return Result(status: 127, output: "", problem: "No está instalado \(tool).") }
         return await withCheckedContinuation { done in
             // Waiting blocks a thread, and those of Swift are few.
-            DispatchQueue.global(qos: .userInitiated).async { done.resume(returning: wait(path, arguments, folder, input, seconds)) }
+            DispatchQueue.global(qos: .utility).async { done.resume(returning: wait(path, arguments, folder, input, seconds)) }
         }
     }
 
@@ -60,7 +60,7 @@ nonisolated enum Shell {
 
 extension Collection where Element: Sendable {
     /// Every element at the same time, a few at once.
-    nonisolated func concurrently<T: Sendable>(_ limit: Int = 8, _ work: @escaping @Sendable (Element) async -> T) async -> [T] {
+    nonisolated func concurrently<T: Sendable>(_ limit: Int = 4, _ work: @escaping @Sendable (Element) async -> T) async -> [T] {
         await withTaskGroup(of: (Int, T).self) { group in
             var results: [(Int, T)] = []
             var waiting = enumerated().makeIterator()

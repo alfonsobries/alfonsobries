@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 nonisolated struct SpaceRecord: Codable, Identifiable, Sendable {
@@ -65,6 +66,8 @@ nonisolated struct SpaceCleaner: Sendable {
 
     private func perform(_ item: SpaceItem, moved: inout [SpaceRecord.Moved]) async -> String? {
         guard item.canChoose else { return item.note }
+        // It may have been found days ago.
+        if let use = await MachineScan.use(of: item) { return use }
         if item.action != .emptyTrash {
             for path in item.paths { if let refusal = shield.refusal(path, action: item.action) { return refusal } }
         }
@@ -75,8 +78,14 @@ nonisolated struct SpaceCleaner: Sendable {
         case .trash:
             for path in item.paths {
                 var place: NSURL?
-                do { try FileManager.default.trashItem(at: URL(filePath: path), resultingItemURL: &place) } catch { return error.localizedDescription }
-                if let to = place?.path { moved.append(.init(from: path, to: to)) }
+                do {
+                    try FileManager.default.trashItem(at: URL(filePath: path), resultingItemURL: &place)
+                    if let to = place?.path { moved.append(.init(from: path, to: to)) }
+                } catch {
+                    // Those from the App Store belong to the system: macOS asks for the password.
+                    guard item.kind == .apps, let to = try? await NSWorkspace.shared.recycle([URL(filePath: path)]).values.first?.path else { return error.localizedDescription }
+                    moved.append(.init(from: path, to: to))
+                }
             }
             return nil
         case let .worktree(repository):

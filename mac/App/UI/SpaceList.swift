@@ -44,14 +44,16 @@ struct SpaceList: View {
 
     @ViewBuilder private var empty: some View {
         if !search.isEmpty { ContentUnavailableView.search(text: search) } else if store.isSearching { ProgressView("Buscando…") } else {
-            ContentUnavailableView("Nada que limpiar", systemImage: "checkmark.circle", description: Text("Aquí no quedó nada que ocupe espacio de más."))
+            if store.searchedAt == nil {
+                ContentUnavailableView { Label("Todavía no se busca", systemImage: "magnifyingglass") } actions: { Button("Buscar") { store.look() }.buttonStyle(.borderedProminent) }
+            } else { ContentUnavailableView("Nada que limpiar", systemImage: "checkmark.circle", description: Text("Aquí no quedó nada que ocupe espacio de más.")) }
         }
     }
 
     private var groups: [Group] {
         let words = search.trimmingCharacters(in: .whitespaces)
         let items = store.items(in: section).filter { words.isEmpty || "\($0.title) \($0.owner) \($0.kind.title) \($0.path ?? "")".localizedStandardContains(words) }
-        return Dictionary(grouping: items) { section == .tools || section == .mac ? $0.kind.title : section == .apps ? "Instaladas" : $0.owner }
+        return Dictionary(grouping: items) { section == .tools || section == .mac ? $0.kind.title : $0.owner }
             .map { Group(id: $0.key, items: $0.value.sorted(by: isBefore)) }
             .sorted { a, b in order == .size ? (a.freed, b.id) > (b.freed, a.id) : ((a.items.first?.lastUsed ?? .distantFuture), a.id) < ((b.items.first?.lastUsed ?? .distantFuture), b.id) }
     }
@@ -119,7 +121,7 @@ struct SpaceRow: View {
     private var detail: String {
         let kind = [.projects, .apps].contains(item.kind.section) || item.owner == item.kind.title ? item.kind.title : item.owner
         // The title of its group already says the repository.
-        return [item.kind == .worktrees ? nil : kind, item.note ?? "Listo para limpiar"].compactMap(\.self).joined(separator: " · ")
+        return [[.worktrees, .apps].contains(item.kind) ? nil : kind, item.note ?? "Listo para limpiar"].compactMap(\.self).joined(separator: " · ")
     }
 
     private var size: some View {

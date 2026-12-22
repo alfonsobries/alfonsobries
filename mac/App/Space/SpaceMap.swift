@@ -94,7 +94,7 @@ nonisolated struct SpaceMap: Sendable {
                 && folder != NSHomeDirectory() + "/Library" && folder != NSHomeDirectory() + "/Worktrees"
         }
         // Splitting deeper only makes more tasks than there are cores.
-        let parts = depth < 4 ? await folders.concurrently(6) { await scan($0, depth: depth + 1, collects: isPersonal($0), clones: clones, links: links, count: count) } : []
+        let parts = depth < 4 ? await folders.concurrently(depth == 0 ? 4 : 2) { await scan($0, depth: depth + 1, collects: isPersonal($0), clones: clones, links: links, count: count) } : []
         if depth >= 4 {
             for folder in folders {
                 let below = await scan(folder, depth: depth + 1, collects: isPersonal(folder), clones: clones, links: links, count: count)
