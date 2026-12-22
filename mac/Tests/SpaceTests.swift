@@ -352,3 +352,19 @@ struct SpaceMemoryTests {
         #expect(read.items == memory.items && read.small == ["x"])
     }
 }
+
+struct CacheUseTests {
+    private let commands = """
+    /h/Library/Caches/ms-playwright/chromium-1234/Chrome --headless
+    /h/.rustup/toolchains/stable/bin/rustc --crate-name app
+    /usr/bin/java org.gradle.launcher.daemon.bootstrap.GradleDaemon 9.1
+    """
+
+    @Test func aCacheInUseIsNotReady() {
+        #expect(MachineScan.cacheUse("/h/Library/Caches/ms-playwright", commands: commands) != nil)
+        #expect(MachineScan.cacheUse("/h/.cargo/registry/src", commands: commands) == "Rust está compilando")
+        #expect(MachineScan.cacheUse("/h/.gradle/caches", commands: commands) == "Gradle está prendido")
+        #expect(MachineScan.cacheUse("/h/Library/Caches/Homebrew", commands: commands) == nil)
+        #expect(MachineScan.cacheUse("/h/Library/Caches/org.swift.swiftpm", commands: commands) == nil)
+    }
+}
