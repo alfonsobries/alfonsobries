@@ -92,9 +92,40 @@ struct BlockingPage: View {
         }
         .panelCard()
         if Session.shared.person?.member == .alfonso { AdultRow(blocking: blocking).panelCard() }
+        GuardRow(installer: .shared).panelCard()
         Button("Grupos y horarios…") {
             openWindow(id: "bloqueo")
             NSApp.activate()
+        }
+    }
+}
+
+/// The service that keeps the app open.
+private struct GuardRow: View {
+    @Bindable var installer: GuardInstaller
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(installer.state == .ready ? "Esta Mac está protegida" : "Proteger esta Mac")
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                if installer.isWorking { ProgressView().controlSize(.small) } else if installer.state == .ready { Image(systemName: "checkmark.shield.fill").foregroundStyle(.green).accessibilityHidden(true) } else {
+                    Button(installer.state == .old ? "Actualizar" : "Proteger") { Task { await installer.install() } }
+                }
+            }
+            if let problem = installer.problem { ProblemNote(text: problem) { installer.problem = nil } }
+        }
+        .onAppear { installer.check() }
+    }
+
+    private var detail: String {
+        switch installer.state {
+        case .ready: "La app se vuelve a abrir si se cierra"
+        case .old: "Hay una versión nueva. Pide la contraseña de tu Mac"
+        case .missing: "La app se vuelve a abrir si se cierra. Pide la contraseña de tu Mac una vez"
         }
     }
 }

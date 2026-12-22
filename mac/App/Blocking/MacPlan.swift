@@ -41,8 +41,19 @@ nonisolated enum MacLock {
     static func isLocked(_ group: MacGroup, at now: Date) -> Bool { !group.isEmpty && group.schedule.isBlocked(at: now) }
 
     /// The first group a change would loosen, if any. Adding to one is fine.
-    static func loosened(from old: MacPlan, to new: MacPlan, at now: Date) -> MacGroup? {
-        old.groups.first { before in
+    static func loosened(from old: MacPlan, to new: MacPlan, at now: Date) -> MacGroup? { allLoosened(from: old, to: new, at: now).first }
+
+    /// The change without what would loosen something: those groups stay as they were.
+    static func tightened(from old: MacPlan, to new: MacPlan, at now: Date) -> MacPlan {
+        var plan = new
+        for group in allLoosened(from: old, to: new, at: now) {
+            if let index = plan.groups.firstIndex(where: { $0.id == group.id }) { plan.groups[index] = group } else { plan.groups.append(group) }
+        }
+        return plan
+    }
+
+    private static func allLoosened(from old: MacPlan, to new: MacPlan, at now: Date) -> [MacGroup] {
+        old.groups.filter { before in
             guard isLocked(before, at: now) else { return false }
             guard let after = new.groups.first(where: { $0.id == before.id }) else { return true }
             return !Set(before.sites).isSubset(of: after.sites) || !Set(before.apps).isSubset(of: after.apps)
