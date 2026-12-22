@@ -120,14 +120,25 @@ nonisolated struct SpaceMemory: Codable, Sendable {
 
     static func load() -> SpaceMemory? { (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(SpaceMemory.self, from: $0) } }
 
+    /// What was deleted is measured again if it comes back.
+    func forgetting(_ item: SpaceItem) -> SpaceMemory {
+        var memory = self
+        memory.items = items.filter { $0.key != item.id && !(item.kind == .worktrees && $0.value.checkout == item.path) }
+        return memory
+    }
+
+    func write() {
+        guard let data = try? JSONEncoder().encode(self) else { return }
+        try? FileManager.default.createDirectory(at: Self.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: Self.url, options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.url.path)
+    }
+
     /// Joins what was measured now with what is known of the rest.
     static func save(_ items: some Collection<SpaceItem>, small: Set<String>, isWhole: Bool) {
         var memory = isWhole ? SpaceMemory() : load() ?? SpaceMemory()
         for item in items { memory.items[item.id] = item }
         memory.small = isWhole ? small : memory.small.union(small)
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        guard let data = try? JSONEncoder().encode(memory) else { return }
-        try? data.write(to: url, options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        memory.write()
     }
 }

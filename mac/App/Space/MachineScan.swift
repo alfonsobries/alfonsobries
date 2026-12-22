@@ -7,7 +7,7 @@ nonisolated enum MachineScan {
     private static let library = NSHomeDirectory() + "/Library"
 
     static func sources(open: OpenFolders) -> [@Sendable () async -> [SpaceItem]] {
-        [xcode, simulators, android, packages, { await docker() }, models, agents, { appCaches() }, { personal() }, snapshots]
+        [{ await xcode(open) }, simulators, android, packages, { await docker() }, models, agents, { appCaches() }, { personal() }, snapshots]
     }
 
     private static func children(of folder: String) -> [DiskEntry] { (Disk.entries(of: folder) ?? []).filter { !$0.name.hasPrefix(".") } }
@@ -44,7 +44,7 @@ nonisolated enum MachineScan {
 
     // MARK: Xcode
 
-    @Sendable private static func xcode() async -> [SpaceItem] {
+    private static func xcode(_ open: OpenFolders) async -> [SpaceItem] {
         let base = library + "/Developer/Xcode"
         let derived = children(of: base + "/DerivedData").filter { $0.kind == .folder }.map { entry in
             let path = base + "/DerivedData/" + entry.name
@@ -54,6 +54,7 @@ nonisolated enum MachineScan {
             let used = Disk.modified(path + "/info.plist") ?? entry.modified
             var item = SpaceItem(.derivedData, title: name, owner: project.map { SpaceText.path(($0 as NSString).deletingLastPathComponent) } ?? "Xcode", paths: [path], action: .delete, lastUsed: used)
             if isOrphan { item.owner = "Su proyecto ya no existe" } else { item.verdict = ProjectScan.verdict(lastUsed: used, process: nil) }
+            if let use = OpenFolders.breaking(path, checkout: nil, processes: open.processes) { item.verdict = .keep(use) }
             return item
         }
         let archives = children(of: base + "/Archives").flatMap { day in

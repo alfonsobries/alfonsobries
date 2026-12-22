@@ -47,6 +47,7 @@ nonisolated struct SpaceHistory: Sendable {
 nonisolated struct SpaceCleaner: Sendable {
     var shield = SpaceShield()
     var history = SpaceHistory()
+    var forget: @Sendable (SpaceItem) -> Void = { SpaceMemory.load()?.forgetting($0).write() }
 
     struct Outcome: Sendable {
         let item: SpaceItem
@@ -57,6 +58,7 @@ nonisolated struct SpaceCleaner: Sendable {
     @concurrent func clean(_ item: SpaceItem) async -> Outcome {
         var outcome = Outcome(item: item)
         outcome.problem = await perform(item, moved: &outcome.trashed)
+        if outcome.problem == nil { forget(item) }
         if outcome.problem == nil || !outcome.trashed.isEmpty {
             let freed = item.goesToTrash ? 0 : item.freed
             try? history.add(SpaceRecord(kind: item.kind, title: item.title, owner: item.owner, path: item.path, freed: freed, trashed: outcome.trashed))
@@ -74,6 +76,11 @@ nonisolated struct SpaceCleaner: Sendable {
         switch item.action {
         case .delete:
             if let problem = await stillDisposable(item) { return problem }
+            // The last thing before deleting: a build can start at any moment.
+            if item.kind.section == .projects || item.kind == .derivedData {
+                let processes = ProcessTable.read()
+                for path in item.paths { if let use = OpenFolders.breaking(path, checkout: item.checkout, processes: processes) { return use } }
+            }
             return Self.delete(item.paths)
         case .trash:
             for path in item.paths {

@@ -19,10 +19,13 @@ nonisolated struct Checkout: Sendable, Hashable {
 nonisolated struct OpenFolders: Sendable {
     var folders: [(path: String, process: String)] = []
     var sessions: [AgentSession] = []
+    var processes: [ProcessEntry] = []
 
     static func read() async -> OpenFolders {
         let result = await Shell.run("lsof", ["-a", "-u", NSUserName(), "-d", "cwd", "-Fcn"], seconds: 30)
-        return OpenFolders(lsof: result.output)
+        var open = OpenFolders(lsof: result.output)
+        open.processes = ProcessTable.read()
+        return open
     }
 
     init(lsof: String = "") {
@@ -36,6 +39,21 @@ nonisolated struct OpenFolders: Sendable {
     /// The open session that touched a checkout last, if it was in the last days.
     func session(in path: String, now: Date = .now) -> (session: AgentSession, touched: Date)? {
         sessions.compactMap { session in session.touched[path].map { (session, $0) } }.filter { now.timeIntervalSince($0.1) < 3 * 86400 }.max { $0.1 < $1.1 }
+    }
+
+    /// What would break right now without a folder: something that runs from it or
+    /// names it, or a build of its checkout.
+    static func breaking(_ path: String, checkout: String?, processes: [ProcessEntry]) -> String? {
+        let compilers: Set = ["cargo", "rustc", "xcodebuild", "swift-build", "swift-frontend", "swiftc", "clang", "ld", "ibtoold", "actool", "cargo-nextest", "cargo-llvm-cov"]
+        for process in processes where process.pid != getpid() {
+            // Asking about a folder names it too.
+            if process.command.contains("--espacio") || process.command.contains("espacio ") { continue }
+            let isBuild = compilers.contains(process.name) || process.command.contains("gradle-wrapper.jar")
+            if let checkout, isBuild, process.folder == checkout || process.folder.hasPrefix(checkout + "/") { return "Se está compilando ahí" }
+            if process.program.hasPrefix(path + "/") { return "Algo está corriendo desde ahí" }
+            if process.command.contains(path + "/") || process.command.hasSuffix(path) || process.command.contains(path + " ") { return isBuild ? "Se está compilando ahí" : "La usa \(process.name)" }
+        }
+        return nil
     }
 
     func process(in path: String) -> String? { folders.first { $0.path == path || $0.path.hasPrefix(path + "/") }?.process }
@@ -125,7 +143,8 @@ nonisolated enum ProjectScan {
     static func item(_ found: Found, in checkout: Checkout, open: OpenFolders, now: Date = .now) -> SpaceItem {
         let used = checkout.lastUsed
         let inside = String(found.path.dropFirst(checkout.path.count + 1))
-        return SpaceItem(found.kind, title: inside, owner: checkout.name, paths: [found.path], action: .delete, verdict: verdict(lastUsed: used, process: open.process(in: checkout.path), session: open.session(in: checkout.path, now: now)?.session.name, now: now), lastUsed: used, checkout: checkout.path)
+        let use = OpenFolders.breaking(found.path, checkout: checkout.path, processes: open.processes)
+        return SpaceItem(found.kind, title: inside, owner: checkout.name, paths: [found.path], action: .delete, verdict: use.map { .keep($0) } ?? verdict(lastUsed: used, process: open.process(in: checkout.path), session: open.session(in: checkout.path, now: now)?.session.name, now: now), lastUsed: used, checkout: checkout.path)
     }
 
     static func verdict(lastUsed: Date?, process: String?, session: String? = nil, now: Date = .now) -> SpaceItem.Verdict {
