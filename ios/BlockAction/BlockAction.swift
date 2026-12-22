@@ -26,14 +26,16 @@ final class BlockAction: ShieldActionDelegate {
     private static func ask(for target: Target, reply: Reply) async {
         let application = target.application
         let domain = target.domain
+        let plan = Blocking.load()
+        let seen = ShieldMemory.lookup(application: application, domain: domain)
+        let group = seen?.group ?? plan.group(for: application, domain: domain)?.name
+        guard let group, AskRule.allows(application: application, domain: domain, isInGroup: true, plan: plan) else { return reply(.close) }
         if let ask = Unlocks.ask(for: application, domain: domain), ask.isWaiting() {
             if await Unlocks.refresh() {
                 Blocking.apply()
                 Blocking.monitorUnlocks()
             }
         } else {
-            let seen = ShieldMemory.lookup(application: application, domain: domain)
-            let group = seen?.group ?? Blocking.load().group(for: application, domain: domain)?.name ?? "Bloqueo"
             do {
                 _ = try await Unlocks.request(group: group, name: seen?.name, application: application, domain: domain, minutes: Unlocks.shieldMinutes)
             } catch {

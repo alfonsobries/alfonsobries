@@ -90,7 +90,7 @@ final class BlockGuard {
         let groups = blockedGroups
         let sites = Set(groups.flatMap(\.sites))
         if plan.blocksAdult { adult.keep(at: now) }
-        let adultSites = plan.blocksAdult && !plan.isEverythingFree ? adult.sites : []
+        let adultSites = plan.blocksAdult ? adult.sites : []
         let hasSites = !sites.isEmpty || !adultSites.isEmpty
         closeApps(Set(groups.flatMap(\.apps)), sites: hasSites)
 

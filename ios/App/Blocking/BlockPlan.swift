@@ -28,6 +28,7 @@ nonisolated enum Blocking {
     struct Plan: Codable {
         var groups: [BlockGroup] = []
         /// Apple's own filter of adult sites, at every hour and apart from the groups.
+        /// Only on the phone of whoever turned it on, and for good.
         var blocksAdult = false
 
         init(groups: [BlockGroup] = []) { self.groups = groups }
@@ -176,7 +177,7 @@ nonisolated enum BlockLock {
 
     /// Why going from `old` to `new` isn't allowed, if it isn't.
     static func problem(from old: Blocking.Plan, to new: Blocking.Plan, at now: Date) -> String? {
-        if old.blocksAdult, !new.blocksAdult, old.groups.contains(where: { isLocked($0, at: now) }) { return message }
+        if old.blocksAdult, !new.blocksAdult { return "Este filtro no se puede apagar." }
         for before in old.groups where isLocked(before, at: now) {
             guard let after = new.groups.first(where: { $0.id == before.id }) else { return message }
             let selectionShrank = !before.selection.applicationTokens.isSubset(of: after.selection.applicationTokens)
