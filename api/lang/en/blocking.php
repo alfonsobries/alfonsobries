@@ -12,4 +12,5 @@ return [
     'denied_body' => ':app stays blocked.',
     'minutes' => '{1} 1 minute|[2,*] :count minutes',
     'hours' => '{1} 1 hour|[2,*] :count hours',
+    'plan_changed' => 'Another device changed this first. It will be merged with yours.',
 ];

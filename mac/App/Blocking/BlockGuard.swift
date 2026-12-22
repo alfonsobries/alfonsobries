@@ -22,11 +22,14 @@ final class BlockGuard {
     @ObservationIgnored private var asked: Set<Browser> = []
     @ObservationIgnored private var askedToClose: [pid_t: Date] = [:]
     @ObservationIgnored private let notice = PauseNotice()
+    @ObservationIgnored private let sync: PlanSync
+    @ObservationIgnored private var refusedSince: [Browser: Date] = [:]
     /// Apple events block until the browser answers, so each has its own queue.
     @ObservationIgnored private var queues: [Browser: DispatchQueue] = [:]
 
     init(file: PlanFile = .standard, asks: Asks = Asks(), adult: AdultList = AdultList()) {
         self.file = file
+        sync = PlanSync(file: file)
         self.asks = asks
         self.adult = adult
         reload()
@@ -55,9 +58,16 @@ final class BlockGuard {
             plan = fresh
             readAt = file.changedAt
             check()
+            share()
         } catch {
             problem = error.localizedDescription
         }
+    }
+
+    /// With this person's other Macs.
+    private func share() {
+        guard loop != nil, Session.shared.person?.member == .alfonso, let api = Session.shared.api else { return }
+        Task { await sync.sync(api) }
     }
 
     func save(_ group: MacGroup) {
@@ -85,6 +95,7 @@ final class BlockGuard {
         now = .now
         tick += 1
         reload()
+        if tick % 60 == 5 { share() }
         if tick % 5 == 0, asks.isWaiting(at: now) { Task { await hear() } }
 
         let groups = blockedGroups
@@ -136,12 +147,24 @@ final class BlockGuard {
     private func looked(at browser: Browser, permission: Browser.Permission, covered: [String]) {
         busy.remove(browser)
         if let site = covered.last { lastPaused = .site(site) }
+        if permission == .denied { close(browser) } else { refusedSince[browser] = nil }
         if permission == .denied || permission == .notAsked {
             if !unseen.contains(browser) { unseen.append(browser) }
             if permission == .notAsked, asked.insert(browser).inserted { allow(browser) }
         } else if unseen.contains(browser) {
             unseen.removeAll { $0 == browser }
         }
+    }
+
+    /// A browser that won't show its pages would be a way around: it gets a minute
+    /// to be allowed.
+    private func close(_ browser: Browser) {
+        let since = refusedSince[browser] ?? now
+        refusedSince[browser] = since
+        guard now.timeIntervalSince(since) > 60 else { return }
+        refusedSince[browser] = nil
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: browser.id) { app.terminate() }
+        notice.show("\(browser.name) se cerró: permítele a Alfonso ver sus páginas desde Bloqueo")
     }
 
     /// Shows the system's question, or its settings when it was already refused.

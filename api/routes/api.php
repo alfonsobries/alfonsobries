@@ -4,6 +4,7 @@ use App\Http\Controllers\AiModelController;
 use App\Http\Controllers\AppleAuthController;
 use App\Http\Controllers\ArticleController;
 use App\Http\Controllers\AssistantController;
+use App\Http\Controllers\BlockPlanController;
 use App\Http\Controllers\BoxController;
 use App\Http\Controllers\BoxItemController;
 use App\Http\Controllers\BoxItemDescriptionController;
@@ -84,6 +85,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/unlock-requests', [UnlockRequestController::class, 'store'])->name('unlock-requests.store');
         Route::get('/unlock-requests/{unlockRequest}', [UnlockRequestController::class, 'show'])->whereNumber('unlockRequest')->name('unlock-requests.show');
         Route::post('/unlock-requests/{unlockRequest}/answer', [UnlockRequestController::class, 'answer'])->whereNumber('unlockRequest')->name('unlock-requests.answer');
+
+        Route::get('/block-plan', [BlockPlanController::class, 'show'])->name('block-plan.show');
+        Route::put('/block-plan', [BlockPlanController::class, 'update'])->name('block-plan.update');
 
         Route::controller(RoutineController::class)->prefix('routines/{routine}')->name('routines.')->whereIn('routine', ['gimnasio', 'plantas'])->group(function () {
             Route::get('/', 'show')->name('show');

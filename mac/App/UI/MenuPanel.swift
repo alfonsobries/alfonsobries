@@ -173,10 +173,12 @@ private struct PanelFooter: View {
             Text(session.person?.firstName ?? "Alfonso").font(.subheadline)
             Spacer()
             Menu {
-                Toggle("Abrir al iniciar sesión", isOn: Binding { opensAtLogin } set: { setLogin($0) })
+                if GuardInstaller.shared.state == .missing { Toggle("Abrir al iniciar sesión", isOn: Binding { opensAtLogin } set: { setLogin($0) }) }
                 if session.person != nil { Button("Cerrar sesión") { session.signOut() } }
-                Divider()
-                Button("Salir") { NSApp.terminate(nil) }
+                if GuardInstaller.shared.state == .missing {
+                    Divider()
+                    Button("Salir") { NSApp.terminate(nil) }
+                }
             } label: {
                 Image(systemName: "ellipsis.circle")
             }

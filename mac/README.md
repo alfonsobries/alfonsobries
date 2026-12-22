@@ -62,6 +62,28 @@ time the other parent gives opens something. Adding to it is always possible.
 
 Schedules are the ones the iPhone uses: `ios/App/Blocking/BlockSchedule.swift`.
 
+A browser that refuses to show its pages closes after a minute while something is blocked.
+
+## On every Mac
+
+The plan is the same on each of its owner's Macs (`block-plan` in the API, encrypted). Each one sends
+its changes and takes the others' every minute (`App/Blocking/PlanSync.swift`). What another Mac
+loosened waits here until the group's schedule ends.
+
+## The service
+
+"Proteger esta Mac" in Bloqueo installs `Guard` as a root service. macOS asks for the password once.
+It opens the app again when it closes, puts it back when it is deleted, and puts back the plan when
+its file is loosened by hand. It only accepts an app signed by this team, and runs from a copy that
+only root can change.
+
+Raise `GuardPlace.version` when the service or the format of the plan changes: the app then offers to
+update it, with the password.
+
+```sh
+sudo /Library/PrivilegedHelperTools/com.alfonsobries.guard --quitar
+```
+
 ## Adult sites
 
 "Sitios para adultos" is apart from the groups and always on. The Mac downloads HaGeZi's NSFW list

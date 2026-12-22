@@ -22,6 +22,7 @@ targets:
     platform: macOS
     sources:
       - App
+      - { path: Guard/Seal.swift, group: Compartido }
       - { path: ../ios/App/Blocking/BlockSchedule.swift, group: Compartido }
       - { path: ../ios/App/Climate/Climate.swift, group: Compartido }
       - { path: ../ios/App/Plugs/Plugs.swift, group: Compartido }
@@ -53,10 +54,22 @@ targets:
           NSExceptionDomains:
             ts.net: { NSIncludesSubdomains: true, NSExceptionAllowsInsecureHTTPLoads: true }
         NSAppleEventsUsageDescription: Ve qué página está abierta para poner en pausa solo los sitios que elegiste.
+    dependencies:
+      - { target: AlfonsoGuard, link: false, embed: true, codeSign: true, copy: { destination: wrapper, subpath: Contents/Helpers } }
     entitlements:
       path: App/Alfonso.entitlements
       properties:
         com.apple.security.automation.apple-events: true
+  AlfonsoGuard:
+    type: tool
+    platform: macOS
+    sources:
+      - Guard
+      - { path: App/Blocking/MacPlan.swift, group: Compartido }
+      - { path: App/Blocking/Sites.swift, group: Compartido }
+      - { path: App/Memory/ProcessTable.swift, group: Compartido }
+      - { path: ../ios/App/Blocking/BlockSchedule.swift, group: Compartido }
+    settings: { base: { PRODUCT_NAME: AlfonsoGuard, PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.guard, CREATE_INFOPLIST_SECTION_IN_BINARY: YES, GENERATE_INFOPLIST_FILE: YES } }
   AlfonsoMacTests:
     type: bundle.unit-test
     platform: macOS

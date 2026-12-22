@@ -11,28 +11,30 @@ nonisolated struct ProcessEntry: Sendable, Equatable {
     let program: String
     let command: String
     let folder: String
+    /// Frozen by a signal: open, but doing nothing.
+    var isStopped = false
 
     var name: String { (program as NSString).lastPathComponent }
 }
 
 /// Every process of this person, read straight from the system.
 nonisolated enum ProcessTable {
-    static func read() -> [ProcessEntry] {
+    static func read(of person: uid_t = getuid()) -> [ProcessEntry] {
         let room = Int(proc_listallpids(nil, 0)) + 256
         var pids = [pid_t](repeating: 0, count: room)
         let count = Int(proc_listallpids(&pids, Int32(room * MemoryLayout<pid_t>.size)))
-        return pids.prefix(max(0, count)).compactMap(entry)
+        return pids.prefix(max(0, count)).compactMap { entry($0, of: person) }
     }
 
-    static func entry(_ pid: Int32) -> ProcessEntry? {
+    static func entry(_ pid: Int32, of person: uid_t = getuid()) -> ProcessEntry? {
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
-        guard pid > 0, proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size, info.pbi_uid == getuid(), info.pbi_status != UInt32(SZOMB) else { return nil }
+        guard pid > 0, proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size, info.pbi_uid == person, info.pbi_status != UInt32(SZOMB) else { return nil }
         var usage = rusage_info_v4()
         let isRead = withUnsafeMutablePointer(to: &usage) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) } } == 0
         let (program, command) = arguments(pid)
         return ProcessEntry(pid: pid, parent: Int32(bitPattern: info.pbi_ppid), started: Date(timeIntervalSince1970: TimeInterval(info.pbi_start_tvsec)), memory: isRead ? Int64(usage.ri_phys_footprint) : 0,
-                            program: program, command: command, folder: folder(pid))
+                            program: program, command: command, folder: folder(pid), isStopped: info.pbi_status == UInt32(SSTOP))
     }
 
     private static func folder(_ pid: Int32) -> String {
