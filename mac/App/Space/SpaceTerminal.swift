@@ -18,6 +18,7 @@ final class SpaceTerminal {
     private var notes: [String] = []
     private var frame = 0
     private var freed: Int64 = 0
+    private var space = Disk.space()
 
     init(options: SpaceCommand.Options) { self.options = options }
 
@@ -37,7 +38,7 @@ final class SpaceTerminal {
         let (messages, send) = AsyncStream.makeStream(of: Message.self)
         let events = SpaceCommand.events(options)
         let scan = Task.detached { for await event in events { send.yield(.event(event)) } }
-        let clock = Task.detached { while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(120)); send.yield(.tick) } }
+        let clock = Task.detached { while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(250)); send.yield(.tick) } }
         Thread.detachNewThread {
             var bytes = [UInt8](repeating: 0, count: 32)
             while true {
@@ -52,8 +53,11 @@ final class SpaceTerminal {
             switch message {
             case let .event(.found(item)): items[item.id] = item
             case let .event(.gone(id)): items[id] = nil; marked.remove(id)
-            case .event(.ended): isSearchingDisk = false
-            case .tick: frame += 1; draw()
+            case .event(.ended): isSearchingDisk = false; draw()
+            case .tick:
+                frame += 1
+                if frame % 40 == 1 { space = Disk.space() }
+                if isSearchingDisk { draw() }
             case let .key(key):
                 if await !press(key) { return 0 }
                 draw()
@@ -147,6 +151,7 @@ final class SpaceTerminal {
         marked = []
         let gained = max(0, Disk.unused() - before)
         freed += gained
+        space = Disk.space()
         notes = ["Se liberaron \(SpaceText.bytes(gained))."] + failures.map { "No se pudo. " + $0 }
         failures = []
         mode = .done
@@ -188,7 +193,6 @@ final class SpaceTerminal {
         top = min(top, max(0, rows.count - height))
 
         var lines: [String] = []
-        let space = Disk.space()
         let spinner = isSearchingDisk ? String(["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"][frame % 10]) + " Buscando  " : ""
         let ready = items.values.filter(\.isReady).freed
         lines.append(Self.style(Self.fit(" Libre \(SpaceText.bytes(space.free)) de \(SpaceText.bytes(space.total))   \(spinner)Listo para limpiar: \(SpaceText.bytes(ready))", width), "1"))

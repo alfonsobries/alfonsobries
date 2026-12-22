@@ -108,20 +108,23 @@ nonisolated enum AgentSessions {
     }
 }
 
-/// The sizes of the last search. Measuring is what takes long: with these, a
-/// question about what is there and who uses it takes seconds.
+/// The last search. The window opens with it, and measuring is what takes long:
+/// with its sizes, a question about what is there and who uses it takes seconds.
 nonisolated struct SpaceMemory: Codable, Sendable {
     var date = Date.now
-    var sizes: [String: DiskSize] = [:]
+    var items: [String: SpaceItem] = [:]
+    /// What was too small to list, so it isn't measured again.
+    var small: Set<String> = []
 
-    static let url = URL.applicationSupportDirectory.appending(path: "com.alfonsobries.mac/espacio-tamanos.json")
+    static let url = URL.applicationSupportDirectory.appending(path: "com.alfonsobries.mac/espacio-busqueda.json")
 
     static func load() -> SpaceMemory? { (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(SpaceMemory.self, from: $0) } }
 
     /// Joins what was measured now with what is known of the rest.
-    static func save(_ items: some Collection<SpaceItem>, isWhole: Bool) {
+    static func save(_ items: some Collection<SpaceItem>, small: Set<String>, isWhole: Bool) {
         var memory = isWhole ? SpaceMemory() : load() ?? SpaceMemory()
-        for item in items { if let size = item.size { memory.sizes[item.id] = size } }
+        for item in items { memory.items[item.id] = item }
+        memory.small = isWhole ? small : memory.small.union(small)
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard let data = try? JSONEncoder().encode(memory) else { return }
         try? data.write(to: url, options: .atomic)

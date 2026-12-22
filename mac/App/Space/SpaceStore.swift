@@ -48,21 +48,38 @@ final class SpaceStore {
     func openWindow() {
         refresh()
         records = cleaner.history.load()
-        if searchedAt == nil, !isSearching { look() }
+        // Nothing is searched until somebody asks: it is heavy for a busy Mac.
+        if items.isEmpty, !isSearching, let last = SpaceMemory.load() {
+            items = last.items
+            searchedAt = last.date
+        }
     }
 
-    func look() {
+    /// Nobody is waiting for it once the window is closed.
+    func closeWindow() {
+        stopLooking()
+        mapping?.cancel()
+        isMapping = false
+    }
+
+    func stopLooking() {
+        search?.cancel()
+        isSearching = false
+    }
+
+    func look(isDeep: Bool = false) {
         guard !isCleaning else { return }
         search?.cancel()
         isSearching = true
-        let events = SpaceScan.run(roots: SpaceRoots.all)
-        search = Task {
+        let events = SpaceScan.run(roots: SpaceRoots.all, isDeep: isDeep)
+        search = Task(priority: .utility) {
             // Hundreds of results come at once: the screen takes them in batches.
-            var batch: [SpaceEvent] = [], seen: Set<String> = [], last = ContinuousClock.now
+            var batch: [SpaceEvent] = [], seen: Set<String> = [], small: Set<String> = [], last = ContinuousClock.now
             for await event in events {
+                if Task.isCancelled { return }
                 batch.append(event)
                 if case let .found(item) = event { seen.insert(item.id) }
-                if case let .gone(id) = event { seen.remove(id) }
+                if case let .gone(id) = event { seen.remove(id); small.insert(id) }
                 if last.duration(to: .now) > .milliseconds(250) {
                     take(batch)
                     batch = []
@@ -75,7 +92,7 @@ final class SpaceStore {
             marked = marked.filter { items[$0] != nil || added[$0] != nil }
             isSearching = false
             searchedAt = .now
-            SpaceMemory.save(items.values, isWhole: true)
+            SpaceMemory.save(items.values, small: small, isWhole: true)
             refresh()
         }
     }
@@ -102,7 +119,7 @@ final class SpaceStore {
         isMapping = true
         mapped = 0
         repeated = nil
-        mapping = Task {
+        mapping = Task(priority: .utility) {
             let map = await SpaceMap.scan { count in Task { @MainActor in SpaceStore.shared.mapped = count } }
             if Task.isCancelled { return }
             self.map = map

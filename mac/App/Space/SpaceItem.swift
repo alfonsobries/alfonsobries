@@ -92,8 +92,8 @@ nonisolated enum SpaceKind: String, Codable, CaseIterable, Sendable {
     }
 }
 
-nonisolated struct SpaceItem: Identifiable, Equatable, Sendable {
-    enum Action: Equatable, Sendable {
+nonisolated struct SpaceItem: Codable, Identifiable, Equatable, Sendable {
+    enum Action: Codable, Equatable, Sendable {
         /// Gone at once: it can be made again.
         case delete
         case trash
@@ -103,7 +103,7 @@ nonisolated struct SpaceItem: Identifiable, Equatable, Sendable {
         case emptyTrash
     }
 
-    enum Verdict: Equatable, Sendable {
+    enum Verdict: Codable, Equatable, Sendable {
         /// Nothing is lost, and nobody is using it.
         case ready
         /// Only by choosing it by hand.

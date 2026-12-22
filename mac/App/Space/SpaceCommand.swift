@@ -15,7 +15,7 @@ nonisolated enum SpaceCommand {
       --solo <tipo,tipo>            solo esos tipos
       --elegir <ruta>               agrega algo que pide revisión (se puede repetir)
       --en <carpeta>                busca solo en esa carpeta, sin lo de la Mac
-      --rapido                      usa los tamaños de la última búsqueda
+      --profundo                    mide todo otra vez; lo normal es medir solo lo nuevo
       --json                        para programas
       --si                          borra de verdad
 
@@ -30,7 +30,7 @@ nonisolated enum SpaceCommand {
         var chosen: Set<String> = []
         var root: String?
         var isJSON = false
-        var isQuick = false
+        var isDeep = false
         var goal: Int64 = 0
         var isSure = false
 
@@ -54,7 +54,7 @@ nonisolated enum SpaceCommand {
                     guard Disk.isFolder(folder) else { throw Problem("No es una carpeta: \(folder)") }
                     root = folder
                 case "--json": isJSON = true
-                case "--rapido": isQuick = true
+                case "--profundo": isDeep = true
                 case "--si": isSure = true
                 case "--ayuda", "-h", "--help": verb = .help
                 default:
@@ -101,19 +101,19 @@ nonisolated enum SpaceCommand {
     }
 
     static func events(_ options: Options) -> AsyncStream<SpaceEvent> {
-        SpaceScan.run(roots: options.root.map { [$0] } ?? SpaceRoots.all, kinds: options.kinds, includesMac: options.root == nil, measures: !options.isQuick)
+        SpaceScan.run(roots: options.root.map { [$0] } ?? SpaceRoots.all, kinds: options.kinds, includesMac: options.root == nil, isDeep: options.isDeep)
     }
 
     private static func find(_ options: Options) async -> [SpaceItem] {
-        var items: [String: SpaceItem] = [:]
+        var items: [String: SpaceItem] = [:], small: Set<String> = []
         for await event in events(options) {
             switch event {
             case let .found(item): items[item.id] = item
-            case let .gone(id): items[id] = nil
+            case let .gone(id): items[id] = nil; small.insert(id)
             case .ended: break
             }
         }
-        if !options.isQuick { SpaceMemory.save(items.values, isWhole: options.root == nil && options.kinds.count == SpaceKind.allCases.count - 1) }
+        SpaceMemory.save(items.values, small: small, isWhole: options.root == nil && options.kinds.count == SpaceKind.allCases.count - 1)
         return items.values.sorted { ($0.freed, $1.id) > ($1.freed, $0.id) }
     }
 
@@ -179,10 +179,9 @@ nonisolated enum SpaceCommand {
     }
 
     private static func detail(_ options: Options) async throws -> Int32 {
-        var quick = options
-        quick.isQuick = true
-        quick.kinds = [.worktrees]
-        let found = await find(quick)
+        var worktrees = options
+        worktrees.kinds = [.worktrees]
+        let found = await find(worktrees)
         guard let item = found.first(where: { $0.path.map(options.chosen.contains) == true || options.chosen.contains($0.id) }), let detail = await WorktreeDetail.read(item) else {
             throw Problem("No es un worktree de tus proyectos.")
         }
@@ -209,14 +208,7 @@ nonisolated enum SpaceCommand {
     }
 
     private static func clean(_ options: Options) async throws -> Int32 {
-        var found: [SpaceItem] = []
-        if !options.chosen.isEmpty {
-            var quick = options
-            quick.isQuick = true
-            found = await find(quick)
-        }
-        // The last search may not have seen it.
-        if options.chosen.isEmpty || !options.chosen.allSatisfy({ name in found.contains { $0.id == name || $0.path == name } }) { found = await find(options) }
+        let found = await find(options)
         func isNamed(_ item: SpaceItem) -> Bool { options.chosen.contains(item.id) || item.path.map(options.chosen.contains) == true }
         // Naming something means only that.
         let items = found.filter { options.chosen.isEmpty ? $0.isReady : isNamed($0) }

@@ -332,7 +332,7 @@ struct DecisionTests {
     }
 
     @Test func readsAPlan() throws {
-        #expect(try SpaceCommand.Options(["plan", "50", "--rapido"]).goal == 50_000_000_000)
+        #expect(try SpaceCommand.Options(["plan", "50", "--profundo"]).goal == 50_000_000_000)
         #expect(throws: SpaceCommand.Problem.self) { try SpaceCommand.Options(["plan", "mucho"]) }
     }
 }
@@ -341,5 +341,14 @@ extension DecisionTests {
     @Test func askingAboutAWorktreeIsNotWorkingInIt() {
         let transcript = Data(#"{"type":"assistant","message":{"content":[{"type":"tool_use","input":{"command":"espacio detalle ~/Worktrees/app/feat"}}]},"timestamp":"2026-12-20T11:00:00.000Z"}"#.utf8)
         #expect(AgentSessions.touches(in: transcript, of: ["/h/Worktrees/app/feat"], home: "/h").isEmpty)
+    }
+}
+
+struct SpaceMemoryTests {
+    @Test func whatWasFoundCanBeReadLater() throws {
+        let item = SpaceItem(.worktrees, title: "feat", owner: "app", paths: ["/w"], action: .worktree(repository: "/r"), verdict: .keep("En uso"), size: DiskSize(used: 5, freed: 3))
+        let memory = SpaceMemory(items: [item.id: item], small: ["x"])
+        let read = try JSONDecoder().decode(SpaceMemory.self, from: JSONEncoder().encode(memory))
+        #expect(read.items == memory.items && read.small == ["x"])
     }
 }
