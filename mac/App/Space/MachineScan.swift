@@ -34,6 +34,10 @@ nonisolated enum MachineScan {
             guard case let .command("ai", arguments) = item.action else { return nil }
             let own = await Shell.run("ai", ["models", "--json"], seconds: 15)
             return (try? JSONDecoder().decode(LocalModels.self, from: Data(own.output.utf8)))?.running == arguments.last ? "Está prendido" : nil
+        case .packageCaches:
+            // Chosen by hand while in use is a decision; one that looked ready isn't.
+            guard item.isReady, let path = item.path else { return nil }
+            return await cacheUse(path, commands: commands())
         default: return nil
         }
     }
@@ -140,9 +144,9 @@ nonisolated enum MachineScan {
             ("Electron", caches + "/electron"), ("electron-builder", caches + "/electron-builder"), ("node-gyp", caches + "/node-gyp"), ("TypeScript", caches + "/typescript"), ("Cypress", caches + "/Cypress"),
             ("Expo", home + "/.expo/ios-simulator-app-cache"), ("Turborepo", caches + "/turborepo"),
         ]
-        let isGradleOn = await Shell.run("pgrep", ["-f", "GradleDaemon"]).isGood
+        let running = await commands()
         var items = places.compactMap { name, path in
-            folder(.packageCaches, name, "Paquetes", path, isGradleOn && name.hasPrefix("Gradle") ? .review("Gradle está prendido") : .ready)
+            folder(.packageCaches, name, "Paquetes", path, cacheUse(path, commands: running).map { .review($0) } ?? .ready)
         }
         // These know which of their files are still in use.
         if let store = await line("pnpm", ["store", "path"]) {
@@ -156,6 +160,21 @@ nonisolated enum MachineScan {
             items.append(SpaceItem(.packageCaches, title: "Módulos de Go", owner: "Paquetes", paths: [modules], action: .command("go", ["clean", "-modcache"])))
         }
         return items
+    }
+
+    /// Every open process with its arguments.
+    private static func commands() async -> String { await Shell.run("ps", ["-Axww", "-o", "args="], seconds: 15).output }
+
+    /// Who would break without a cache: something that runs from it, or a tool
+    /// that is reading its packages.
+    static func cacheUse(_ path: String, commands: String) -> String? {
+        let lines = commands.split(separator: "\n")
+        if lines.contains(where: { $0.contains(path + "/") }) { return "Algo que está abierto la usa ahora" }
+        let programs = Set(lines.compactMap { $0.split(separator: " ").first?.split(separator: "/").last.map(String.init) })
+        let tools: [(String, String, [String])] = [("/.cargo/", "Rust", ["cargo", "rustc"]), ("/org.swift.swiftpm", "Swift", ["xcodebuild", "swift-build", "swift-frontend"])]
+        for (part, name, uses) in tools where path.contains(part) && !programs.isDisjoint(with: uses) { return "\(name) está compilando" }
+        if path.contains("/.gradle/") || path.contains("/.m2/"), commands.contains("GradleDaemon") { return "Gradle está prendido" }
+        return nil
     }
 
     private static func line(_ tool: String, _ arguments: [String]) async -> String? {
