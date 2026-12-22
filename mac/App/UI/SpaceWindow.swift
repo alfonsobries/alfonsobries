@@ -2,15 +2,14 @@ import SwiftUI
 
 /// Everything that takes space, to choose by hand what goes.
 struct SpaceWindow: View {
-    enum Place: Hashable { case summary, section(SpaceKind.Section), map, history }
+    enum Place: Hashable { case summary, section(SpaceKind.Section), map, history, memory }
 
     @Bindable var store: SpaceStore
-    @State private var place: Place? = .summary
     @State private var isReviewing = false
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $place) {
+            List(selection: $store.place) {
                 Label("Resumen", systemImage: "gauge.with.needle").tag(Place.summary)
                 Section("Para trabajar") {
                     row(.worktrees, "Worktrees", "arrow.triangle.branch")
@@ -24,22 +23,24 @@ struct SpaceWindow: View {
                     Label("Mapa", systemImage: "square.grid.3x3.topleft.filled").tag(Place.map)
                 }
                 Label("Historial", systemImage: "clock.arrow.circlepath").tag(Place.history)
+                Section("Memoria") { Label("Qué está abierto", systemImage: "memorychip").tag(Place.memory) }
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 215)
         } detail: {
             Group {
-                switch place ?? .summary {
-                case .summary: SpaceSummary(store: store) { place = $0 }
+                switch store.place ?? .summary {
+                case .summary: SpaceSummary(store: store) { store.place = $0 }
                 case .section(.files): SpaceFiles(store: store)
                 case let .section(section): SpaceList(store: store, section: section).id(section)
                 case .map: SpaceMapPage(store: store)
                 case .history: SpaceHistoryPage(store: store)
+                case .memory: MemoryPage(store: .shared)
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) { if !store.marked.isEmpty { basket } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { if !store.marked.isEmpty, store.place != .memory { basket } }
             .animation(.snappy(duration: 0.2), value: store.marked.isEmpty)
             .toolbar {
-                ToolbarItem(placement: .primaryAction) {
+                if store.place != .memory { ToolbarItem(placement: .primaryAction) {
                     if store.isSearching {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small).accessibilityLabel("Buscando")
@@ -53,7 +54,7 @@ struct SpaceWindow: View {
                         } primaryAction: { store.look() }
                             .help("Buscar qué ocupa espacio").disabled(store.isCleaning)
                     }
-                }
+                } }
             }
         }
         .onAppear { store.openWindow() }

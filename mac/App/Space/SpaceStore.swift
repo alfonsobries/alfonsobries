@@ -26,6 +26,8 @@ final class SpaceStore {
     private(set) var isMapping = false
     private(set) var repeated: [[BigFile]]?
     var problem: String?
+    /// The page of the window, so the menu bar can open the one it names.
+    var place: SpaceWindow.Place? = .summary
 
     @ObservationIgnored private var search: Task<Void, Never>?
     @ObservationIgnored private var mapping: Task<Void, Never>?

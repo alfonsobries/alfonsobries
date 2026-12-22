@@ -11,27 +11,6 @@ private extension HomeVPN {
     var isBusy: Bool { changing != nil || state == .connecting }
 }
 
-struct VPNCard: View {
-    @Bindable var store: VPNStore
-    let open: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let status = store.status, status.reach == .ok {
-                PanelRow(icon: status.on ? "lock.shield.fill" : "shield.slash", tint: status.on ? .teal : .secondary, title: "VPN de la casa", detail: "\(status.title) · \(status.place)", open: open) {
-                    VPNSwitch(store: store, status: status)
-                }
-            } else {
-                PanelRow(icon: "shield.slash", tint: .secondary, title: "VPN de la casa", detail: VPNReach.text(store), open: open) {
-                    if store.status == nil, !store.isUnreachable { ProgressView().controlSize(.small) }
-                }
-            }
-            if let problem = store.problem { ProblemNote(text: problem) { store.problem = nil } }
-        }
-        .panelCard()
-    }
-}
-
 enum VPNReach {
     static func text(_ store: VPNStore) -> String {
         if store.isUnreachable { return "Tu Mac Studio no responde" }

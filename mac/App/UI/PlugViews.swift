@@ -1,33 +1,5 @@
 import SwiftUI
 
-/// The plugs in the first page: their switches while they are few.
-struct PlugsCard: View {
-    @Bindable var store: PlugStore
-    let open: () -> Void
-    let openPlug: (String) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            PanelRow(icon: "powerplug.fill", tint: store.onCount > 0 ? .orange : .secondary, title: "Conectores", detail: detail, open: open) {
-                if store.onCount > 1 { Button("Apagar todos") { store.turnAllOff() }.buttonStyle(.borderless).font(.subheadline) }
-            }
-            if store.plugs.count <= 3 {
-                ForEach(store.plugs) { plug in PlugRow(store: store, plug: plug) { openPlug(plug.id) } }
-            }
-            if let problem = store.problem { ProblemNote(text: problem) { store.problem = nil } }
-        }
-        .panelCard()
-    }
-
-    private var detail: String {
-        guard let isLinked = store.isLinked else { return store.failure ?? "Buscando" }
-        if !isLinked { return "Conecta Smart Life" }
-        if store.isStale, store.failure != nil { return "Sin conexión" }
-        if store.plugs.isEmpty { return "Aún no hay conectores" }
-        return store.onCount == 0 ? "Todos apagados" : store.onCount == 1 ? "1 prendido" : "\(store.onCount) prendidos"
-    }
-}
-
 private struct PlugRow: View {
     let store: PlugStore
     let plug: Plug
