@@ -1,15 +1,13 @@
 import Foundation
 
-/// Loads and frees from the terminal, for scripts and for when the app fails.
-/// It prints names and counts, never the sites.
+/// Loads groups from the terminal, for scripts. It can't open what is blocked, and
+/// prints names and counts, never the sites.
 nonisolated enum BlockCommand {
     static let help = """
     --importar <archivo.json>          carga grupos con sus sitios, apps y horarios
     --sitios <grupo> <archivo.txt>     agrega una lista de sitios a un grupo
     --grupos                           dice qué grupos hay
     --adultos si                       bloquea para siempre los sitios para adultos
-    --desbloquear                      abre todo y deja de cubrir la pantalla
-    --bloquear                         vuelve a poner los horarios
     Con - en lugar del archivo, lee lo que le mandes por la entrada.
     """
 
@@ -37,14 +35,6 @@ nonisolated enum BlockCommand {
                 print("Sitios para adultos bloqueados.")
             case ("--grupos", 1):
                 print(try summary(file.load()))
-            case ("--desbloquear", 1), ("--bloquear", 1):
-                var plan = try file.load()
-                plan.isEverythingFree = arguments[0] == "--desbloquear"
-                try file.save(plan)
-                if plan.isEverythingFree {
-                    for key in [GymGuard.key, PlantGuard.key] { UserDefaults.standard.set(false, forKey: key) }
-                }
-                print(plan.isEverythingFree ? "Todo abierto." : "Los horarios mandan otra vez.")
             default:
                 print(help)
                 return arguments.first == "--ayuda" ? 0 : 64

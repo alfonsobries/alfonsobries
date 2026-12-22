@@ -14,15 +14,12 @@ nonisolated struct MacGroup: Codable, Equatable, Identifiable, Sendable {
 
 nonisolated struct MacPlan: Codable, Equatable, Sendable {
     var groups: [MacGroup] = []
-    /// While testing, everything can be opened with one click.
-    var isEverythingFree = false
     /// The catalogue of adult sites, at every hour and apart from the groups. Once
-    /// on it stays on, whatever else is opened.
+    /// on it stays on.
     var blocksAdult = false
 
-    init(groups: [MacGroup] = [], isEverythingFree: Bool = false, blocksAdult: Bool = false) {
+    init(groups: [MacGroup] = [], blocksAdult: Bool = false) {
         self.groups = groups
-        self.isEverythingFree = isEverythingFree
         self.blocksAdult = blocksAdult
     }
 
@@ -30,12 +27,27 @@ nonisolated struct MacPlan: Codable, Equatable, Sendable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         groups = try container.decode([MacGroup].self, forKey: .groups)
-        isEverythingFree = try container.decode(Bool.self, forKey: .isEverythingFree)
         blocksAdult = try container.decodeIfPresent(Bool.self, forKey: .blocksAdult) ?? false
     }
 
     func blockedGroups(at now: Date) -> [MacGroup] {
-        isEverythingFree ? [] : groups.filter { !$0.isEmpty && $0.schedule.isBlocked(at: now) }
+        groups.filter { !$0.isEmpty && $0.schedule.isBlocked(at: now) }
+    }
+}
+
+/// While a group is blocked nothing on this Mac may loosen it: only time the other
+/// parent gives opens something before its schedule does.
+nonisolated enum MacLock {
+    static func isLocked(_ group: MacGroup, at now: Date) -> Bool { !group.isEmpty && group.schedule.isBlocked(at: now) }
+
+    /// The first group a change would loosen, if any. Adding to one is fine.
+    static func loosened(from old: MacPlan, to new: MacPlan, at now: Date) -> MacGroup? {
+        old.groups.first { before in
+            guard isLocked(before, at: now) else { return false }
+            guard let after = new.groups.first(where: { $0.id == before.id }) else { return true }
+            return !Set(before.sites).isSubset(of: after.sites) || !Set(before.apps).isSubset(of: after.apps)
+                || before.schedule.rules != after.schedule.rules || before.schedule.breaks != after.schedule.breaks || !isLocked(after, at: now)
+        }
     }
 }
 
@@ -47,8 +59,14 @@ nonisolated struct PlanFile: Sendable {
     static let standard = PlanFile(url: .applicationSupportDirectory.appending(path: "com.alfonsobries.mac/bloqueo.json"))
 
     enum Failure: LocalizedError {
-        case unreadable
-        var errorDescription: String? { "No se pudo leer lo que tenías guardado en Bloqueo." }
+        case unreadable, locked(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .unreadable: "No se pudo leer lo que tenías guardado en Bloqueo."
+            case let .locked(name): "\"\(name)\" está bloqueado. Hasta que termine solo se le puede agregar."
+            }
+        }
     }
 
     /// An unreadable file is an error, never an empty plan that would replace it.
@@ -58,11 +76,15 @@ nonisolated struct PlanFile: Sendable {
         return plan
     }
 
-    func save(_ plan: MacPlan) throws {
+    /// The app and the command line both end here, so neither can loosen what is blocked.
+    func save(_ plan: MacPlan, now: Date = .now) throws {
         let folder = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         var plan = plan
-        if let before = try? load(), before.blocksAdult { plan.blocksAdult = true }
+        if let before = try? load() {
+            if let group = MacLock.loosened(from: before, to: plan, at: now) { throw Failure.locked(group.name) }
+            if before.blocksAdult { plan.blocksAdult = true }
+        }
         try JSONEncoder().encode(plan).write(to: url, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }

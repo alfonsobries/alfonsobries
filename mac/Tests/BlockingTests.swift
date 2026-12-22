@@ -65,10 +65,6 @@ struct PlanTests {
         #expect(try plan.blockedGroups(at: at(21, 10, 5)).isEmpty)
         #expect(try plan.blockedGroups(at: at(21, 12, 30)).isEmpty)
         #expect(try plan.blockedGroups(at: at(23, 9, 0)).isEmpty)
-
-        var free = plan
-        free.isEverythingFree = true
-        #expect(try free.blockedGroups(at: at(21, 9, 0)).isEmpty)
     }
 
     @Test func allDayNeverStops() throws {
@@ -100,7 +96,7 @@ struct PlanTests {
         try FileManager.default.createDirectory(at: file.url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("nope".utf8).write(to: file.url)
         #expect(throws: PlanFile.Failure.self) { try file.load() }
-        #expect(BlockCommand.run(["--desbloquear"], file: file) == 1)
+        #expect(BlockCommand.run(["--adultos", "si"], file: file) == 1)
         #expect(try Data(contentsOf: file.url) == Data("nope".utf8))
     }
 
@@ -108,8 +104,31 @@ struct PlanTests {
         let file = file()
         try file.save(PlanImport.read(json).merged(into: MacPlan()))
         #expect(try FileManager.default.attributesOfItem(atPath: file.url.path)[.posixPermissions] as? Int == 0o600)
-        #expect(BlockCommand.run(["--desbloquear"], file: file) == 0)
-        #expect(try file.load().isEverythingFree)
         #expect(try file.load().groups.count == 1)
+    }
+
+    @Test func whatIsBlockedCanOnlyGrow() throws {
+        let now = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 9)))
+        let plan = try PlanImport.read(json).merged(into: MacPlan())
+        func changed(_ edit: (inout MacGroup) -> Void) -> MacPlan {
+            var plan = plan
+            edit(&plan.groups[0])
+            return plan
+        }
+        let file = file()
+        try file.save(plan, now: now)
+        for looser in [MacPlan(), changed { $0.sites = [] }, changed { $0.apps = [] }, changed { $0.schedule.rules[0].isOn = false }, changed { $0.schedule.breaks.append(.init(start: 9 * 60, length: 60)) },
+                       changed { $0.schedule.manual = .unblock(until: now.addingTimeInterval(600)) }] {
+            #expect(throws: PlanFile.Failure.self) { try file.save(looser, now: now) }
+        }
+        #expect(try file.load() == plan)
+        try file.save(changed { $0.sites.append("example.org") }, now: now)
+        // Out of its hours it is anybody's to change.
+        try file.save(MacPlan(), now: now.addingTimeInterval(12 * 3600))
+        #expect(try file.load().groups.isEmpty)
+    }
+
+    @Test(arguments: ["--desbloquear", "--bloquear"]) func nothingOpensEverything(command: String) {
+        #expect(BlockCommand.run([command], file: file()) == 64)
     }
 }

@@ -6,9 +6,7 @@ struct BlockingCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            PanelRow(icon: isPaused ? "lock.fill" : "lock.open.fill", tint: isPaused ? .indigo : .secondary, title: "Bloqueo", detail: detail, open: open) {
-                FreeButton(blocking: blocking)
-            }
+            PanelRow(icon: isPaused ? "lock.fill" : "lock.open.fill", tint: isPaused ? .indigo : .secondary, title: "Bloqueo", detail: detail, open: open) {}
             UnseenBrowsers(blocking: blocking)
             AskRows(blocking: blocking)
         }
@@ -18,20 +16,8 @@ struct BlockingCard: View {
     private var isPaused: Bool { !blocking.blockedGroups.isEmpty }
 
     private var detail: String {
-        if blocking.plan.isEverythingFree { return "Todo abierto" }
         if blocking.plan.groups.isEmpty { return "Aún no hay grupos" }
         return isPaused ? blocking.blockedGroups.map(\.name).formatted(.list(type: .and).locale(Format.locale)) : "Nada en pausa"
-    }
-}
-
-/// Only while testing: everything opens with one click.
-private struct FreeButton: View {
-    let blocking: BlockGuard
-
-    var body: some View {
-        if !blocking.plan.groups.isEmpty {
-            Button(blocking.plan.isEverythingFree ? "Bloquear" : "Desbloquear") { blocking.change { $0.isEverythingFree.toggle() } }
-        }
     }
 }
 
@@ -85,7 +71,7 @@ struct BlockingPage: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        PageHeader(title: "Bloqueo", back: back) { FreeButton(blocking: blocking) }
+        PageHeader(title: "Bloqueo", back: back) {}
         UnseenBrowsers(blocking: blocking)
         AskRows(blocking: blocking)
         VStack(spacing: 8) {
@@ -96,7 +82,7 @@ struct BlockingPage: View {
                     Circle().fill(isBlocked ? AnyShapeStyle(.indigo) : AnyShapeStyle(.quaternary)).frame(width: 8, height: 8)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(group.name).lineLimit(1)
-                        Text(blocking.plan.isEverythingFree ? "Abierto" : BlockText.reason(group.schedule, at: blocking.now)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        Text(BlockText.reason(group.schedule, at: blocking.now)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
                 }

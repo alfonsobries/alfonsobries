@@ -29,7 +29,6 @@ struct AdultListTests {
 
     @Test func aPlanFromBeforeStillLoads() throws {
         let plan = try JSONDecoder().decode(MacPlan.self, from: Data(#"{"groups":[],"isEverythingFree":true}"#.utf8))
-        #expect(plan.isEverythingFree)
         #expect(!plan.blocksAdult)
         let saved = try JSONDecoder().decode(MacPlan.self, from: JSONEncoder().encode(MacPlan(blocksAdult: true)))
         #expect(saved.blocksAdult)
@@ -39,8 +38,8 @@ struct AdultListTests {
         let file = PlanFile(url: folder.appending(path: "bloqueo.json"))
         defer { try? FileManager.default.removeItem(at: folder) }
         try file.save(MacPlan(blocksAdult: true))
-        try file.save(MacPlan(isEverythingFree: true))
-        #expect(try file.load() == MacPlan(isEverythingFree: true, blocksAdult: true))
+        try file.save(MacPlan())
+        #expect(try file.load() == MacPlan(blocksAdult: true))
         #expect(BlockCommand.run(["--adultos", "no"], file: file) != 0)
         #expect(try file.load().blocksAdult)
     }

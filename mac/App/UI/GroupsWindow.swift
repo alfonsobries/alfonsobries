@@ -21,9 +21,9 @@ struct GroupsWindow: View {
             }
         } detail: {
             if let group = blocking.plan.groups.first(where: { $0.id == selected }) {
-                GroupForm(group: Binding { group } set: { blocking.save($0) }) {
-                    selected = nil
+                GroupForm(group: Binding { group } set: { blocking.save($0) }, isLocked: MacLock.isLocked(group, at: blocking.now)) {
                     blocking.change { $0.groups.removeAll { $0.id == group.id } }
+                    if !blocking.plan.groups.contains(where: { $0.id == group.id }) { selected = nil }
                 }
                 .id(group.id)
             } else {
@@ -51,6 +51,7 @@ struct GroupsWindow: View {
 
 private struct GroupForm: View {
     @Binding var group: MacGroup
+    let isLocked: Bool
     let delete: () -> Void
     @State private var name = ""
     @State private var isPasting = false
@@ -60,6 +61,9 @@ private struct GroupForm: View {
 
     var body: some View {
         Form {
+            if isLocked {
+                Label("Está bloqueado. Puedes agregarle sitios y apps; lo demás, cuando termine.", systemImage: "lock.fill").foregroundStyle(.secondary)
+            }
             Section {
                 TextField("Nombre", text: $name).onSubmit(rename).onDisappear(perform: rename)
             }
@@ -81,6 +85,7 @@ private struct GroupForm: View {
                 }
                 Button("Agregar apps…") { isPickingApps = true }
             }
+            Group {
             Section("Horarios") {
                 ForEach($group.schedule.rules) { $rule in
                     RuleRow(rule: $rule) { group.schedule.rules.removeAll { $0.id == rule.id } }
@@ -101,7 +106,9 @@ private struct GroupForm: View {
                 }
                 Button("Agregar descanso") { group.schedule.breaks.append(.init(start: 11 * 60, length: 10)) }
             }
-            Section { Button("Borrar grupo", role: .destructive) { isDeleting = true } }
+            }
+            .disabled(isLocked)
+            Section { Button("Borrar grupo", role: .destructive) { isDeleting = true }.disabled(isLocked) }
         }
         .formStyle(.grouped)
         .navigationTitle(group.name)
