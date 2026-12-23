@@ -105,6 +105,7 @@ final class Session {
 
     private func keep(_ fresh: Person) {
         person = fresh
+        if fresh.member != .alfonso { Machine.shared.unpair() }
         let partner = fresh.member.flatMap { me in Person.Member.allCases.first { $0 != me } }
         Vault.set(partner?.name, for: "partner-name")
         UserDefaults.standard.set(try? JSONEncoder().encode(fresh), forKey: Self.personKey)
