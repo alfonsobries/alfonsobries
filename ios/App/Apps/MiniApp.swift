@@ -6,6 +6,7 @@ enum MiniApp: String, CaseIterable, Identifiable {
     case boxes = "cajas"
     case expenses = "gastos"
     case savings = "ahorro"
+    case printing = "imprimir"
     case translator = "traductor"
     case vpn = "vpn"
     case blocking = "bloqueo"
@@ -20,6 +21,7 @@ enum MiniApp: String, CaseIterable, Identifiable {
         case .boxes: "Cajas"
         case .expenses: "Gastos"
         case .savings: "Ahorro"
+        case .printing: "Imprimir"
         case .translator: "Traductor"
         case .vpn: "VPN"
         case .blocking: "Bloqueo"
@@ -34,6 +36,7 @@ enum MiniApp: String, CaseIterable, Identifiable {
         case .boxes: .iconCajas
         case .expenses: .iconGastos
         case .savings: .iconAhorro
+        case .printing: .iconImprimir
         case .translator: .iconTraductor
         case .vpn: .iconVPN
         case .blocking: .iconBloqueo
@@ -48,6 +51,7 @@ enum MiniApp: String, CaseIterable, Identifiable {
         case .boxes: .orange
         case .expenses: .green
         case .savings: SavingsColor.tint
+        case .printing: .indigo
         case .translator: .indigo
         case .vpn: .teal
         case .blocking: .indigo

@@ -9,7 +9,7 @@ settings:
     DEVELOPMENT_TEAM: TY2LB9Y7DK
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "2.0.0"
-    CURRENT_PROJECT_VERSION: "122"
+    CURRENT_PROJECT_VERSION: "123"
     CODE_SIGN_STYLE: Automatic
     SWIFT_EMIT_LOC_STRINGS: YES
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -29,6 +29,7 @@ targets:
       - target: AlfonsoBlockMonitor
       - target: AlfonsoBlockShield
       - target: AlfonsoBlockAction
+      - target: AlfonsoPrint
       - package: SwiftStreamingMarkdown
         product: SwiftStreamingMarkdown
     settings:
@@ -56,7 +57,10 @@ targets:
         NSPhotoLibraryAddUsageDescription: Guarda imágenes en tus fotos.
         NSLocationWhenInUseUsageDescription: Usa tu ubicación para guardar dónde está la casa y, si lo prendes, tu historial de lugares.
         NSLocationAlwaysAndWhenInUseUsageDescription: Sabe si estás en casa para apagar los aires cuando no queda nadie y prenderlos cuando regresas, y guarda tu historial de lugares si lo prendes.
+        NSLocalNetworkUsageDescription: Encuentra la impresora de la casa y le manda lo que quieres imprimir.
+        NSBonjourServices: [_ipp._tcp]
         NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
           NSExceptionDomains:
             ts.net: { NSIncludesSubdomains: true, NSExceptionAllowsInsecureHTTPLoads: true }
     entitlements:
@@ -137,6 +141,35 @@ targets:
       properties:
         com.apple.developer.family-controls: true
         keychain-access-groups: ["$(AppIdentifierPrefix)com.alfonsobries.shared"]
+  AlfonsoPrint:
+    type: app-extension
+    platform: iOS
+    sources: [PrintShare, { path: App/Printing, excludes: [PrintScreen.swift] }, App/UI/Styles.swift, App/Core/Format.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.alfonsobries.app.print
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
+    info:
+      path: PrintShare/Info.plist
+      properties:
+        CFBundleDisplayName: Imprimir en casa
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSLocalNetworkUsageDescription: Encuentra la impresora de la casa y le manda lo que quieres imprimir.
+        NSBonjourServices: [_ipp._tcp]
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationDictionaryVersion: 2
+              NSExtensionActivationSupportsImageWithMaxCount: 20
+              NSExtensionActivationSupportsFileWithMaxCount: 10
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsWebPageWithMaxCount: 1
   AlfonsoWidgets:
     type: app-extension
     platform: iOS
