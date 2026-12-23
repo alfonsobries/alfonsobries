@@ -12,6 +12,8 @@ use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\HomeMessage;
 use App\Models\PaymentAccount;
+use App\Models\SavingsDocument;
+use App\Models\SavingsGoal;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use RuntimeException;
@@ -35,6 +37,7 @@ class NativeAppSeeder extends Seeder
         $saida = $this->person(900_002, 'Saida', 'saida');
 
         $this->expenses($alfonso, $saida);
+        $this->savings($alfonso, $saida);
         $this->boxes();
         $this->chats($alfonso);
         $this->translations($alfonso);
@@ -84,6 +87,28 @@ class NativeAppSeeder extends Seeder
                 'spent_at' => now()->subHours(3 + $index * 22),
             ]);
         }
+    }
+
+    private function savings(User $alfonso, User $saida): void
+    {
+        SavingsGoal::query()->delete();
+
+        $goal = SavingsGoal::query()->create(['name' => 'Departamento', 'total' => 1_500_000, 'starts_on' => now()->subMonths(8)->startOfMonth(), 'due_on' => now()->addMonths(26)->startOfMonth()->addDays(14)]);
+
+        foreach ([['Apartado', 20_000, 'Transferencia', 10], ['Enganche', 280_000, 'Efectivo', 9]] as [$name, $amount, $method, $monthsAgo]) {
+            $payment = $goal->payments()->create(['name' => $name, 'amount' => $amount, 'method' => $method, 'paid_on' => now()->subMonths($monthsAgo)]);
+            SavingsDocument::keep($goal, $payment, 'Recibo', 'image/png', (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', true));
+        }
+
+        foreach ([[$alfonso, 'Alfonso', 21_000], [$saida, 'Saida', 14_500]] as [$user, $name, $amount]) {
+            $account = $goal->accounts()->create(['name' => $name, 'owner' => $user->family_member]);
+
+            foreach (range(0, 8) as $monthsAgo) {
+                $account->entries()->create(['user_id' => $user->id, 'amount' => $amount + ($monthsAgo % 3) * 2_500, 'happened_on' => now()->subMonthsNoOverflow($monthsAgo)->startOfMonth()]);
+            }
+        }
+
+        $goal->accounts->firstOrFail()->entries()->create(['user_id' => $alfonso->id, 'amount' => -8_000, 'note' => 'Llantas del coche', 'happened_on' => now()->subMonths(2)]);
     }
 
     private function boxes(): void
