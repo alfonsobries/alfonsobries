@@ -216,6 +216,35 @@ final class Tour: XCTestCase {
         shot("expense-new", wait: 1.5)
     }
 
+    func testSavings() {
+        openApp("Ahorro")
+        shot("savings", wait: 3)
+        app.swipeUp()
+        shot("savings-chart", wait: 1.5)
+        app.swipeUp()
+        app.swipeUp()
+        shot("savings-payments", wait: 1)
+        tap("Anotar ahorro")
+        app.textFields["Monto"].firstMatch.typeText("40000")
+        shot("savings-entry", wait: 1)
+        tap("Guardar")
+        shot("savings-saved", wait: 2.5)
+        tap("Más")
+        tap("Editar meta")
+        shot("savings-goal", wait: 1.5)
+        tap("Cancelar")
+        tap("Cerrar")
+        shot("savings-icon", wait: 1)
+        app.swipeRight()
+        app.swipeUp()
+        shot("savings-summary", wait: 1)
+        tap("Ahorro")
+        Thread.sleep(forTimeInterval: 1.5)
+        for _ in 0 ..< 3 { app.swipeUp() }
+        tap("Recibo")
+        shot("savings-receipt", wait: 2.5)
+    }
+
     func testTranslator() {
         openApp("Traductor")
         shot("translator", wait: 1.5)

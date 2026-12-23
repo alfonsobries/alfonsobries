@@ -17,6 +17,7 @@ struct AppsScreen: View {
     @State private var plugs: PlugStore
     @State private var boxes: BoxStore
     @State private var expenses: ExpenseStore
+    @State private var savings: SavingsStore
     @State private var vpn = VPNStore()
     @State private var unlocks: UnlockInbox
     @State private var source = "icon"
@@ -30,6 +31,7 @@ struct AppsScreen: View {
         _plugs = State(initialValue: PlugStore(api: api, cache: cache))
         _boxes = State(initialValue: BoxStore(api: api, cache: cache))
         _expenses = State(initialValue: ExpenseStore(api: api, realtime: realtime, cache: cache, me: person.member ?? .alfonso))
+        _savings = State(initialValue: SavingsStore(api: api, realtime: realtime, cache: cache, me: person.member ?? .alfonso))
         _unlocks = State(initialValue: UnlockInbox(api: api))
     }
 
@@ -72,6 +74,7 @@ struct AppsScreen: View {
             if !plugs.plugs.isEmpty { widget(.plugs) { PlugsWidget(store: plugs) } }
             if apps.contains(.vpn) { widget(.vpn) { VPNSummary(store: vpn) } }
             widget(.expenses) { ExpensesWidget(store: expenses) }
+            widget(.savings) { SavingsWidget(store: savings) }
         }
         .padding(.horizontal, 20).padding(.vertical, 8)
     }
@@ -117,7 +120,8 @@ struct AppsScreen: View {
         async let three: Void = apps.contains(.vpn) ? vpn.refresh(brief: true) : ()
         async let four: Void = unlocks.refresh()
         async let five: Void = plugs.refresh()
-        _ = await (one, two, three, four, five)
+        async let six: Void = savings.refresh()
+        _ = await (one, two, three, four, five, six)
     }
 
     private func open(_ app: MiniApp, from source: String) {
@@ -154,6 +158,7 @@ struct AppsScreen: View {
         case .plugs: PlugsScreen(store: plugs)
         case .boxes: BoxesScreen(store: boxes)
         case .expenses: ExpensesScreen(store: expenses)
+        case .savings: SavingsScreen(store: savings)
         case .translator: TranslatorScreen(api: api, cacheName: "apps-\(person.id)")
         case .vpn: VPNScreen(store: vpn)
         case .blocking: BlockingScreen()

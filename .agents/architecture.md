@@ -23,10 +23,10 @@
 ## ios/ - SwiftUI
 
 Purpose: a private app for two people - a chat, plus small apps for the air conditioners, smart plugs,
-storage boxes, expenses, translations and the home VPN. `ios/README.md` has the layout.
+storage boxes, expenses, savings, translations and the home VPN. `ios/README.md` has the layout.
 
 - API access: `API` (`ios/App/Core/API.swift`) sends a Sanctum bearer token kept in the
-  keychain. Chats and expenses update live over Reverb private channels.
+  keychain. Chats, expenses and savings update live over Reverb private channels.
 - Auth: Sign in with Apple. The API exchanges the Apple identity token at
   `POST /api/auth/apple`. Only an API response that rejects the token signs someone out;
   being offline never does. Credential setup: `docs/apple-sign-in.md`.
