@@ -216,7 +216,7 @@ nonisolated struct PrintLayout: Equatable {
             for columns in 1 ... ratios.count {
                 let rows = (ratios.count + columns - 1) / columns
                 let cell = CGSize(width: (area.width - CGFloat(columns - 1) * gap) / CGFloat(columns), height: (area.height - CGFloat(rows - 1) * gap) / CGFloat(rows))
-                let score = ratios.reduce(0) { total, ratio in
+                let score: CGFloat = ratios.reduce(0) { total, ratio in
                     let width = min(cell.width, cell.height * ratio)
                     return total + width * width / ratio
                 }
