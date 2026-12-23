@@ -34,3 +34,8 @@ Broadcast::channel('home.{id}', function ($user, $id) {
 Broadcast::channel('expenses', function ($user) {
     return $user->isParent();
 });
+
+// The couple's shared savings.
+Broadcast::channel('savings', function ($user) {
+    return $user->isParent();
+});

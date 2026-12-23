@@ -28,6 +28,7 @@ use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\PushTokenController;
 use App\Http\Controllers\ResumeControler;
 use App\Http\Controllers\RoutineController;
+use App\Http\Controllers\SavingsController;
 use App\Http\Controllers\SlugHistoryController;
 use App\Http\Controllers\StatusController;
 use App\Http\Controllers\TelegramHomeWebhookController;
@@ -104,6 +105,18 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/plugs/{plug}/rules', 'storeRule')->where('plug', '[A-Za-z0-9_.]+')->name('rules.store');
             Route::put('/plug-rules/{rule}', 'updateRule')->whereNumber('rule')->name('rules.update');
             Route::delete('/plug-rules/{rule}', 'destroyRule')->whereNumber('rule')->name('rules.destroy');
+        });
+
+        Route::controller(SavingsController::class)->prefix('savings')->name('savings.')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/goal', 'updateGoal')->name('goal.update');
+            Route::post('/accounts', 'storeAccount')->name('accounts.store');
+            Route::put('/accounts/{account}', 'updateAccount')->whereNumber('account')->name('accounts.update');
+            Route::delete('/accounts/{account}', 'destroyAccount')->whereNumber('account')->name('accounts.destroy');
+            Route::post('/entries', 'storeEntry')->name('entries.store');
+            Route::put('/entries/{entry}', 'updateEntry')->whereNumber('entry')->name('entries.update');
+            Route::delete('/entries/{entry}', 'destroyEntry')->whereNumber('entry')->name('entries.destroy');
+            Route::get('/documents/{document}', 'document')->whereNumber('document')->name('documents.show');
         });
 
         Route::get('/climate', [ClimateController::class, 'index'])->name('climate.index');

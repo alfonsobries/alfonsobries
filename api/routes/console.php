@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 Schedule::command('climate:enforce')->everyMinute()->withoutOverlapping();
 Schedule::command('plugs:run')->everyMinute()->withoutOverlapping(5);
+Schedule::command('savings:remind')->dailyAt('10:00')->timezone(config('family.timezone'));
