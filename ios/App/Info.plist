@@ -35,6 +35,8 @@
 	<false/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
 		<key>NSExceptionDomains</key>
 		<dict>
 			<key>ts.net</key>
@@ -46,8 +48,14 @@
 			</dict>
 		</dict>
 	</dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_ipp._tcp</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Toma fotos para el chat y las cajas, y lee los códigos QR.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Encuentra la impresora de la casa y le manda lo que quieres imprimir.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Sabe si estás en casa para apagar los aires cuando no queda nadie y prenderlos cuando regresas, y guarda tu historial de lugares si lo prendes.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

@@ -28,6 +28,7 @@ final class Tour: XCTestCase {
     }
 
     private func openApp(_ name: String) {
+        XCTAssertTrue(app.tabBars.buttons["Apps"].waitForExistence(timeout: 20))
         app.tabBars.buttons["Apps"].tap()
         let icon = app.buttons[name].firstMatch
         XCTAssertTrue(icon.waitForExistence(timeout: 5))
@@ -214,6 +215,86 @@ final class Tour: XCTestCase {
         tap("Cancelar")
         tap("Nuevo gasto")
         shot("expense-new", wait: 1.5)
+    }
+
+    /// Needs TOUR_PRINT in the environment: paths the simulator can read, split by ";", one print each.
+    func testPrinting() throws {
+        guard let files = settings["TOUR_PRINT"] else { throw XCTSkip("Needs files to print") }
+        app.terminate()
+        app.launchEnvironment["PRINTER"] = "ready"
+        app.launchArguments += ["-apps.page", "apps"]
+        app.launch()
+        openApp("Imprimir")
+        shot("print", wait: 1.5)
+        app.terminate()
+
+        for (index, file) in files.split(separator: ";").enumerated() {
+            app.launchEnvironment["PRINT_FILES"] = String(file)
+            app.launch()
+            openApp("Imprimir")
+            XCTAssertTrue(app.buttons["Recortar"].firstMatch.waitForExistence(timeout: 30))
+            shot("print-file-\(index)", wait: 1.5)
+            let together = app.buttons["Las que quepan"].firstMatch
+            if together.exists {
+                together.tap()
+                shot("print-together-\(index)", wait: 1)
+                app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Toda la hoja'")).firstMatch.tap()
+                shot("print-collage-\(index)", wait: 1)
+            }
+            guard index == 0 else { app.terminate(); continue }
+            tap("Recortar")
+            shot("print-crop", wait: 1.2)
+            app.buttons.matching(NSPredicate(format: "label == 'Girar'")).allElementsBoundByIndex.last?.tap()
+            shot("print-crop-turned", wait: 1)
+            tap("Listo")
+            shot("print-turned", wait: 1)
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Foto grande'")).firstMatch.swipeLeft()
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cartera'")).firstMatch.tap()
+            app.swipeUp()
+            for _ in 0 ..< 5 { app.steppers.firstMatch.buttons.element(boundBy: 1).tap() }
+            app.swipeDown()
+            tap("Las que quepan")
+            shot("print-wallet", wait: 1)
+            app.swipeUp()
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Más opciones'")).firstMatch.tap()
+            shot("print-options", wait: 1)
+            tap("Listo")
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Imprimir'")).firstMatch.tap()
+            shot("print-failed", wait: 4)
+            app.terminate()
+        }
+
+        app.launchEnvironment["PRINTER"] = "missing"
+        app.launch()
+        openApp("Imprimir")
+        shot("print-missing", wait: 2.5)
+    }
+
+    /// Needs photos in the simulator. Looks for a real printer, and prints only with TOUR_PAPER.
+    func testPrintFromPhotos() throws {
+        guard settings["TOUR_PRINT"] != nil else { throw XCTSkip("Needs photos") }
+        app.terminate()
+        let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
+        photos.launch()
+        shot("share-photos", wait: 3)
+        for label in ["Continuar", "Continue", "Ahora no", "Not Now"] where photos.buttons[label].firstMatch.exists { photos.buttons[label].firstMatch.tap() }
+        // Photos comes back to the last one open.
+        let first = photos.images.matching(identifier: "PXGGridLayout-Info").firstMatch
+        if first.waitForExistence(timeout: 5) { first.tap() }
+        let share = photos.buttons.matching(NSPredicate(format: "label IN {'Compartir', 'Share'}")).firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 8))
+        share.tap()
+        shot("share-sheet", wait: 3)
+        let target = photos.descendants(matching: .any).matching(NSPredicate(format: "label == 'Alfonso' AND elementType != 2")).firstMatch
+        XCTAssertTrue(target.waitForExistence(timeout: 8))
+        target.tap()
+        shot("share-editor", wait: 6)
+        shot("share-found", wait: 8)
+        guard settings["TOUR_PAPER"] != nil else { return }
+        photos.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Imprimir,'")).firstMatch.tap()
+        shot("share-sending", wait: 1.5)
+        XCTAssertTrue(photos.staticTexts["¡Listo!"].firstMatch.waitForExistence(timeout: 180))
+        shot("share-done")
     }
 
     func testSavings() {

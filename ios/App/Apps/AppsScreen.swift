@@ -159,6 +159,7 @@ struct AppsScreen: View {
         case .boxes: BoxesScreen(store: boxes)
         case .expenses: ExpensesScreen(store: expenses)
         case .savings: SavingsScreen(store: savings)
+        case .printing: PrintScreen()
         case .translator: TranslatorScreen(api: api, cacheName: "apps-\(person.id)")
         case .vpn: VPNScreen(store: vpn)
         case .blocking: BlockingScreen()
