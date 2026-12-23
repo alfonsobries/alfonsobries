@@ -90,7 +90,9 @@ final class Machine {
     var project: Project? { didSet { UserDefaults.standard.set(project?.path, forKey: "machine.project") } }
     var isAutomatic = false
 
-    var isPaired: Bool { pairing != nil }
+    /// Only Alfonso's account sees the Mac: for anyone else it doesn't exist,
+    /// even with a pairing left in the keychain.
+    var isPaired: Bool { pairing != nil && Session.shared.person?.member == .alfonso }
     /// The one that answers: the model that is on, or the one that will be.
     var currentModel: LocalModel? { models.first { $0.id == (runningModel ?? defaultModel) } }
 
@@ -370,7 +372,7 @@ final class Machine {
     }
 
     private func request(_ method: String, _ path: String, query: [String: String] = [:], body: [String: JSON]? = nil, timeout: TimeInterval? = nil) throws -> URLRequest {
-        guard let pairing else { throw APIError.unauthorized }
+        guard isPaired, let pairing else { throw APIError.unauthorized }
         var url = pairing.url.appending(path: path)
         if !query.isEmpty, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
             parts.queryItems = query.map { URLQueryItem(name: $0, value: $1) }
