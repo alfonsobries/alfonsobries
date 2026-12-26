@@ -121,8 +121,8 @@ nonisolated enum WalletReader {
             let passports = Set(strips.filter { $0.wholeMatch(of: /[A-Z]\d{8}/) != nil })
             if passports.count == 1 { found[.passportNumber] = passports.first }
             if text.range(of: #"\bB-?1\s?/\s?B-?2\b"#, options: .regularExpression) != nil { found[.kind] = "B1/B2" }
-            let posts = Set(lines.compactMap { posts[$0.trimmed] })
-            if posts.count == 1 { found[.issuingPost] = posts.first }
+            let named = Set(lines.compactMap { posts[$0.trimmed] })
+            if named.count == 1 { found[.issuingPost] = named.first }
             found.merge(visaDates(in: text)) { $1 }
         case .ine:
             found[.electorKey] = first(#"\b[A-Z]{6}\d{8}[HMX]\d{3}\b"#, in: text)
