@@ -2,12 +2,16 @@
 
 return [
     'already_there' => 'That document is already in the wallet.',
+    'wrong_holder' => 'That document does not go in that section.',
     'several' => ':count documents about to expire',
     'urgent' => 'Urgent: :title',
     'the' => [
         'passport' => 'The passport of :name',
         'visa' => 'The visa of :name',
         'ine' => 'The voter card of :name',
+        'curp' => 'The CURP of :name',
+        'birth' => 'The birth certificate of :name',
+        'marriage' => 'The marriage certificate',
         'license' => 'The license of :name',
     ],
     'when' => [

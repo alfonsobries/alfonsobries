@@ -11,9 +11,15 @@ enum Holder: string
     case Saida = 'saida';
     case Regina = 'regina';
     case Andres = 'andres';
+    /** What belongs to all of them. */
+    case Family = 'family';
 
     public function displayName(): string
     {
-        return $this === self::Andres ? 'Andrés' : ucfirst($this->value);
+        return match ($this) {
+            self::Andres => 'Andrés',
+            self::Family => 'Familia',
+            default => ucfirst($this->value),
+        };
     }
 }

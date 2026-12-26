@@ -107,7 +107,8 @@ nonisolated enum WalletReader {
             if let name = strips.lazy.compactMap({ holderName($0, letter: kind == .passport ? "P" : "V") }).first { found[.name] = name }
         }
 
-        if kind != .visa, let curp = first(#"\b[A-Z][AEIOUX][A-Z]{2}\d{6}[HMX][A-Z]{5}[A-Z0-9]\d\b"#, in: text) {
+        // A certificate can print the keys of several people.
+        if kind != .visa, kind != .marriage, kind != .birth || Set(text.matches(of: /\b[A-Z]{4}\d{6}[HMX][A-Z]{5}[A-Z0-9]\d\b/).map { String($0.0) }).count == 1, let curp = first(#"\b[A-Z][AEIOUX][A-Z]{2}\d{6}[HMX][A-Z]{5}[A-Z0-9]\d\b"#, in: text) {
             if kind.fields.contains(.curp) { found[.curp] = curp }
             if found[.birthDate] == nil { found[.birthDate] = birth(inCURP: curp) }
         }
@@ -118,8 +119,11 @@ nonisolated enum WalletReader {
             found[.controlNumber] = first(#"\b(?:19|20)\d{12}\b"#, in: text)
             let numbers = Set(strips.filter { $0.wholeMatch(of: /[A-Z]\d{7}|\d{8}/) != nil })
             if numbers.count == 1 { found[.number] = numbers.first }
+            // The visa that is a card has a number of its own with that shape.
+            let isCard = text.contains("BORDER CROSSING") || strips.contains { $0.hasPrefix("VBUSA") }
+            if isCard, let name = strips.lazy.compactMap(cardName).first { found[.name] = name }
             let passports = Set(strips.filter { $0.wholeMatch(of: /[A-Z]\d{8}/) != nil })
-            if passports.count == 1 { found[.passportNumber] = passports.first }
+            if passports.count == 1, !isCard { found[.passportNumber] = passports.first }
             if text.range(of: #"\bB-?1\s?/\s?B-?2\b"#, options: .regularExpression) != nil { found[.kind] = "B1/B2" }
             let named = Set(lines.compactMap { posts[$0.trimmed] })
             if named.count == 1 { found[.issuingPost] = named.first }
@@ -132,6 +136,12 @@ nonisolated enum WalletReader {
                 found[.cic] = String(match.1)
                 found[.ocr] = String(match.2)
             }
+        case .curp:
+            // The letter below the certificate is addressed to its holder.
+            if let end = lines.firstIndex(where: { $0.trimmed == "PRESENTE" }), end > 0, lines[end - 1].allSatisfy({ $0.isLetter || $0 == " " }) { found[.name] = lines[end - 1].trimmed }
+            let states = Set(lines.compactMap { states[$0.trimmed] })
+            if states.count == 1 { found[.registeredIn] = states.first }
+        case .birth, .marriage: found[.electronicID] = first(#"\b\d{20}\b"#, in: text)
         case .license:
             found[.expiresOn] = labelled(#"VENC|VIGENCIA|VALIDA|EXPIRA"#, in: lines)
             found[.issuedOn] = labelled(#"EXPEDI|EMISION"#, in: lines)
@@ -144,6 +154,13 @@ nonisolated enum WalletReader {
         "MEXICO CITY": "Ciudad de México", "MEXICO": "Ciudad de México", "GUADALAJARA": "Guadalajara", "MONTERREY": "Monterrey", "TIJUANA": "Tijuana",
         "CIUDAD JUAREZ": "Ciudad Juárez", "HERMOSILLO": "Hermosillo", "MATAMOROS": "Matamoros", "MERIDA": "Mérida", "NOGALES": "Nogales", "NUEVO LAREDO": "Nuevo Laredo",
     ]
+
+    /// Without the State of Mexico, which reads like the country.
+    private static let states = Dictionary(uniqueKeysWithValues: [
+        "Aguascalientes", "Baja California", "Baja California Sur", "Campeche", "Chiapas", "Chihuahua", "Ciudad de México", "Coahuila", "Colima", "Distrito Federal", "Durango",
+        "Guanajuato", "Guerrero", "Hidalgo", "Jalisco", "Michoacán", "Morelos", "Nayarit", "Nuevo León", "Oaxaca", "Puebla", "Querétaro", "Quintana Roo", "San Luis Potosí",
+        "Sinaloa", "Sonora", "Tabasco", "Tamaulipas", "Tlaxcala", "Veracruz", "Yucatán", "Zacatecas",
+    ].map { ($0.uppercased().folding(options: .diacriticInsensitive, locale: nil), $0) })
 
     /// A visa prints three dates, like 05APR2031, and they only fit in one order.
     private static func visaDates(in text: String) -> [WalletField: String] {
@@ -200,6 +217,14 @@ nonisolated enum WalletReader {
         guard strip.count >= 38, strip.hasPrefix(letter), strip.contains("<<") else { return nil }
         let sides = strip.dropFirst(5).components(separatedBy: "<<").prefix(2).map { $0.replacingOccurrences(of: "<", with: " ").trimmed }
         guard sides.count == 2, sides.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isLetter || $0 == " " } }) else { return nil }
+        return "\(sides[1]) \(sides[0])"
+    }
+
+    /// The last line on the back of a card: surnames, two marks and names.
+    private static func cardName(_ strip: String) -> String? {
+        guard (28 ... 32).contains(strip.count), strip.wholeMatch(of: /[A-Z<]+/) != nil else { return nil }
+        let sides = strip.components(separatedBy: "<<").prefix(2).map { $0.replacingOccurrences(of: "<", with: " ").trimmed }
+        guard sides.count == 2, sides.allSatisfy({ !$0.isEmpty }) else { return nil }
         return "\(sides[1]) \(sides[0])"
     }
 

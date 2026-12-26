@@ -207,3 +207,31 @@ it('counts days as the family lives them', function (): void {
 
     Notification::assertSentTo($this->saida, DocumentsExpiringNotification::class, fn (DocumentsExpiringNotification $notification): bool => str_ends_with((string) $notification->toApns($this->saida)->title, 'vence hoy'));
 });
+
+it('hides new kinds from the builds that can not read them', function (): void {
+    $this->actingAs($this->alfonso);
+    $this->postJson(route('api.wallet.documents.store'), ['kind' => 'curp', 'holder' => 'regina'], ['X-App-Build' => '125'])->assertCreated()->assertJsonPath('data.0.kind', 'curp');
+    walletDocument();
+
+    $this->getJson(route('api.wallet.show'), ['X-App-Build' => '125'])->assertJsonCount(2, 'data');
+    $this->getJson(route('api.wallet.show'), ['X-App-Build' => '124'])->assertJsonCount(1, 'data')->assertJsonPath('data.0.kind', 'passport');
+    $this->flushHeaders()->getJson(route('api.wallet.show'))->assertJsonCount(1, 'data');
+});
+
+it('keeps what a CURP says', function (): void {
+    $document = walletDocument('curp');
+    $fields = ['curp' => 'EEEE800101HJCXXX09', 'name' => 'EJEMPLO', 'birth_date' => '1980-01-01', 'registered_in' => 'Jalisco'];
+
+    $this->actingAs($this->alfonso)->putJson(route('api.wallet.documents.update', $document), ['fields' => $fields, 'extras' => []])->assertOk();
+
+    expect($document->refresh()->details['fields'])->toBe($fields);
+});
+
+it('keeps the marriage certificate with the family and the rest with someone', function (): void {
+    $this->actingAs($this->alfonso)->withHeader('X-App-Build', '125');
+
+    $this->postJson(route('api.wallet.documents.store'), ['kind' => 'marriage', 'holder' => 'family'])->assertCreated()->assertJsonPath('data.0.holder', 'family');
+    $this->postJson(route('api.wallet.documents.store'), ['kind' => 'marriage', 'holder' => 'saida'])->assertUnprocessable();
+    $this->postJson(route('api.wallet.documents.store'), ['kind' => 'birth', 'holder' => 'family'])->assertUnprocessable();
+    $this->postJson(route('api.wallet.documents.store'), ['kind' => 'birth', 'holder' => 'saida'])->assertCreated();
+});
