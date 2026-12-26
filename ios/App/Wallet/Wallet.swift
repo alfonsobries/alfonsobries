@@ -111,6 +111,13 @@ nonisolated struct WalletDocument: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+nonisolated extension Sequence<WalletDocument> {
+    /// Any of a person's documents that says it is enough: it is the same in all.
+    func birthDate(of holder: WalletDocument.Holder) -> String? {
+        lazy.filter { $0.holder == holder }.compactMap { $0[.birthDate] }.first
+    }
+}
+
 /// How long a document has left, in calendar days.
 nonisolated struct WalletExpiry: Equatable, Sendable {
     enum Level: Comparable, Sendable { case fine, soon, near, urgent, expired }
@@ -215,6 +222,8 @@ final class WalletStore {
         let order = WalletDocument.Kind.allCases
         return (documents ?? []).filter { $0.holder == holder }.sorted { order.firstIndex(of: $0.kind)! < order.firstIndex(of: $1.kind)! }
     }
+
+    func birthDate(of holder: WalletDocument.Holder) -> String? { documents(of: holder).birthDate(of: holder) }
 
     /// What expires within a year, the closest first.
     var expiring: [WalletDocument] {

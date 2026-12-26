@@ -46,7 +46,10 @@ struct WalletScreen: View {
                     let documents = store.documents(of: holder)
                     if !documents.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text(holder.name).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
+                            ViewThatFits(in: .horizontal) {
+                                HStack { heading(holder) }
+                                VStack(alignment: .leading, spacing: 8) { heading(holder) }
+                            }
                             VStack(spacing: -WalletCard.overlap) {
                                 ForEach(documents) { document in
                                     WalletCard(document: document, isLast: document == documents.last)
@@ -64,6 +67,14 @@ struct WalletScreen: View {
             .padding(.horizontal, 16).padding(.bottom, 28)
         }
         .refreshable { await store.refresh() }
+    }
+
+    @ViewBuilder private func heading(_ holder: WalletDocument.Holder) -> some View {
+        Text(holder.name).font(.title2.weight(.bold)).fixedSize().accessibilityAddTraits(.isHeader)
+        if let date = store.birthDate(of: holder) {
+            Spacer(minLength: 8)
+            WalletBirthDate(holder: holder, day: Day(date)).fixedSize()
+        }
     }
 
     @ViewBuilder private func actions(for document: WalletDocument) -> some View {
@@ -106,6 +117,46 @@ struct WalletScreen: View {
         router.walletDocumentID = nil
         if store.document(id) == nil { await store.refresh() }
         if store.document(id) != nil { path = [id] } else { store.problem = "Ese documento ya no está en la wallet." }
+    }
+}
+
+/// Someone's birth date, day first. Held down, it offers the other ways of
+/// writing it.
+private struct WalletBirthDate: View {
+    let holder: WalletDocument.Holder
+    let day: Day
+    @State private var copies = 0
+    @State private var isDone = false
+
+    var body: some View {
+        let text = WalletDate.dayFirst.text(day)
+        Menu {
+            WalletDateFormats(day: day) { copy($0) }
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "birthday.cake.fill").foregroundStyle(.secondary)
+                Text(text).monospacedDigit()
+                Image(systemName: isDone ? "checkmark" : "doc.on.doc").foregroundStyle(isDone ? .green : .secondary).contentTransition(.symbolEffect(.replace))
+            }
+            .font(.subheadline.weight(.medium)).padding(.horizontal, 14).frame(minHeight: 44)
+            .background(Color(.secondarySystemGroupedBackground), in: .capsule).contentShape(.capsule)
+        } primaryAction: { copy(text) }
+            .buttonStyle(.pressable)
+            .accessibilityLabel("Copiar nacimiento de \(holder.name), \(text)")
+            .animation(.snappy, value: isDone)
+            .sensoryFeedback(.success, trigger: copies)
+            .task(id: copies) {
+                guard copies > 0 else { return }
+                isDone = true
+                try? await Task.sleep(for: .seconds(1.6))
+                if !Task.isCancelled { isDone = false }
+            }
+    }
+
+    private func copy(_ text: String) {
+        WalletClipboard.copy(text)
+        copies += 1
+        AccessibilityNotification.Announcement("Copiado").post()
     }
 }
 

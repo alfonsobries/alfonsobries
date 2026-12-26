@@ -20,6 +20,14 @@ import Testing
         #expect(cache.read([WalletDocument].self, "wallet") == documents)
     }
 
+    @Test func findsTheBirthDateInAnyDocumentOfThePerson() throws {
+        var documents = try documents()
+        #expect(documents.birthDate(of: .saida) == nil)
+        documents[1].fields["birth_date"] = "1980-02-01"
+        #expect(documents.birthDate(of: .saida).map { WalletDate.dayFirst.text(Day($0)) } == "01/02/1980")
+        #expect(documents.birthDate(of: .andres) == nil)
+    }
+
     @Test(arguments: [
         ("2027-03-15", WalletExpiry.Level.fine, "Vence en un año"), ("2027-03-16", .soon, "Vence en un año"), ("2027-09-15", .soon, "Vence en 6 meses"),
         ("2027-09-16", .near, "Vence en 6 meses"), ("2027-12-16", .urgent, "Vence en 3 meses"), ("2028-03-01", .urgent, "Vence en 15 días"),

@@ -79,6 +79,17 @@ struct WalletCopyButton: View {
     }
 }
 
+struct WalletDateFormats: View {
+    let day: Day
+    let onChoose: (String) -> Void
+
+    var body: some View {
+        ForEach(WalletDate.allCases, id: \.self) { style in
+            Button { onChoose(style.text(day)) } label: { Text(style.text(day)); Text(style.name) }
+        }
+    }
+}
+
 struct WalletExpiryLabel: View {
     let expiry: WalletExpiry
 

@@ -134,10 +134,12 @@ struct WalletDocumentScreen: View {
     }
 
     @ViewBuilder private func details(_ document: WalletDocument) -> some View {
-        let fields = document.kind.fields.filter { document[$0] != nil }
+        // Written in one of someone's documents, it is there in all of them.
+        let birthDate = store.birthDate(of: document.holder)
+        let fields = document.kind.fields.filter { document[$0] != nil || ($0 == .birthDate && birthDate != nil) }
         VStack(alignment: .leading, spacing: 0) {
             ForEach(fields) { field in
-                WalletRow(label: field.label, value: document[field]!, isDate: field.isDate, isCode: field.isCode)
+                WalletRow(label: field.label, value: document[field] ?? birthDate ?? "", isDate: field.isDate, isCode: field.isCode)
                 if field != fields.last || !document.extras.isEmpty { Divider() }
             }
             ForEach(Array(document.extras.enumerated()), id: \.offset) { index, extra in
@@ -237,9 +239,7 @@ private struct WalletRow: View {
         Group {
             if isDate {
                 Menu {
-                    ForEach(WalletDate.allCases, id: \.self) { style in
-                        Button { copy(style.text(Day(value))) } label: { Text(style.text(Day(value))); Text(style.name) }
-                    }
+                    WalletDateFormats(day: Day(value)) { copy($0) }
                 } label: { row } primaryAction: { copy(text) }
             } else {
                 Button { copy(text) } label: { row }

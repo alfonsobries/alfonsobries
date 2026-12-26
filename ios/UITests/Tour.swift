@@ -337,6 +337,8 @@ final class Tour: XCTestCase {
         shot("wallet", wait: 2.5)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Copiar número, Pasaporte de Alfonso'")).firstMatch.tap()
         shot("wallet-copied", wait: 0.4)
+        app.buttons["Copiar nacimiento de Alfonso, 01/01/1980"].firstMatch.tap()
+        shot("wallet-birth", wait: 0.4)
         app.swipeUp()
         shot("wallet-more", wait: 1)
         app.swipeDown()
