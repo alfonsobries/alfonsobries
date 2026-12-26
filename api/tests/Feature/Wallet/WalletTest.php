@@ -162,11 +162,27 @@ it('says how urgent it is', function (string $kind, string $expiresOn, string $t
     ['passport', '2028-03-15', 'El pasaporte de Andrés vence en un año', 'el 15 de marzo de 2028'],
     ['passport', '2027-09-10', 'El pasaporte de Andrés vence en 5 meses', 'seis meses de vigencia'],
     ['visa', '2027-05-20', 'Urgente: la visa de Andrés vence en 2 meses', 'cuanto antes'],
-    ['license', '2027-04-14', 'Urgente: la licencia de Andrés vence en 30 días', 'cuanto antes'],
+    ['visa', '2027-04-14', 'Urgente: la visa de Andrés vence en 30 días', 'cuanto antes'],
+    ['ine', '2027-06-15', 'Urgente: la INE de Andrés vence en 3 meses', 'cuanto antes'],
     ['ine', '2027-03-16', 'Urgente: la INE de Andrés vence mañana', 'cuanto antes'],
     ['ine', '2027-03-15', 'Urgente: la INE de Andrés vence hoy', 'cuanto antes'],
     ['visa', '2027-03-14', 'La visa de Andrés ya venció', 'Fue el 14 de marzo de 2027'],
 ]);
+
+it('leaves out what is not worth a reminder', function (string $kind, string $expiresOn): void {
+    walletDocument($kind, 'saida', $expiresOn);
+    $this->artisan('wallet:remind')->assertSuccessful();
+
+    Notification::assertNothingSent();
+})->with([['ine', '2027-06-16'], ['license', '2027-06-15'], ['license', '2027-03-15'], ['license', '2027-03-01']]);
+
+it('keeps everything a visa says', function (): void {
+    $fields = ['number' => 'Z0000001', 'passport_number' => 'X00000001', 'entries' => 'M', 'issuing_post' => 'Guadalajara', 'nationality' => 'Mexicana', 'annotation' => 'Ejemplo'];
+
+    $this->actingAs($this->saida)
+        ->putJson(route('api.wallet.documents.update', walletDocument('visa')), ['fields' => $fields, 'extras' => []])
+        ->assertOk()->assertJsonPath('data.0.fields', $fields);
+});
 
 it('puts several documents in one notification without their numbers', function (): void {
     walletDocument('passport', 'regina', '2027-12-01');

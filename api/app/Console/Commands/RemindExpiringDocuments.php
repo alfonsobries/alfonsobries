@@ -7,7 +7,6 @@ namespace App\Console\Commands;
 use App\Models\User;
 use App\Models\WalletDocument;
 use App\Notifications\DocumentsExpiringNotification;
-use App\Wallet\ExpiryStage;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 
@@ -23,8 +22,7 @@ class RemindExpiringDocuments extends Command
 
         $due = WalletDocument::query()->get()
             ->filter(function (WalletDocument $document) use ($today): bool {
-                $expiresOn = $document->expiresOn();
-                $stage = $expiresOn === null ? null : ExpiryStage::on($today, $expiresOn);
+                $stage = $document->reminderOn($today);
 
                 return $stage !== null && $stage !== $document->reminded_stage;
             })
@@ -40,9 +38,7 @@ class RemindExpiringDocuments extends Command
         }
 
         foreach ($due as $document) {
-            /** @var CarbonImmutable $expiresOn */
-            $expiresOn = $document->expiresOn();
-            $document->update(['reminded_stage' => ExpiryStage::on($today, $expiresOn)]);
+            $document->update(['reminded_stage' => $document->reminderOn($today)]);
         }
 
         return self::SUCCESS;

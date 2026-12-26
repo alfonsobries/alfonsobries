@@ -41,6 +41,15 @@ class WalletDocument extends Model
         return $this->hasMany(WalletFile::class);
     }
 
+    /** The reminder it deserves on that day, if any. */
+    public function reminderOn(CarbonImmutable $today): ?ExpiryStage
+    {
+        $expiresOn = $this->expiresOn();
+        $stage = $expiresOn === null ? null : ExpiryStage::on($today, $expiresOn);
+
+        return $stage !== null && $this->kind->reminds($stage) ? $stage : null;
+    }
+
     public function expiresOn(): ?CarbonImmutable
     {
         $day = $this->details['fields']['expires_on'] ?? null;

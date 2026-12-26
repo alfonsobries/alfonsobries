@@ -62,8 +62,8 @@ struct WalletEditor: View {
             WalletDateField(label: field.label, isNew: suggested[field] != nil, text: Binding { fields[field] } set: { fields[field] = $0 })
         } else {
             VStack(alignment: .leading, spacing: 4) {
-                WalletFieldLabel(text: field.label, isNew: suggested[field] != nil)
-                TextField(field.label, text: Binding { fields[field] ?? "" } set: { fields[field] = $0 }, prompt: Text("Sin dato"))
+                WalletFieldLabel(text: field.label(on: document.kind), isNew: suggested[field] != nil)
+                TextField(field.label(on: document.kind), text: Binding { fields[field] ?? "" } set: { fields[field] = $0 }, prompt: Text(field.hint(on: document.kind)))
                     .font(field.isCode ? .system(.body, design: .monospaced) : .body)
                     .textInputAutocapitalization(field.isCode ? .characters : .words).autocorrectionDisabled()
             }

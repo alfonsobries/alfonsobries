@@ -65,6 +65,26 @@ import Testing
         #expect(WalletReader.read(["Z0000001", "Z0000002"], as: .visa)[.number] == nil)
     }
 
+    @Test func readsAnAmericanVisa() {
+        let lines = ["Issuing Post Name", "GUADALAJARA", "Control Number", "20190000000001", "Visa Type /Class", "R B1/B2", "Passport Number", "X00000001", "01JAN1980", "MEXI", "M", "05APR2021", "03APR2031", "Z0000001"]
+        #expect(WalletReader.read(lines, as: .visa) == [
+            .issuingPost: "Guadalajara", .controlNumber: "20190000000001", .kind: "B1/B2", .passportNumber: "X00000001",
+            .birthDate: "1980-01-01", .issuedOn: "2021-04-05", .expiresOn: "2031-04-03", .number: "Z0000001",
+        ])
+        // Without the three dates there is no telling which is which.
+        #expect(WalletReader.read(["05APR2021", "03APR2031"], as: .visa).isEmpty)
+    }
+
+    @Test func onlyWorriesAboutWhatMatters() throws {
+        func document(_ kind: String) throws -> WalletDocument {
+            try API.decode([WalletDocument].self, from: Data(#"[{"id":1,"kind":"\#(kind)","holder":"saida","fields":{"expires_on":"2028-03-16"},"extras":[],"files":[]}]"#.utf8))[0]
+        }
+        #expect(try document("visa").expiry?.level(from: Day("2027-10-01")) == .near)
+        #expect(try document("ine").expiry?.level(from: Day("2027-10-01")) == .fine)
+        #expect(try document("ine").expiry?.level(from: Day("2027-12-16")) == .urgent)
+        #expect(try document("license").expiry == nil)
+    }
+
     @Test func readsBothSidesOfAnINE() {
         let found = WalletReader.read(["CLAVE DE ELECTOR EJEMPL80010114H100", "CURP EEEE800101HJCXXX09", "SECCIÓN 0001 VIGENCIA 2021 - 2031", "IDMEX0000000017<<0001000000001"], as: .ine)
         #expect(found == [.electorKey: "EJEMPL80010114H100", .curp: "EEEE800101HJCXXX09", .birthDate: "1980-01-01", .section: "0001", .expiresOn: "2031-12-31", .cic: "000000001", .ocr: "0001000000001"])

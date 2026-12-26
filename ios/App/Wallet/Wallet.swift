@@ -7,17 +7,35 @@ nonisolated enum WalletField: String, CaseIterable, Identifiable, Sendable {
     case expiresOn = "expires_on"
     case issuedOn = "issued_on"
     case controlNumber = "control_number"
+    case passportNumber = "passport_number"
     case kind = "class"
     case curp, cic, ocr, section, name
     case birthDate = "birth_date"
     case birthPlace = "birth_place"
-    case nationality, address, authority
+    case nationality, address, authority, entries, annotation
     case issuingPost = "issuing_post"
 
     var id: String { rawValue }
     var isDate: Bool { [.expiresOn, .issuedOn, .birthDate].contains(self) }
     /// Codes: capitals and no autocorrection.
-    var isCode: Bool { [.number, .electorKey, .controlNumber, .kind, .curp, .cic, .ocr, .section].contains(self) }
+    var isCode: Bool { [.number, .electorKey, .controlNumber, .passportNumber, .entries, .kind, .curp, .cic, .ocr, .section].contains(self) }
+
+    /// What it is called on that document, where a visa has three numbers.
+    func label(on kind: WalletDocument.Kind) -> String { self == .number && kind == .visa ? "Número de visa" : label }
+
+    /// Where to find it, for the ones that get mixed up.
+    func hint(on kind: WalletDocument.Kind) -> String {
+        guard kind == .visa else { return "Sin dato" }
+        return switch self {
+        case .number: "El rojo, abajo a la derecha"
+        case .controlNumber: "No es el número de visa"
+        case .passportNumber: "El pasaporte donde está pegada"
+        case .entries: "M si son múltiples"
+        case .kind: "B1/B2 si es de turista"
+        case .issuingPost: "Consulado que la dio"
+        default: "Sin dato"
+        }
+    }
 
     var label: String {
         switch self {
@@ -26,6 +44,9 @@ nonisolated enum WalletField: String, CaseIterable, Identifiable, Sendable {
         case .expiresOn: "Vence"
         case .issuedOn: "Expedición"
         case .controlNumber: "Número de control"
+        case .passportNumber: "Número de pasaporte"
+        case .entries: "Entradas"
+        case .annotation: "Anotación"
         case .kind: "Tipo"
         case .curp: "CURP"
         case .cic: "CIC"
@@ -59,7 +80,7 @@ nonisolated struct WalletDocument: Codable, Hashable, Identifiable, Sendable {
         var fields: [WalletField] {
             switch self {
             case .passport: [.number, .expiresOn, .issuedOn, .name, .birthDate, .birthPlace, .nationality, .curp, .authority]
-            case .visa: [.number, .expiresOn, .issuedOn, .controlNumber, .kind, .name, .birthDate, .issuingPost]
+            case .visa: [.number, .expiresOn, .issuedOn, .issuingPost, .kind, .entries, .controlNumber, .passportNumber, .name, .birthDate, .nationality, .annotation]
             case .ine: [.electorKey, .expiresOn, .curp, .cic, .ocr, .section, .name, .birthDate, .address]
             case .license: [.number, .expiresOn, .issuedOn, .kind, .name, .birthDate, .authority]
             }
@@ -102,7 +123,11 @@ nonisolated struct WalletDocument: Codable, Hashable, Identifiable, Sendable {
     /// The one that is asked for the most.
     var mainField: WalletField { kind == .ine ? .electorKey : .number }
     var isEmpty: Bool { fields.isEmpty && extras.isEmpty && files.isEmpty }
-    var expiry: WalletExpiry? { self[.expiresOn].map { WalletExpiry(day: Day($0)) } }
+    /// How long it has left, when that matters: a license is only kept to be sent.
+    var expiry: WalletExpiry? {
+        guard kind != .license else { return nil }
+        return self[.expiresOn].map { WalletExpiry(day: Day($0), isQuickToRenew: kind == .ine) }
+    }
 
     /// The name a scan carries when it is sent.
     func fileName(of file: File) -> String {
@@ -123,6 +148,8 @@ nonisolated struct WalletExpiry: Equatable, Sendable {
     enum Level: Comparable, Sendable { case fine, soon, near, urgent, expired }
 
     let day: Day
+    /// Nothing to worry about until the last three months.
+    var isQuickToRenew = false
 
     func daysLeft(from today: Day = Day(.now)) -> Int {
         Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: today.date), to: Calendar.current.startOfDay(for: day.date)).day ?? 0
@@ -138,7 +165,9 @@ nonisolated struct WalletExpiry: Equatable, Sendable {
             guard let start = Calendar.current.date(byAdding: .month, value: -months, to: day.date) else { return false }
             return Day(start) <= today
         }
-        return reached(3) ? .urgent : reached(6) ? .near : reached(12) ? .soon : .fine
+        if reached(3) { return .urgent }
+        if isQuickToRenew { return .fine }
+        return reached(6) ? .near : reached(12) ? .soon : .fine
     }
 
     func text(from today: Day = Day(.now)) -> String {
