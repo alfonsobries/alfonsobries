@@ -66,14 +66,40 @@ nonisolated enum PrintFailure: LocalizedError {
     }
 }
 
+/// The printers of the house. The first is the one everything starts on.
+nonisolated enum PrinterKind: String, CaseIterable, Identifiable, Sendable {
+    case canon, epson
+
+    var id: String { rawValue }
+    var name: String { self == .canon ? "Canon" : "Epson" }
+
+    /// How it announces itself: one speaks AirPrint, the other only takes
+    /// what it already understands.
+    fileprivate var service: String { self == .canon ? "_ipp._tcp" : "_pdl-datastream._tcp" }
+
+    fileprivate func matches(_ record: NWTXTRecord) -> Bool {
+        switch self {
+        case .canon: record["pdl"]?.contains("image/urf") == true && record["usb_MFG"]?.uppercased() != "EPSON"
+        case .epson: record["usb_MFG"]?.uppercased() == "EPSON" || record["ty"]?.uppercased().hasPrefix("EPSON") == true
+        }
+    }
+
+    /// The Epson has no draft for plain paper.
+    var qualities: [PrintQuality] { self == .canon ? PrintQuality.allCases : [.normal, .high] }
+}
+
 nonisolated struct Printer: Hashable, Sendable {
     let name: String
     let host: String
     let port: Int
+    var kind = PrinterKind.canon
+
+    private var epson: EpsonPrinter { EpsonPrinter(host: host, port: port) }
 
     var uri: String { "ipp://\(host):\(port)/ipp/print" }
 
     func status() async throws -> PrinterStatus {
+        if kind == .epson { return try await epson.status() }
         var request = IPPRequest(.printerAttributes, printer: uri)
         request.add(.keyword, "requested-attributes", "printer-state", "printer-state-reasons", "printer-is-accepting-jobs", "marker-names", "marker-levels", "media-ready")
         request.begin(.end)
@@ -90,6 +116,7 @@ nonisolated struct Printer: Hashable, Sendable {
     }
 
     func cancel(job: Int) async {
+        if kind == .epson { return await epson.reset() }
         var request = IPPRequest(.cancelJob, printer: uri)
         request.add(.integer, "job-id", job)
         request.begin(.end)
@@ -145,9 +172,28 @@ private nonisolated final class UploadWatcher: NSObject, URLSessionTaskDelegate,
     private(set) var status = PrinterStatus()
     private(set) var state = State.searching
 
+    var kind: PrinterKind {
+        didSet {
+            guard kind != oldValue else { return }
+            printer = nil
+            status = PrinterStatus()
+            if state != .noWifi, state != .denied { state = .searching }
+            standIn()
+        }
+    }
+
+    init(_ kind: PrinterKind = .canon) { self.kind = kind }
+
+    private func standIn() {
+        guard let fake = Self.sample else { return }
+        (printer, status, state) = fake
+        printer?.kind = kind
+        if kind == .epson { (status.inks, status.paper) = ([], nil) }
+    }
+
     /// The address answers, but only for the printers the app can talk to.
     func run() async {
-        if let fake = Self.sample { (printer, status, state) = fake; return }
+        if Self.sample != nil { return standIn() }
         async let network: Void = watchWifi()
         async let search: Void = browse()
         async let checks: Void = watchStatus()
@@ -157,11 +203,15 @@ private nonisolated final class UploadWatcher: NSObject, URLSessionTaskDelegate,
     func refresh() async {
         guard let printer, Self.sample == nil else { return }
         do {
-            status = try await printer.status()
+            let status = try await printer.status()
+            // Somebody may have picked another while this one answered.
+            guard printer == self.printer else { return }
+            self.status = status
             state = .ready
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
         } catch {
+            guard printer == self.printer else { return }
             self.printer = nil
             if state == .ready { state = .missing }
         }
@@ -184,8 +234,9 @@ private nonisolated final class UploadWatcher: NSObject, URLSessionTaskDelegate,
     private func browse() async {
         while !Task.isCancelled {
             if printer == nil {
-                let found = await Self.search()
+                let kind = kind, found = await Self.search(kind)
                 if Task.isCancelled { return }
+                guard kind == self.kind else { continue }
                 switch found {
                 case let .found(printer): self.printer = printer; await refresh()
                 case .denied: state = .denied
@@ -198,8 +249,8 @@ private nonisolated final class UploadWatcher: NSObject, URLSessionTaskDelegate,
 
     private enum Found: Sendable { case found(Printer), denied, nothing }
 
-    private static func search() async -> Found {
-        let browser = NWBrowser(for: .bonjourWithTXTRecord(type: "_ipp._tcp", domain: nil), using: NWParameters())
+    private static func search(_ kind: PrinterKind) async -> Found {
+        let browser = NWBrowser(for: .bonjourWithTXTRecord(type: kind.service, domain: nil), using: NWParameters())
         let results = AsyncStream<Result<[NWBrowser.Result], NWError>> { stream in
             browser.browseResultsChangedHandler = { results, _ in stream.yield(.success(Array(results))) }
             browser.stateUpdateHandler = { state in
@@ -221,8 +272,8 @@ private nonisolated final class UploadWatcher: NSObject, URLSessionTaskDelegate,
             case let .success(found):
                 for service in found.sorted(by: { "\($0.endpoint)" < "\($1.endpoint)" }) {
                     guard case let .service(name, _, _, _) = service.endpoint, case let .bonjour(record) = service.metadata,
-                          record["pdl"]?.contains("image/urf") == true, let address = await resolve(service.endpoint) else { continue }
-                    return .found(Printer(name: name, host: address.host, port: address.port))
+                          kind.matches(record), let address = await resolve(service.endpoint) else { continue }
+                    return .found(Printer(name: name, host: address.host, port: address.port, kind: kind))
                 }
             }
         }

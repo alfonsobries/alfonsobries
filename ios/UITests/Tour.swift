@@ -217,6 +217,39 @@ final class Tour: XCTestCase {
         shot("expense-new", wait: 1.5)
     }
 
+    /// Needs TOUR_SCAN in the environment: "real" scans what is on the glass of
+    /// the printer, anything else a sample.
+    func testScanning() throws {
+        guard let mode = settings["TOUR_SCAN"] else { throw XCTSkip("Needs a scanner") }
+        app.terminate()
+        if mode != "real" { app.launchEnvironment["PRINTER"] = "ready" }
+        app.launchArguments += ["-apps.page", "apps"]
+        app.launch()
+        openApp("Escanear")
+        let scan = app.buttons["Escanear"].firstMatch
+        let isReady = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: scan)
+        wait(for: [isReady], timeout: 20)
+        shot("scan", wait: 1)
+        scan.tap()
+        shot("scan-arriving", wait: mode == "real" ? 12 : 2.2)
+        app.buttons["Cancelar"].firstMatch.tap()
+        XCTAssertTrue(scan.waitForExistence(timeout: 20))
+        scan.tap()
+        XCTAssertTrue(app.buttons["Escanear otra hoja"].firstMatch.waitForExistence(timeout: 60))
+        shot("scan-page", wait: 1.5)
+        tap("Girar")
+        shot("scan-turned", wait: 1)
+        app.buttons["Imprimir"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Epson"].firstMatch.waitForExistence(timeout: 20))
+        shot("scan-print", wait: 2)
+        app.buttons["Epson"].firstMatch.tap()
+        shot("scan-print-epson", wait: 5)
+        app.buttons["Cancelar"].firstMatch.tap()
+        app.buttons["Enviar"].firstMatch.tap()
+        app.buttons["Como PDF"].firstMatch.tap()
+        shot("scan-send", wait: 3)
+    }
+
     /// Needs TOUR_PRINT in the environment: paths the simulator can read, split by ";", one print each.
     func testPrinting() throws {
         guard let files = settings["TOUR_PRINT"] else { throw XCTSkip("Needs files to print") }

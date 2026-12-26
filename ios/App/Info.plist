@@ -51,11 +51,12 @@
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_ipp._tcp</string>
+		<string>_pdl-datastream._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Toma fotos para el chat y las cajas, escanea documentos y lee los códigos QR.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Encuentra la impresora de la casa y le manda lo que quieres imprimir.</string>
+	<string>Encuentra las impresoras de la casa para imprimir y escanear.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Sabe si estás en casa para apagar los aires cuando no queda nadie y prenderlos cuando regresas, y guarda tu historial de lugares si lo prendes.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

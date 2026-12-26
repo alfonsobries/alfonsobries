@@ -23,6 +23,7 @@ struct PrintScreen: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
+                    PrinterPicker(finder: finder)
                     PrinterLine(finder: finder)
                     source("Fotos", "Elige una o varias", "photo.on.rectangle.angled", .blue) { isPickingPhotos = true }
                     source("Archivos", "PDF, Word, Excel y más", "folder.fill", .orange) { isPickingFiles = true }
