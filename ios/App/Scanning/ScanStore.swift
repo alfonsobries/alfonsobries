@@ -16,7 +16,10 @@ import UIKit
     private var work: Task<Void, Never>?
     private var background = UIBackgroundTaskIdentifier.invalid
 
-    init() { ScanFiles.clean() }
+    /// Once per launch: a screen can be made again with pages still around.
+    private static let cleaning: Void = ScanFiles.clean()
+
+    init() { Self.cleaning }
 
     var selected: Int? { pages.firstIndex { $0.id == selection } ?? (pages.isEmpty ? nil : 0) }
 

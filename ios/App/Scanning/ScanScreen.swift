@@ -50,7 +50,7 @@ struct ScanScreen: View {
         .fullScreenCover(item: $copy) { copy in
             PrintFlow(load: { try await load(copy.files) }, finder: copyFinder) { self.copy = nil }.tint(.indigo)
         }
-        .problem("No se pudo escanear", $store.problem)
+        .problem("No se pudo terminar", $store.problem)
         .sensoryFeedback(trigger: store.pages.count) { old, new in new > old ? .success : nil }
     }
 

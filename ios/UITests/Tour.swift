@@ -245,8 +245,12 @@ final class Tour: XCTestCase {
         app.buttons["Epson"].firstMatch.tap()
         shot("scan-print-epson", wait: 5)
         app.buttons["Cancelar"].firstMatch.tap()
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 1.5)
+        app.activate()
         app.buttons["Enviar"].firstMatch.tap()
         app.buttons["Como PDF"].firstMatch.tap()
+        XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 2))
         shot("scan-send", wait: 3)
     }
 

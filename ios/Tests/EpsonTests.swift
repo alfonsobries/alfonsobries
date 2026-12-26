@@ -141,6 +141,14 @@ import UIKit
         await #expect(throws: ScanFailure.unreachable) { try await EpsonScanner(host: "127.0.0.1", port: 9).scan(ScanSettings()) { _ in } }
     }
 
+    @Test func keepsThePagesWhenTheScreenIsMadeAgain() throws {
+        _ = ScanStore()
+        let file = ScanFiles.new("jpg")
+        try Data([1]).write(to: file)
+        _ = ScanStore()
+        #expect(FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
+    }
+
     @Test func keepsOnlyTheSheet() throws {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

@@ -175,12 +175,15 @@ private nonisolated final class UploadWatcher: NSObject, URLSessionTaskDelegate,
     var kind: PrinterKind {
         didSet {
             guard kind != oldValue else { return }
+            hunt?.cancel()
             printer = nil
             status = PrinterStatus()
             if state != .noWifi, state != .denied { state = .searching }
             standIn()
         }
     }
+
+    private var hunt: Task<Found, Never>?
 
     init(_ kind: PrinterKind = .canon) { self.kind = kind }
 
@@ -234,7 +237,9 @@ private nonisolated final class UploadWatcher: NSObject, URLSessionTaskDelegate,
     private func browse() async {
         while !Task.isCancelled {
             if printer == nil {
-                let kind = kind, found = await Self.search(kind)
+                let kind = kind, hunt = Task { await Self.search(kind) }
+                self.hunt = hunt
+                let found = await withTaskCancellationHandler { await hunt.value } onCancel: { hunt.cancel() }
                 if Task.isCancelled { return }
                 guard kind == self.kind else { continue }
                 switch found {

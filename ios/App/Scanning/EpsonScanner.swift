@@ -1,7 +1,7 @@
 import Foundation
 
 nonisolated enum ScanFailure: LocalizedError {
-    case unreachable, busy, interrupted, refused, cancelled
+    case unreachable, busy, interrupted, refused, cancelled, unwritable
 
     var errorDescription: String? {
         switch self {
@@ -10,6 +10,7 @@ nonisolated enum ScanFailure: LocalizedError {
         case .interrupted: "Se cortó la conexión con el escáner. Vuelve a intentar."
         case .refused: "El escáner no pudo leer la hoja. Apaga la Epson, préndela y vuelve a intentar."
         case .cancelled: "Se canceló desde la impresora."
+        case .unwritable: "No se pudo preparar el archivo. Revisa que haya espacio en el iPhone y vuelve a intentar."
         }
     }
 }

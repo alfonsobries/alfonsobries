@@ -73,21 +73,21 @@ nonisolated struct ScannedPage: Identifiable, @unchecked Sendable {
     @concurrent func image() async throws -> URL {
         guard turns % 4 != 0 else { return file }
         let copy = ScanFiles.new("jpg")
-        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil), let target = CGImageDestinationCreateWithURL(copy as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { throw ScanFailure.interrupted }
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil), let target = CGImageDestinationCreateWithURL(copy as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { throw ScanFailure.unwritable }
         // Said in the file, not in the dots: nothing is lost.
         let orientation: CGImagePropertyOrientation = [.up, .right, .down, .left][turns % 4]
         CGImageDestinationAddImageFromSource(target, source, 0, [kCGImagePropertyOrientation: orientation.rawValue, kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi] as CFDictionary)
-        guard CGImageDestinationFinalize(target) else { throw ScanFailure.interrupted }
+        guard CGImageDestinationFinalize(target) else { throw ScanFailure.unwritable }
         return copy
     }
 
     /// Every page at its real size.
     @concurrent static func pdf(_ pages: [ScannedPage], name: String) async throws -> URL {
         let file = ScanFiles.named(name, "pdf")
-        guard let context = CGContext(file as CFURL, mediaBox: nil, nil) else { throw ScanFailure.interrupted }
+        guard let context = CGContext(file as CFURL, mediaBox: nil, nil) else { throw ScanFailure.unwritable }
         for page in pages {
             try autoreleasepool {
-                guard let provider = CGDataProvider(url: page.file as CFURL), let image = CGImage(jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { throw ScanFailure.interrupted }
+                guard let provider = CGDataProvider(url: page.file as CFURL), let image = CGImage(jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { throw ScanFailure.unwritable }
                 let scale = 72 / CGFloat(page.dpi)
                 let size = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
                 let isTurned = page.turns % 2 != 0
