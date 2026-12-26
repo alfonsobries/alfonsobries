@@ -36,6 +36,7 @@ use App\Http\Controllers\TelegramLinkController;
 use App\Http\Controllers\TempFileController;
 use App\Http\Controllers\TypoFormController;
 use App\Http\Controllers\UnlockRequestController;
+use App\Http\Controllers\WalletController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
@@ -117,6 +118,16 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::put('/entries/{entry}', 'updateEntry')->whereNumber('entry')->name('entries.update');
             Route::delete('/entries/{entry}', 'destroyEntry')->whereNumber('entry')->name('entries.destroy');
             Route::get('/documents/{document}', 'document')->whereNumber('document')->name('documents.show');
+        });
+
+        Route::controller(WalletController::class)->prefix('wallet')->name('wallet.')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/documents', 'store')->name('documents.store');
+            Route::put('/documents/{document}', 'update')->whereNumber('document')->name('documents.update');
+            Route::delete('/documents/{document}', 'destroy')->whereNumber('document')->name('documents.destroy');
+            Route::post('/documents/{document}/files', 'storeFile')->whereNumber('document')->name('files.store');
+            Route::get('/files/{file}', 'file')->whereNumber('file')->name('files.show');
+            Route::delete('/files/{file}', 'destroyFile')->whereNumber('file')->name('files.destroy');
         });
 
         Route::get('/climate', [ClimateController::class, 'index'])->name('climate.index');

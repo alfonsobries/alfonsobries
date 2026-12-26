@@ -15,6 +15,7 @@ use App\Models\PaymentAccount;
 use App\Models\SavingsDocument;
 use App\Models\SavingsGoal;
 use App\Models\User;
+use App\Models\WalletDocument;
 use Illuminate\Database\Seeder;
 use RuntimeException;
 
@@ -38,6 +39,7 @@ class NativeAppSeeder extends Seeder
 
         $this->expenses($alfonso, $saida);
         $this->savings($alfonso, $saida);
+        $this->wallet();
         $this->boxes();
         $this->chats($alfonso);
         $this->translations($alfonso);
@@ -109,6 +111,27 @@ class NativeAppSeeder extends Seeder
         }
 
         $goal->accounts->firstOrFail()->entries()->create(['user_id' => $alfonso->id, 'amount' => -8_000, 'note' => 'Llantas del coche', 'happened_on' => now()->subMonths(2)]);
+    }
+
+    private function wallet(): void
+    {
+        WalletDocument::query()->delete();
+
+        $documents = [
+            ['passport', 'alfonso', ['number' => 'X00000001', 'expires_on' => now()->addYears(6)->toDateString(), 'issued_on' => now()->subYears(4)->toDateString(), 'name' => 'Nombre De Ejemplo', 'birth_date' => '1980-01-01', 'nationality' => 'Mexicana', 'authority' => 'Guadalajara']],
+            ['visa', 'alfonso', ['number' => 'Z0000001', 'expires_on' => now()->addMonths(10)->toDateString(), 'control_number' => '20200000000001', 'class' => 'B1/B2', 'name' => 'Nombre De Ejemplo']],
+            ['ine', 'alfonso', ['elector_key' => 'EJEMPL80010114H100', 'expires_on' => now()->addYears(3)->endOfYear()->toDateString(), 'cic' => '000000001', 'section' => '0001']],
+            ['license', 'alfonso', ['number' => 'L0000001', 'expires_on' => now()->addDays(20)->toDateString(), 'class' => 'Automovilista']],
+            ['passport', 'saida', ['number' => 'X00000002', 'expires_on' => now()->addMonths(5)->toDateString()]],
+            ['visa', 'saida', ['number' => 'Z0000002', 'expires_on' => now()->subDays(12)->toDateString()]],
+            ['ine', 'saida', []],
+            ['passport', 'regina', ['number' => 'X00000003', 'expires_on' => now()->addYears(2)->toDateString(), 'birth_date' => '2001-01-01']],
+            ['passport', 'andres', []],
+        ];
+
+        foreach ($documents as [$kind, $holder, $fields]) {
+            WalletDocument::query()->create(['kind' => $kind, 'holder' => $holder, 'details' => ['fields' => $fields, 'extras' => []]]);
+        }
     }
 
     private function boxes(): void

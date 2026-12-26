@@ -11,6 +11,8 @@ final class Router {
     var app: MiniApp?
     /// A scanned box waiting for Cajas to open it.
     var boxToken: String?
+    /// A document waiting for Wallet to open it.
+    var walletDocumentID: Int?
     /// Groups from a link, waiting for Bloqueo to confirm them.
     var blockingSetup: BlockingSetup?
     /// A request for time, waiting for this parent's answer.
@@ -23,6 +25,7 @@ final class Router {
         tab = .chat
         app = nil
         boxToken = nil
+        walletDocumentID = nil
         isShowingSettings = false
     }
 
@@ -50,6 +53,8 @@ final class Router {
             show(.blocking)
             return
         }
+
+        if url.host() == MiniApp.wallet.rawValue { walletDocumentID = Int(url.lastPathComponent) }
 
         if let app = MiniApp(rawValue: url.host() ?? "") { show(app) }
     }

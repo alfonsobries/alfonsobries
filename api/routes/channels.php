@@ -39,3 +39,8 @@ Broadcast::channel('expenses', function ($user) {
 Broadcast::channel('savings', function ($user) {
     return $user->isParent();
 });
+
+// The family's documents.
+Broadcast::channel('wallet', function ($user) {
+    return $user->isParent();
+});

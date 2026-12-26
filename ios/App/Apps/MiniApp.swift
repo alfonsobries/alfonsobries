@@ -6,6 +6,7 @@ enum MiniApp: String, CaseIterable, Identifiable {
     case boxes = "cajas"
     case expenses = "gastos"
     case savings = "ahorro"
+    case wallet = "wallet"
     case printing = "imprimir"
     case translator = "traductor"
     case vpn = "vpn"
@@ -21,6 +22,7 @@ enum MiniApp: String, CaseIterable, Identifiable {
         case .boxes: "Cajas"
         case .expenses: "Gastos"
         case .savings: "Ahorro"
+        case .wallet: "Wallet"
         case .printing: "Imprimir"
         case .translator: "Traductor"
         case .vpn: "VPN"
@@ -36,6 +38,7 @@ enum MiniApp: String, CaseIterable, Identifiable {
         case .boxes: .iconCajas
         case .expenses: .iconGastos
         case .savings: .iconAhorro
+        case .wallet: .iconWallet
         case .printing: .iconImprimir
         case .translator: .iconTraductor
         case .vpn: .iconVPN
@@ -51,12 +54,44 @@ enum MiniApp: String, CaseIterable, Identifiable {
         case .boxes: .orange
         case .expenses: .green
         case .savings: SavingsColor.tint
+        case .wallet: .indigo
         case .printing: .indigo
         case .translator: .indigo
         case .vpn: .teal
         case .blocking: .indigo
         case .gym: .green
         }
+    }
+}
+
+extension MiniApp {
+    /// Other words someone would look for it with.
+    var keywords: [String] {
+        switch self {
+        case .climate: ["aire acondicionado", "clima", "temperatura", "calor", "frío"]
+        case .plugs: ["enchufes", "contactos", "luces", "lámpara", "timer"]
+        case .boxes: ["bodega", "guardar", "etiquetas", "inventario"]
+        case .expenses: ["dinero", "compras", "tarjeta", "presupuesto"]
+        case .savings: ["dinero", "meta", "departamento"]
+        case .wallet: ["cartera", "documentos", "pasaporte", "visa", "INE", "licencia", "identificación"]
+        case .printing: ["impresora", "fotos", "fotocopiar", "escanear"]
+        case .translator: ["traducir", "inglés", "idioma"]
+        case .vpn: ["país", "internet", "red"]
+        case .blocking: ["bloquear", "redes", "tiempo", "foco"]
+        case .gym: ["ejercicio", "rutina", "entrenar"]
+        }
+    }
+
+    /// The VPN goes through Alfonso's Mac, which only pairs with his phone, and
+    /// the gym is his routine.
+    static func available(to member: Person.Member?) -> [MiniApp] {
+        allCases.filter { ![.vpn, .gym].contains($0) || member == .alfonso }
+    }
+
+    /// Names first, so what one types is on top.
+    static func matching(_ search: String, in apps: [MiniApp]) -> [MiniApp] {
+        let named = apps.filter { $0.name.localizedStandardContains(search) }
+        return named + apps.filter { app in !named.contains(app) && app.keywords.contains { $0.localizedStandardContains(search) } }
     }
 }
 

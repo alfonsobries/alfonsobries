@@ -81,6 +81,26 @@ nonisolated final class API: Sendable {
         return try await run(request)
     }
 
+    /// Sends a file through the API itself, for what must never sit unencrypted in storage.
+    func upload<Value: Decodable & Sendable>(_ path: String, file: Data, type: String, named name: String, fields: [String: String] = [:]) async throws -> Value {
+        let boundary = "file-\(UUID().uuidString)"
+        var body = Data()
+        for (key, value) in fields { body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(key)\"\r\n\r\n\(value)\r\n".utf8)) }
+        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(name)\"\r\nContent-Type: \(type)\r\n\r\n".utf8))
+        body.append(file)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+
+        var request = URLRequest(url: baseURL.appending(path: path))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 120
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("es", forHTTPHeaderField: "Accept-Language")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+        return try Self.decode(Envelope<Value>.self, from: await run(request)).data
+    }
+
     func run(_ request: URLRequest) async throws -> Data {
         let (data, response): (Data, URLResponse)
 

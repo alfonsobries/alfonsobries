@@ -53,7 +53,7 @@
 		<string>_ipp._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Toma fotos para el chat y las cajas, y lee los códigos QR.</string>
+	<string>Toma fotos para el chat y las cajas, escanea documentos y lee los códigos QR.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Encuentra la impresora de la casa y le manda lo que quieres imprimir.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

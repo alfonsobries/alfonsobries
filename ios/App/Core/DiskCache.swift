@@ -24,9 +24,16 @@ nonisolated struct DiskCache: Sendable {
         return try? JSONDecoder().decode(type, from: data)
     }
 
-    func write(_ value: some Encodable, _ key: String) {
+    func write(_ value: some Encodable, _ key: String, protection: Data.WritingOptions = .completeFileProtectionUntilFirstUserAuthentication) {
         guard let data = try? JSONEncoder().encode(value) else { return }
-        try? data.write(to: file(key), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try? data.write(to: file(key), options: [.atomic, protection])
+    }
+
+    /// A place for files that leave with everything else when the session ends.
+    func folder(_ name: String) -> URL {
+        let place = folder.appending(path: name, directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        return place
     }
 
     func remove(_ key: String) {

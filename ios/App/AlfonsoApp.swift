@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 import UserNotifications
 
@@ -17,6 +18,9 @@ struct AlfonsoApp: App {
                 .onOpenURL { Router.shared.open($0) }
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                     if let url = activity.webpageURL { Router.shared.open(url) }
+                }
+                .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                    if let url = Spotlight.link(in: activity) { Router.shared.open(url) }
                 }
         }
         .onChange(of: phase) { _, phase in
@@ -38,6 +42,9 @@ struct AlfonsoApp: App {
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         UNUserNotificationCenter.current().delegate = Push.shared
+        // Every notice comes from the API. Whatever the phone still has scheduled
+        // was left by an earlier app with this identifier, and repeats forever.
+        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
         // Crossing the house's limits can launch the app with no screen, so
         // the session and the location manager start here and not in a view.
         Session.shared.restore()

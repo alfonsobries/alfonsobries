@@ -326,6 +326,147 @@ final class Tour: XCTestCase {
         shot("savings-receipt", wait: 2.5)
     }
 
+    /// Copies from the list and from a document. TOUR_SCAN is a file the simulator can read, to upload as a scan.
+    func testWallet() {
+        if let scan = settings["TOUR_SCAN"] {
+            app.terminate()
+            app.launchEnvironment["WALLET_SCAN"] = scan
+            app.launch()
+        }
+        openApp("Wallet")
+        shot("wallet", wait: 2.5)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Copiar número, Pasaporte de Alfonso'")).firstMatch.tap()
+        shot("wallet-copied", wait: 0.4)
+        app.buttons["Copiar nacimiento de Alfonso, 01/01/1980"].firstMatch.tap()
+        shot("wallet-birth", wait: 0.4)
+        app.swipeUp()
+        shot("wallet-more", wait: 1)
+        app.swipeDown()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pasaporte,'")).firstMatch.tap()
+        shot("wallet-passport", wait: 3)
+        if settings["TOUR_SCAN"] != nil {
+            XCTAssertTrue(app.staticTexts["Leído"].firstMatch.waitForExistence(timeout: 30))
+            shot("wallet-read", wait: 1)
+            tap("Cancelar")
+            Thread.sleep(forTimeInterval: 1)
+        }
+        app.buttons["Pasaporte de Alfonso"].firstMatch.tap()
+        shot("wallet-open", wait: 2)
+        app.swipeUp()
+        shot("wallet-details", wait: 1.5)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Vence,'")).firstMatch.press(forDuration: 1)
+        shot("wallet-dates", wait: 1)
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'En inglés'")).firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Licencia,'")).firstMatch.tap()
+        shot("wallet-card-first", wait: 0.7)
+        shot("wallet-card", wait: 2)
+        app.buttons["Licencia de Alfonso"].firstMatch.swipeLeft(velocity: .fast)
+        shot("wallet-card-back", wait: 1.5)
+        tap("Más")
+        tap("Editar datos")
+        shot("wallet-editor", wait: 1.5)
+        tap("Cancelar")
+    }
+
+    func testWalletGlance() {
+        app.launchArguments += ["-apps.page", "summary"]
+        app.launch()
+        app.tabBars.buttons["Apps"].tap()
+        for _ in 0 ..< 3 { app.swipeUp() }
+        shot("w-summary", wait: 1)
+        app.terminate()
+        app.launchArguments.removeLast(2)
+        app.launchArguments += ["-apps.page", "apps"]
+        app.launch()
+        openApp("Wallet")
+        shot("w-list", wait: 2)
+        app.swipeUp()
+        app.swipeUp()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pasaporte, Sin datos'")).firstMatch.tap()
+        shot("w-empty", wait: 2.5)
+    }
+
+    func testSearch() {
+        app.launchArguments += ["-apps.page", "apps"]
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Apps"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Apps"].tap()
+        shot("search-apps", wait: 2)
+        let field = app.searchFields.firstMatch
+        field.tap()
+        field.typeText("pasa")
+        shot("search-results", wait: 1)
+        tap("Pasaporte de Regina")
+        shot("search-document", wait: 3)
+    }
+
+    /// The phone's own search finds the apps by name.
+    func testSpotlight() {
+        XCTAssertTrue(app.tabBars.buttons["Apps"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Apps"].tap()
+        Thread.sleep(forTimeInterval: 4)
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 1.5)
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let pill = home.descendants(matching: .any).matching(identifier: "spotlight-pill").firstMatch
+        if pill.waitForExistence(timeout: 3) { pill.tap() } else { home.swipeDown() }
+        let search = XCUIApplication(bundleIdentifier: "com.apple.Spotlight")
+        XCTAssertTrue(search.wait(for: .runningForeground, timeout: 10))
+        let field = search.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        if let old = field.value as? String, old != field.placeholderValue { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count)) }
+        field.typeText("conectores")
+        shot("spotlight", wait: 3)
+        search.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Conectores'")).firstMatch.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        shot("spotlight-app", wait: 2)
+    }
+
+    /// And the documents, by name.
+    func testSpotlightDocument() {
+        openApp("Wallet")
+        Thread.sleep(forTimeInterval: 5)
+        XCUIDevice.shared.press(.home)
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let pill = home.descendants(matching: .any).matching(identifier: "spotlight-pill").firstMatch
+        if pill.waitForExistence(timeout: 3) { pill.tap() } else { home.swipeDown() }
+        let search = XCUIApplication(bundleIdentifier: "com.apple.Spotlight")
+        XCTAssertTrue(search.wait(for: .runningForeground, timeout: 10))
+        let field = search.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        if let old = field.value as? String, old != field.placeholderValue { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count)) }
+        field.typeText("pasaporte de regina")
+        shot("spotlight-document", wait: 4)
+        search.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Pasaporte de Regina'")).firstMatch.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        shot("spotlight-document-open", wait: 3)
+    }
+
+    /// A link to another document while one is open.
+    func testWalletLink() {
+        openApp("Wallet")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pasaporte,'")).firstMatch.tap()
+        Thread.sleep(forTimeInterval: 2)
+        app.buttons["Pasaporte de Alfonso"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1)
+        app.open(URL(string: "alfonsobries://wallet/4")!)
+        shot("wallet-link", wait: 3)
+    }
+
+    func testWalletCards() {
+        openApp("Wallet")
+        for kind in ["Visa", "Licencia", "Pasaporte", "INE"] {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(kind),")).firstMatch.tap()
+            shot("card-\(kind)", wait: 2)
+            app.navigationBars.buttons.firstMatch.tap()
+            Thread.sleep(forTimeInterval: 1)
+        }
+    }
+
     func testTranslator() {
         openApp("Traductor")
         shot("translator", wait: 1.5)

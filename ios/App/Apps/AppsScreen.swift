@@ -18,9 +18,11 @@ struct AppsScreen: View {
     @State private var boxes: BoxStore
     @State private var expenses: ExpenseStore
     @State private var savings: SavingsStore
+    @State private var wallet: WalletStore
     @State private var vpn = VPNStore()
     @State private var unlocks: UnlockInbox
     @State private var source = "icon"
+    @State private var search = ""
     @Namespace private var namespace
 
     init(api: API, realtime: Realtime, person: Person) {
@@ -32,6 +34,7 @@ struct AppsScreen: View {
         _boxes = State(initialValue: BoxStore(api: api, cache: cache))
         _expenses = State(initialValue: ExpenseStore(api: api, realtime: realtime, cache: cache, me: person.member ?? .alfonso))
         _savings = State(initialValue: SavingsStore(api: api, realtime: realtime, cache: cache, me: person.member ?? .alfonso))
+        _wallet = State(initialValue: WalletStore(api: api, realtime: realtime, cache: cache, me: person.member))
         _unlocks = State(initialValue: UnlockInbox(api: api))
     }
 
@@ -45,7 +48,10 @@ struct AppsScreen: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .safeAreaInset(edge: .bottom) { dots }
+            .overlay { if !search.trimmed.isEmpty { results } }
             .background { Wallpaper().ignoresSafeArea() }
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Buscar apps y documentos")
+            .onSubmit(of: .search) { openFirst() }
             .navigationTitle(page == .summary ? "Resumen" : "Apps")
             .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar {
@@ -64,6 +70,7 @@ struct AppsScreen: View {
         .sensoryFeedback(.selection, trigger: page)
         .problem("No se pudo cambiar", $climate.problem)
         .task { await refresh() }
+        .task(id: person.member) { AlfonsoShortcuts.updateAppShortcutParameters() }
         .onChange(of: phase) { _, phase in if phase == .active { Task { await refresh() } } }
     }
 
@@ -75,6 +82,7 @@ struct AppsScreen: View {
             if apps.contains(.vpn) { widget(.vpn) { VPNSummary(store: vpn) } }
             widget(.expenses) { ExpensesWidget(store: expenses) }
             widget(.savings) { SavingsWidget(store: savings) }
+            if !wallet.expiring.isEmpty { widget(.wallet) { WalletWidget(store: wallet) } }
         }
         .padding(.horizontal, 20).padding(.vertical, 8)
     }
@@ -110,9 +118,52 @@ struct AppsScreen: View {
         .animation(.snappy, value: page)
     }
 
-    /// The VPN goes through Alfonso's Mac, which only pairs with his phone, and
-    /// the gym is his routine.
-    private var apps: [MiniApp] { MiniApp.allCases.filter { ![.vpn, .gym].contains($0) || person.member == .alfonso } }
+    private var apps: [MiniApp] { MiniApp.available(to: person.member) }
+
+    private var foundApps: [MiniApp] { MiniApp.matching(search.trimmed, in: apps) }
+    private var foundDocuments: [WalletDocument] { (wallet.documents ?? []).filter { document in search.split(separator: " ").allSatisfy { document.title.localizedStandardContains($0) } } }
+
+    private var results: some View {
+        List {
+            ForEach(foundApps) { app in
+                Button { open(app, from: "search") } label: {
+                    HStack(spacing: 14) {
+                        AppIcon(app: app, size: 40).matchedTransitionSource(id: "search-\(app.id)", in: namespace) { $0.clipShape(.rect(cornerRadius: 10, style: .continuous)) }
+                        Text(app.name).font(.body.weight(.medium))
+                    }
+                }
+            }
+            if !foundDocuments.isEmpty {
+                Section("Documentos") {
+                    ForEach(foundDocuments) { document in
+                        HStack(spacing: 14) {
+                            Button { open(document) } label: {
+                                HStack(spacing: 14) {
+                                    Image(systemName: document.kind.symbol).foregroundStyle(.white).frame(width: 40, height: 40).background(document.kind.colors[0].gradient, in: .rect(cornerRadius: 10, style: .continuous))
+                                    Text(document.title)
+                                    Spacer(minLength: 0)
+                                }
+                                .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            if let value = document[document.mainField] { WalletCopyButton(label: "\(document.mainField.label.lowercasedFirst), \(document.title)", text: value, tint: .secondary) }
+                        }
+                    }
+                }
+            }
+        }
+        .tint(.primary)
+        .overlay { if foundApps.isEmpty, foundDocuments.isEmpty { ContentUnavailableView.search(text: search.trimmed) } }
+    }
+
+    private func openFirst() {
+        if let app = foundApps.first { open(app, from: "search") } else if let document = foundDocuments.first { open(document) }
+    }
+
+    private func open(_ document: WalletDocument) {
+        router.walletDocumentID = document.id
+        open(.wallet, from: "icon")
+    }
 
     private func refresh() async {
         async let one: Void = climate.refresh()
@@ -121,7 +172,8 @@ struct AppsScreen: View {
         async let four: Void = unlocks.refresh()
         async let five: Void = plugs.refresh()
         async let six: Void = savings.refresh()
-        _ = await (one, two, three, four, five, six)
+        async let seven: Void = wallet.refresh()
+        _ = await (one, two, three, four, five, six, seven)
     }
 
     private func open(_ app: MiniApp, from source: String) {
@@ -159,6 +211,7 @@ struct AppsScreen: View {
         case .boxes: BoxesScreen(store: boxes)
         case .expenses: ExpensesScreen(store: expenses)
         case .savings: SavingsScreen(store: savings)
+        case .wallet: WalletScreen(store: wallet)
         case .printing: PrintScreen()
         case .translator: TranslatorScreen(api: api, cacheName: "apps-\(person.id)")
         case .vpn: VPNScreen(store: vpn)
