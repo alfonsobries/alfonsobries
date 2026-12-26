@@ -119,7 +119,7 @@ class NativeAppSeeder extends Seeder
 
         $documents = [
             ['passport', 'alfonso', ['number' => 'X00000001', 'expires_on' => now()->addYears(6)->toDateString(), 'issued_on' => now()->subYears(4)->toDateString(), 'name' => 'Nombre De Ejemplo', 'birth_date' => '1980-01-01', 'nationality' => 'Mexicana', 'authority' => 'Guadalajara']],
-            ['visa', 'alfonso', ['number' => 'Z0000001', 'expires_on' => now()->addMonths(10)->toDateString(), 'control_number' => '20200000000001', 'class' => 'B1/B2', 'name' => 'Nombre De Ejemplo']],
+            ['visa', 'alfonso', ['number' => 'Z0000001', 'expires_on' => now()->addMonths(10)->toDateString(), 'issued_on' => now()->subMonths(110)->toDateString(), 'issuing_post' => 'Guadalajara', 'control_number' => '20200000000001', 'passport_number' => 'X00000001', 'entries' => 'M', 'class' => 'B1/B2', 'name' => 'Nombre De Ejemplo']],
             ['ine', 'alfonso', ['elector_key' => 'EJEMPL80010114H100', 'expires_on' => now()->addYears(3)->endOfYear()->toDateString(), 'cic' => '000000001', 'section' => '0001']],
             ['license', 'alfonso', ['number' => 'L0000001', 'expires_on' => now()->addDays(20)->toDateString(), 'class' => 'Automovilista']],
             ['passport', 'saida', ['number' => 'X00000002', 'expires_on' => now()->addMonths(5)->toDateString()]],

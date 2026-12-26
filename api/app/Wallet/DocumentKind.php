@@ -20,9 +20,22 @@ enum DocumentKind: string
     {
         return match ($this) {
             self::Passport => ['number', 'expires_on', 'issued_on', 'name', 'birth_date', 'birth_place', 'nationality', 'curp', 'authority'],
-            self::Visa => ['number', 'expires_on', 'issued_on', 'control_number', 'class', 'name', 'birth_date', 'issuing_post'],
+            self::Visa => ['number', 'expires_on', 'issued_on', 'issuing_post', 'class', 'entries', 'control_number', 'passport_number', 'name', 'birth_date', 'nationality', 'annotation'],
             self::VoterCard => ['elector_key', 'expires_on', 'curp', 'cic', 'ocr', 'section', 'name', 'birth_date', 'address'],
             self::License => ['number', 'expires_on', 'issued_on', 'class', 'name', 'birth_date', 'authority'],
+        };
+    }
+
+    /**
+     * Passports and visas take months to renew, so they are worth every reminder. A voter card
+     * only needs the last ones, and a license none.
+     */
+    public function reminds(ExpiryStage $stage): bool
+    {
+        return match ($this) {
+            self::Passport, self::Visa => true,
+            self::VoterCard => $stage->isUrgent(),
+            self::License => false,
         };
     }
 

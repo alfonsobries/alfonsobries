@@ -81,7 +81,7 @@ struct WalletScreen: View {
         ForEach(document.kind.fields.filter { document[$0] != nil }) { field in
             let value = document[field]!
             let text = field.isDate ? WalletDate.dayFirst.text(Day(value)) : value
-            Button { WalletClipboard.copy(text) } label: { Text("Copiar \(field.label.lowercasedFirst)"); Text(text) }
+            Button { WalletClipboard.copy(text) } label: { Text("Copiar \(field.label(on: document.kind).lowercasedFirst)"); Text(text) }
         }
         let urls = document.files.compactMap { store.url(of: $0, in: document) }
         if !urls.isEmpty { ShareLink(items: urls) { Label("Enviar escaneo", systemImage: "square.and.arrow.up") } }
@@ -189,7 +189,7 @@ struct WalletCard: View {
         }
         .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
         .overlay(alignment: .trailing) {
-            if let value { WalletCopyButton(label: "\(document.mainField.label.lowercasedFirst), \(document.title)", text: value, tint: .white).background(.white.opacity(0.18), in: .circle) }
+            if let value { WalletCopyButton(label: "\(document.mainField.label(on: document.kind).lowercasedFirst), \(document.title)", text: value, tint: .white).background(.white.opacity(0.18), in: .circle) }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 16).padding(.vertical, typeSize.isAccessibilitySize ? 12 : 0)

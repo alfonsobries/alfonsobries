@@ -139,7 +139,7 @@ struct WalletDocumentScreen: View {
         let fields = document.kind.fields.filter { document[$0] != nil || ($0 == .birthDate && birthDate != nil) }
         VStack(alignment: .leading, spacing: 0) {
             ForEach(fields) { field in
-                WalletRow(label: field.label, value: document[field] ?? birthDate ?? "", isDate: field.isDate, isCode: field.isCode)
+                WalletRow(label: field.label(on: document.kind), value: document[field] ?? birthDate ?? "", isDate: field.isDate, isCode: field.isCode)
                 if field != fields.last || !document.extras.isEmpty { Divider() }
             }
             ForEach(Array(document.extras.enumerated()), id: \.offset) { index, extra in

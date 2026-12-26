@@ -100,7 +100,8 @@ nonisolated enum WalletReader {
                 guard let zone = machineZone(strip, today: today) else { continue }
                 found[.birthDate] = zone.birth
                 found[.expiresOn] = zone.expiry
-                // On a visa this is often the passport's number.
+                if zone.country == "MEX", kind.fields.contains(.nationality) { found[.nationality] = "Mexicana" }
+                // On a visa this can be the passport's number or its own.
                 if kind == .passport { found[.number] = zone.number }
             }
             if let name = strips.lazy.compactMap({ holderName($0, letter: kind == .passport ? "P" : "V") }).first { found[.name] = name }
@@ -117,6 +118,12 @@ nonisolated enum WalletReader {
             found[.controlNumber] = first(#"\b(?:19|20)\d{12}\b"#, in: text)
             let numbers = Set(strips.filter { $0.wholeMatch(of: /[A-Z]\d{7}|\d{8}/) != nil })
             if numbers.count == 1 { found[.number] = numbers.first }
+            let passports = Set(strips.filter { $0.wholeMatch(of: /[A-Z]\d{8}/) != nil })
+            if passports.count == 1 { found[.passportNumber] = passports.first }
+            if text.range(of: #"\bB-?1\s?/\s?B-?2\b"#, options: .regularExpression) != nil { found[.kind] = "B1/B2" }
+            let posts = Set(lines.compactMap { posts[$0.trimmed] })
+            if posts.count == 1 { found[.issuingPost] = posts.first }
+            found.merge(visaDates(in: text)) { $1 }
         case .ine:
             found[.electorKey] = first(#"\b[A-Z]{6}\d{8}[HMX]\d{3}\b"#, in: text)
             found[.section] = capture(#"SECCION\s*(\d{4})\b"#, in: text)
@@ -132,9 +139,25 @@ nonisolated enum WalletReader {
         return found
     }
 
+    /// The consulates in Mexico, as a visa names them.
+    private static let posts = [
+        "MEXICO CITY": "Ciudad de México", "MEXICO": "Ciudad de México", "GUADALAJARA": "Guadalajara", "MONTERREY": "Monterrey", "TIJUANA": "Tijuana",
+        "CIUDAD JUAREZ": "Ciudad Juárez", "HERMOSILLO": "Hermosillo", "MATAMOROS": "Matamoros", "MERIDA": "Mérida", "NOGALES": "Nogales", "NUEVO LAREDO": "Nuevo Laredo",
+    ]
+
+    /// A visa prints three dates, like 05APR2031, and they only fit in one order.
+    private static func visaDates(in text: String) -> [WalletField: String] {
+        let months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+        let dates = Set(text.matches(of: /\b(\d{2})\s?([A-Z]{3})\s?(\d{4})\b/).compactMap { match -> String? in
+            guard let month = months.firstIndex(of: String(match.2)) else { return nil }
+            return valid(String(match.3), String(format: "%02d", month + 1), String(match.1))
+        }).sorted()
+        return dates.count == 3 ? [.birthDate: dates[0], .issuedOn: dates[1], .expiresOn: dates[2]] : [:]
+    }
+
     /// The second line at the foot of a passport or a visa. Every part has to
     /// match its check digit.
-    static func machineZone(_ line: String, today: Day) -> (number: String, birth: String, expiry: String)? {
+    static func machineZone(_ line: String, today: Day) -> (number: String, country: String, birth: String, expiry: String)? {
         let characters = Array(line)
         guard (42 ... 46).contains(characters.count) else { return nil }
         func part(_ range: Range<Int>) -> String { String(characters[range]) }
@@ -144,7 +167,7 @@ nonisolated enum WalletReader {
               let year = Int(birth.prefix(2)), let current = Int(today.text.dropFirst(2).prefix(2)),
               let birthDay = day(year > current ? "19" : "20", birth), let expiryDay = day("20", expiry)
         else { return nil }
-        return (number.replacingOccurrences(of: "<", with: ""), birthDay, expiryDay)
+        return (number.replacingOccurrences(of: "<", with: ""), part(10 ..< 13), birthDay, expiryDay)
     }
 
     static func check(_ text: String) -> String {

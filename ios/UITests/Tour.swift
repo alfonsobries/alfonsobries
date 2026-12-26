@@ -457,6 +457,21 @@ final class Tour: XCTestCase {
         shot("wallet-link", wait: 3)
     }
 
+    func testWalletVisa() {
+        openApp("Wallet")
+        shot("visa-list", wait: 2)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Visa,'")).firstMatch.tap()
+        shot("visa", wait: 2)
+        app.swipeUp()
+        shot("visa-details", wait: 1)
+        app.navigationBars.buttons.firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Visa,'")).element(boundBy: 1).tap()
+        tap("Más")
+        tap("Editar datos")
+        shot("visa-editor", wait: 1.5)
+    }
+
     func testWalletCards() {
         openApp("Wallet")
         for kind in ["Visa", "Licencia", "Pasaporte", "INE"] {
