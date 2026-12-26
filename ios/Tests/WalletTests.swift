@@ -156,4 +156,19 @@ import Testing
         #expect(WalletReader.read(["EEEE800101HJCXXX09"], as: .birth)[.birthDate] == "1980-01-01")
         #expect(WalletReader.read(["EEEE800101HJCXXX09"], as: .marriage).isEmpty)
     }
+
+    @Test func findsTheScansStoredOnThePhone() throws {
+        let documents = try documents()
+        let cache = DiskCache(name: "test-\(UUID().uuidString)")
+        cache.write(documents, "wallet")
+        let place = cache.folder("wallet").appending(path: "7", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        try Data("scan".utf8).write(to: place.appending(path: "Pasaporte de Andrés.pdf"))
+
+        let api = API(baseURL: URL(string: "http://localhost")!, token: "")
+        let store = WalletStore(api: api, realtime: Realtime(api: api), cache: cache, me: .alfonso)
+
+        #expect(store.url(of: documents[0].files[0], in: documents[0]).flatMap { try? Data(contentsOf: $0) } == Data("scan".utf8))
+        #expect(store.missingScans == 1)
+    }
 }

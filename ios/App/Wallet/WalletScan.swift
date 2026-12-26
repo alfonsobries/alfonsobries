@@ -139,8 +139,8 @@ nonisolated enum WalletReader {
         case .curp:
             // The letter below the certificate is addressed to its holder.
             if let end = lines.firstIndex(where: { $0.trimmed == "PRESENTE" }), end > 0, lines[end - 1].allSatisfy({ $0.isLetter || $0 == " " }) { found[.name] = lines[end - 1].trimmed }
-            let states = Set(lines.compactMap { states[$0.trimmed] })
-            if states.count == 1 { found[.registeredIn] = states.first }
+            let registries = Set(lines.compactMap { states[$0.trimmed] })
+            if registries.count == 1 { found[.registeredIn] = registries.first }
         case .birth, .marriage: found[.electronicID] = first(#"\b\d{20}\b"#, in: text)
         case .license:
             found[.expiresOn] = labelled(#"VENC|VIGENCIA|VALIDA|EXPIRA"#, in: lines)

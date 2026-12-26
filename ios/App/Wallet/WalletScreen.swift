@@ -63,10 +63,19 @@ struct WalletScreen: View {
                         }
                     }
                 }
+                offline
             }
             .padding(.horizontal, 16).padding(.bottom, 28)
         }
         .refreshable { await store.refresh() }
+    }
+
+    private var offline: some View {
+        let missing = store.missingScans
+        return Label {
+            Text(missing == 0 ? "Guardado en este iPhone. Se abre sin conexión." : missing == 1 ? "Falta guardar un escaneo en este iPhone." : "Faltan \(missing) escaneos por guardar en este iPhone.")
+        } icon: { Image(systemName: missing == 0 ? "checkmark.circle" : "arrow.down.circle") }
+            .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
     }
 
     @ViewBuilder private func heading(_ holder: WalletDocument.Holder) -> some View {

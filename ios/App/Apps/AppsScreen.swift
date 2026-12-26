@@ -18,23 +18,22 @@ struct AppsScreen: View {
     @State private var boxes: BoxStore
     @State private var expenses: ExpenseStore
     @State private var savings: SavingsStore
-    @State private var wallet: WalletStore
+    private let wallet: WalletStore
     @State private var vpn = VPNStore()
     @State private var unlocks: UnlockInbox
     @State private var source = "icon"
     @State private var search = ""
     @Namespace private var namespace
 
-    init(api: API, realtime: Realtime, person: Person) {
+    init(api: API, realtime: Realtime, person: Person, cache: DiskCache, wallet: WalletStore) {
         self.api = api
         self.person = person
-        let cache = DiskCache(name: "apps-\(person.id)")
         _climate = State(initialValue: ClimateStore(api: api, cache: cache))
         _plugs = State(initialValue: PlugStore(api: api, cache: cache))
         _boxes = State(initialValue: BoxStore(api: api, cache: cache))
         _expenses = State(initialValue: ExpenseStore(api: api, realtime: realtime, cache: cache, me: person.member ?? .alfonso))
         _savings = State(initialValue: SavingsStore(api: api, realtime: realtime, cache: cache, me: person.member ?? .alfonso))
-        _wallet = State(initialValue: WalletStore(api: api, realtime: realtime, cache: cache, me: person.member))
+        self.wallet = wallet
         _unlocks = State(initialValue: UnlockInbox(api: api))
     }
 
@@ -43,7 +42,11 @@ struct AppsScreen: View {
 
         NavigationStack {
             TabView(selection: $page) {
-                ScrollView { summary }.refreshable { await refresh() }.tag(Page.summary)
+                ScrollView { summary }.refreshable {
+                    async let documents: Void = wallet.refresh()
+                    await refresh()
+                    await documents
+                }.tag(Page.summary)
                 ScrollView { icons }.scrollBounceBehavior(.basedOnSize).tag(Page.apps)
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
@@ -172,8 +175,7 @@ struct AppsScreen: View {
         async let four: Void = unlocks.refresh()
         async let five: Void = plugs.refresh()
         async let six: Void = savings.refresh()
-        async let seven: Void = wallet.refresh()
-        _ = await (one, two, three, four, five, six, seven)
+        _ = await (one, two, three, four, five, six)
     }
 
     private func open(_ app: MiniApp, from source: String) {

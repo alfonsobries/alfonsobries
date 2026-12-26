@@ -316,6 +316,9 @@ final class WalletStore {
         (documents ?? []).filter { ($0.expiry?.level() ?? .fine) != .fine }.sorted { $0.expiry!.day < $1.expiry!.day }
     }
 
+    /// Scans that would not open without a connection.
+    var missingScans: Int { (documents ?? []).flatMap(\.files).count { !stored.contains($0.id) } }
+
     func missing(for holder: WalletDocument.Holder) -> [WalletDocument.Kind] {
         let there = documents(of: holder).map(\.kind)
         return holder.kinds.filter { !there.contains($0) }
@@ -390,7 +393,7 @@ final class WalletStore {
     private func findStored() {
         var found: Set<Int> = []
         for document in documents ?? [] {
-            for file in document.files where FileManager.default.fileExists(atPath: place(of: file, in: document).path()) { found.insert(file.id) }
+            for file in document.files where FileManager.default.fileExists(atPath: place(of: file, in: document).path(percentEncoded: false)) { found.insert(file.id) }
         }
         stored = found
     }
@@ -399,7 +402,7 @@ final class WalletStore {
     private func syncScans() {
         let documents = documents ?? []
         let current = Set(documents.flatMap(\.files).map { String($0.id) })
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path())) ?? [] where !current.contains(name) {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? [] where !current.contains(name) {
             try? FileManager.default.removeItem(at: folder.appending(path: name))
         }
         findStored()
