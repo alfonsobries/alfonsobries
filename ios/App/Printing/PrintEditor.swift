@@ -28,6 +28,7 @@ struct PrintEditor: View {
         }
         .animation(.smooth, value: session.phase == .editing)
         .onChange(of: finder.status.paper, initial: true) { _, paper in session.loadedPaper = paper }
+        .onChange(of: finder.kind, initial: true) { _, kind in session.kind = kind }
         .onChange(of: session.pages) { _, pages in if !pages.contains(session.selection + 1) { session.selection = pages.lowerBound - 1 } }
         .sheet(isPresented: $isCropping) { CropView(session: session, index: session.selection) }
         .sheet(isPresented: $isShowingOptions) { PrintOptions(session: session).presentationDetents([.medium, .large]) }
@@ -41,6 +42,7 @@ struct PrintEditor: View {
         ScrollView {
             VStack(spacing: 18) {
                 SheetPager(session: session).frame(height: sheetHeight.clamped(to: 300 ... 380))
+                PrinterPicker(finder: finder).padding(.horizontal, 20)
                 if session.canShareSheet { arrangement }
                 tools
                 sizes
@@ -314,6 +316,17 @@ private struct PrintBar: View {
     }
 }
 
+struct PrinterPicker: View {
+    @Bindable var finder: PrinterFinder
+
+    var body: some View {
+        Picker("Impresora", selection: $finder.kind) { ForEach(PrinterKind.allCases) { Text($0.name).tag($0) } }
+            .pickerStyle(.segmented)
+            .controlSize(.large)
+            .sensoryFeedback(.selection, trigger: finder.kind)
+    }
+}
+
 /// What the printer needs, in words anyone can act on.
 struct PrinterLine: View {
     let finder: PrinterFinder
@@ -344,11 +357,11 @@ struct PrinterLine: View {
 
     private var message: String {
         switch finder.state {
-        case .searching: "Buscando la impresora"
+        case .searching: "Buscando la \(finder.kind.name)"
         case .noWifi: "Conéctate al wifi de la casa."
         case .denied: "Falta un permiso: abre Ajustes, entra a Apps, luego a Alfonso, y prende Red local."
-        case .missing: "Prende la impresora. En cuanto esté lista, aquí aparece."
-        case .ready: finder.status.need ?? (finder.status.isBusy ? "Está imprimiendo otra cosa. Espera un momento." : "Impresora lista")
+        case .missing: "Prende la \(finder.kind.name). En cuanto esté lista, aquí aparece."
+        case .ready: finder.status.need ?? (finder.status.isBusy ? "Está imprimiendo otra cosa. Espera un momento." : "\(finder.kind.name) lista")
         }
     }
 }
@@ -362,13 +375,13 @@ private struct PrintOptions: View {
             Form {
                 Section {
                     Picker("Calidad", selection: Binding { session.quality } set: { session.chosenQuality = $0 }) {
-                        ForEach(PrintQuality.allCases) { Text($0.name).tag($0) }
+                        ForEach(session.kind.qualities) { Text($0.name).tag($0) }
                     }
                     .pickerStyle(.segmented)
                 } header: {
                     Text("Calidad")
                 } footer: {
-                    Text("Borrador es más rápida y gasta menos tinta. Alta es para fotos que vas a guardar.")
+                    Text(session.kind.qualities.contains(.draft) ? "Borrador es más rápida y gasta menos tinta. Alta es para fotos que vas a guardar." : "Normal gasta menos tinta. Alta es para fotos que vas a guardar.")
                 }
                 Section {
                     Picker("Papel", selection: Binding { session.paper } set: { session.chosenPaper = $0 }) {

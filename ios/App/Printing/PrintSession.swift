@@ -16,6 +16,7 @@ import UniformTypeIdentifiers
     var loadedPaper: Paper? { didSet { if chosenPaper == nil, loadedPaper != oldValue { fitCrops() } } }
     var chosenPaper: Paper? { didSet { fitCrops() } }
     var chosenQuality: PrintQuality?
+    var kind = PrinterKind.canon
     var isColor = true
     var copies = 1
     /// One per sheet, unless somebody wants as many as fit.
@@ -39,7 +40,10 @@ import UniformTypeIdentifiers
 
     var paper: Paper { chosenPaper ?? loadedPaper ?? .letter }
     /// Photo paper is expensive: a draft on it is a waste.
-    var quality: PrintQuality { chosenQuality ?? (paper.isPhoto ? .high : .draft) }
+    var quality: PrintQuality {
+        let quality = chosenQuality ?? (paper.isPhoto ? .high : .draft)
+        return kind.qualities.contains(quality) ? quality : kind.qualities[0]
+    }
     /// The photo takes a fixed shape, and what doesn't fit is cut off.
     var isFramed: Bool { paper.isPhoto || size != .sheet }
     var isDocument: Bool { !items.contains(where: \.isPhoto) }
@@ -97,6 +101,11 @@ import UniformTypeIdentifiers
         work = Task {
             defer { work = nil }
             do {
+                if printer.kind == .epson {
+                    try await printOnEpson(printer)
+                    phase = .done
+                    return
+                }
                 let files = try await PrintJob(self, printer: printer).write()
                 defer { for file in files { try? FileManager.default.removeItem(at: file) } }
                 phase = .sending(0)
@@ -122,6 +131,40 @@ import UniformTypeIdentifiers
                 phase = .failed((error as? LocalizedError)?.errorDescription ?? "No se pudo imprimir.")
             }
         }
+    }
+
+    /// It keeps no list of jobs: a print is over when it goes back to rest
+    /// with more sheets on its count than before.
+    private func printOnEpson(_ printer: Printer) async throws {
+        let epson = EpsonPrinter(host: printer.host, port: printer.port), print = PrintJob(self, printer: printer)
+        let pages = try await print.writeForEpson()
+        defer { for page in pages { try? FileManager.default.removeItem(at: page) } }
+        let before = await epson.sheets()
+        phase = .sending(0)
+        job = (printer, 0)
+        defer { job = nil }
+        try await epson.send(print.parts(pages)) { value in
+            Task { @MainActor [weak self] in if case .sending = self?.phase { self?.phase = .sending(value) } }
+        }
+        phase = .printing
+
+        var misses = 0, rests = 0
+        while rests < 4 {
+            try await Task.sleep(for: .seconds(2))
+            do {
+                let status = try await printer.status()
+                misses = 0
+                rests = status.isBusy || status.need != nil ? 0 : rests + 1
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                misses += 1
+                if misses == 4 { throw PrintFailure.unreachable }
+            }
+            if rests > 0, let before, let now = await epson.sheets(), now > before { return }
+        }
+        // It drops what it doesn't understand without a word.
+        if before != nil { throw PrintFailure.refused }
     }
 
     /// Photos go one sheet at a time, and the printer only holds a few.
@@ -276,8 +319,31 @@ nonisolated struct PrintJob: Sendable {
         return try PrintFiles.keep(request(.photo).data + (data as Data), "print")
     }
 
-    private func paint(_ sheet: PrintLayout.Sheet, _ context: CGContext) throws {
-        // Loaded for this sheet and let go with it.
+    /// One file per sheet.
+    @concurrent func writeForEpson() async throws -> [URL] {
+        let raster = EpsonRaster(paper: paper, quality: quality, isColor: isColor)
+        return try layout.sheets.map { sheet in
+            let url = PrintFiles.new("epson")
+            try Data().write(to: url)
+            let file = try FileHandle(forWritingTo: url)
+            defer { try? file.close() }
+            let painters = painters(sheet)
+            try raster.write(to: file) { paint(sheet, $0, painters) }
+            return url
+        }
+    }
+
+    /// The whole job in order, with the copies.
+    func parts(_ pages: [URL]) -> [EpsonPrinter.Part] {
+        let all = (0 ..< copies).flatMap { _ in pages }
+        let start = EpsonRaster(paper: paper, quality: quality, isColor: isColor).start
+        return [.data(start)] + all.enumerated().flatMap { index, page in [.file(page), .data(EpsonRaster.endPage(isLast: index == all.count - 1))] } + [.data(EpsonRaster.end)]
+    }
+
+    private func paint(_ sheet: PrintLayout.Sheet, _ context: CGContext) throws { paint(sheet, context, painters(sheet)) }
+
+    /// Loaded for this sheet and let go with it.
+    private func painters(_ sheet: PrintLayout.Sheet) -> [Int: PrintItem.Painter] {
         let included = Set(sheet.placements.map(\.item))
         var painters: [Int: PrintItem.Painter] = [:]
         for item in included {
@@ -285,6 +351,10 @@ nonisolated struct PrintJob: Sendable {
             let crop = adjustments[item].crop.map { min($0.width, $0.height) } ?? 0.7
             painters[item] = items[item].painter(side: frame / 72 * Self.photoDPI / crop, share: included.count)
         }
+        return painters
+    }
+
+    private func paint(_ sheet: PrintLayout.Sheet, _ context: CGContext, _ painters: [Int: PrintItem.Painter]) {
         SheetPainter.standUp(sheet, context)
         SheetPainter.paint(sheet, context, isFramed: isFramed) { (painters[$0]!, items[$0].size.ratio, adjustments[$0]) }
     }

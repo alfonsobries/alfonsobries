@@ -8,6 +8,7 @@ enum MiniApp: String, CaseIterable, Identifiable {
     case savings = "ahorro"
     case wallet = "wallet"
     case printing = "imprimir"
+    case scanning = "escanear"
     case translator = "traductor"
     case vpn = "vpn"
     case blocking = "bloqueo"
@@ -24,6 +25,7 @@ enum MiniApp: String, CaseIterable, Identifiable {
         case .savings: "Ahorro"
         case .wallet: "Wallet"
         case .printing: "Imprimir"
+        case .scanning: "Escanear"
         case .translator: "Traductor"
         case .vpn: "VPN"
         case .blocking: "Bloqueo"
@@ -40,6 +42,7 @@ enum MiniApp: String, CaseIterable, Identifiable {
         case .savings: .iconAhorro
         case .wallet: .iconWallet
         case .printing: .iconImprimir
+        case .scanning: .iconEscanear
         case .translator: .iconTraductor
         case .vpn: .iconVPN
         case .blocking: .iconBloqueo
@@ -56,6 +59,7 @@ enum MiniApp: String, CaseIterable, Identifiable {
         case .savings: SavingsColor.tint
         case .wallet: .indigo
         case .printing: .indigo
+        case .scanning: .teal
         case .translator: .indigo
         case .vpn: .teal
         case .blocking: .indigo
@@ -74,7 +78,8 @@ extension MiniApp {
         case .expenses: ["dinero", "compras", "tarjeta", "presupuesto"]
         case .savings: ["dinero", "meta", "departamento"]
         case .wallet: ["cartera", "documentos", "pasaporte", "visa", "INE", "licencia", "identificación"]
-        case .printing: ["impresora", "fotos", "fotocopiar", "escanear"]
+        case .printing: ["impresora", "fotos", "fotocopiar", "Canon", "Epson"]
+        case .scanning: ["escáner", "digitalizar", "documentos", "PDF", "copias", "Epson"]
         case .translator: ["traducir", "inglés", "idioma"]
         case .vpn: ["país", "internet", "red"]
         case .blocking: ["bloquear", "redes", "tiempo", "foco"]

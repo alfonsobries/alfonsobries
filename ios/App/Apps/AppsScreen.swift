@@ -20,6 +20,7 @@ struct AppsScreen: View {
     @State private var savings: SavingsStore
     private let wallet: WalletStore
     @State private var vpn = VPNStore()
+    @State private var scans = ScanStore()
     @State private var unlocks: UnlockInbox
     @State private var source = "icon"
     @State private var search = ""
@@ -215,6 +216,7 @@ struct AppsScreen: View {
         case .savings: SavingsScreen(store: savings)
         case .wallet: WalletScreen(store: wallet)
         case .printing: PrintScreen()
+        case .scanning: ScanScreen(store: scans)
         case .translator: TranslatorScreen(api: api, cacheName: "apps-\(person.id)")
         case .vpn: VPNScreen(store: vpn)
         case .blocking: BlockingScreen()

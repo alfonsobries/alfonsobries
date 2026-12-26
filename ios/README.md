@@ -48,7 +48,19 @@ and `SheetPainter` draws both the preview and the print. Photos go as JPEG, one 
 is slow; documents go through `AppleRaster`, which keeps text sharp and writes in bands, because the share sheet has
 little memory.
 
-A simulator doesn't ask for the local network permission. In debug builds `PRINTER` stands in for a printer
+There are two printers (`PrinterKind`) and everything starts on the first. The Epson has no AirPrint: `EpsonRaster` writes
+the pages in its own language (ESC/P-R) and `EpsonPrinter` sends them to port 9100 and asks how it is doing over SNMP. It
+keeps no list of jobs and drops what it doesn't understand without an error, so a print counts as done when its count of
+printed sheets goes up.
+
+## Scanning
+
+`EpsonScanner` reads the glass of the same Epson over the wifi (ESC/I-2, port 1865). It answers with a JPEG that arrives
+from top to bottom, and `ScanPreview` draws what there is so far. The scanner stays locked to whoever is using it, so every
+way out ends with `FIN` and the unlock. `ScannedPage` finds the sheet and straightens it, which a simulator can't do.
+Scans live in the temporary folder until the app starts again.
+
+A simulator reaches the real printers of the house, and doesn't ask for the local network permission. In debug builds `PRINTER` stands in for a printer
 (`ready`, `paper`, `missing`, `wifi`, `denied`) and `PRINT_FILES` opens files, split by `|`.
 
 ## Presence
