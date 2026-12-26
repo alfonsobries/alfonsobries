@@ -71,9 +71,9 @@ it('updates the waiting request when the time asked for changes', function () {
 });
 
 it('frees the app for the minutes given and wakes the asking phone', function () {
+    $this->travelTo(now()->setTime(15, 0));
     $unlock = UnlockRequest::factory()->for($this->alfonso, 'requester')->for($this->saida, 'approver')->create();
 
-    $this->travelTo(now()->setTime(15, 0));
     $this->actingAs($this->saida)
         ->postJson(route('api.unlock-requests.answer', $unlock), ['minutes' => 30])
         ->assertOk()
