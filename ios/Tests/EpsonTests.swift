@@ -137,6 +137,17 @@ import UIKit
         #expect(try await fake.finished().suffix(3) == ["CAN ", "FIN ", "unlock"])
     }
 
+    @Test func saysWhenSomebodyElseIsScanning() async throws {
+        let listener = try NWListener(using: .tcp, on: .any)
+        listener.newConnectionHandler = { $0.start(queue: .global()); $0.cancel() }
+        let states = AsyncStream<NWListener.State> { stream in listener.stateUpdateHandler = { stream.yield($0) } }
+        listener.start(queue: .global())
+        for await state in states { if case .ready = state { break } }
+        defer { listener.cancel() }
+        let port = Int(try #require(listener.port).rawValue)
+        await #expect(throws: ScanFailure.busy) { try await EpsonScanner(host: "127.0.0.1", port: port).scan(ScanSettings()) { _ in } }
+    }
+
     @Test func saysWhenTheScannerIsNotThere() async {
         await #expect(throws: ScanFailure.unreachable) { try await EpsonScanner(host: "127.0.0.1", port: 9).scan(ScanSettings()) { _ in } }
     }

@@ -108,9 +108,15 @@ nonisolated struct EpsonScanner: Sendable {
         let wire: Wire
 
         func lock() async throws {
-            _ = try await packet()
-            try await send(0x2100, Data([1, 0xA0, 4, 0, 0, 1, 0x2C]))
-            guard try await packet().first == 6 else { throw ScanFailure.busy }
+            // While somebody else scans, it hangs up instead of answering.
+            do {
+                _ = try await packet()
+                try await send(0x2100, Data([1, 0xA0, 4, 0, 0, 1, 0x2C]))
+                guard try await packet().first == 6 else { throw ScanFailure.busy }
+            } catch {
+                try Task.checkCancellation()
+                throw ScanFailure.busy
+            }
         }
 
         func unlock() async throws { try await send(0x2101) }
