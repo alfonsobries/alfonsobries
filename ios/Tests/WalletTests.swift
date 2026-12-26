@@ -1,0 +1,100 @@
+import UIKit
+import Testing
+@testable import Alfonso
+
+@MainActor struct WalletTests {
+    private static let answer = #"""
+    [{"id":1,"kind":"passport","holder":"andres","fields":{"number":"X00000001","expires_on":"2028-03-16"},"extras":[{"label":"Folio","value":"12"}],"files":[{"id":7,"mime_type":"application/pdf"},{"id":8,"mime_type":"image/jpeg"}]},
+     {"id":2,"kind":"ine","holder":"saida","fields":{},"extras":[],"files":[]}]
+    """#
+
+    private func documents() throws -> [WalletDocument] { try API.decode([WalletDocument].self, from: Data(Self.answer.utf8)) }
+
+    @Test func keepsTheNamesOfTheFields() throws {
+        let documents = try documents()
+        #expect(documents[0][.expiresOn] == "2028-03-16")
+        #expect(documents[0].fileName(of: documents[0].files[1]) == "Pasaporte de Andrés 2.jpg")
+        #expect(documents[1].isEmpty)
+        let cache = DiskCache(name: "test-\(UUID().uuidString)")
+        cache.write(documents, "wallet")
+        #expect(cache.read([WalletDocument].self, "wallet") == documents)
+    }
+
+    @Test(arguments: [
+        ("2027-03-15", WalletExpiry.Level.fine, "Vence en un año"), ("2027-03-16", .soon, "Vence en un año"), ("2027-09-15", .soon, "Vence en 6 meses"),
+        ("2027-09-16", .near, "Vence en 6 meses"), ("2027-12-16", .urgent, "Vence en 3 meses"), ("2028-03-01", .urgent, "Vence en 15 días"),
+        ("2028-03-15", .urgent, "Vence mañana"), ("2028-03-16", .urgent, "Vence hoy"), ("2028-03-17", .expired, "Venció ayer"), ("2028-03-28", .expired, "Venció hace 12 días"),
+        ("2024-01-01", .fine, "Vence en 4 años"),
+    ])
+    func saysHowLongIsLeft(today: String, level: WalletExpiry.Level, text: String) {
+        let expiry = WalletExpiry(day: Day("2028-03-16"))
+        #expect(expiry.level(from: Day(today)) == level)
+        #expect(expiry.text(from: Day(today)) == text)
+    }
+
+    @Test func writesDatesLikeForms() {
+        #expect(WalletDate.allCases.map { $0.text(Day("2031-04-05")) } == ["05/04/2031", "04/05/2031", "2031-04-05", "05 APR 2031"])
+    }
+
+    // The specimens of the international standard for travel documents.
+    @Test func readsAPassport() {
+        let found = WalletReader.read(["P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<", "L898902C36UTO7408122F1204159ZE184226B<<<<<10"], as: .passport, today: Day("2026-12-25"))
+        #expect(found == [.number: "L898902C3", .birthDate: "1974-08-12", .expiresOn: "2012-04-15", .name: "ANNA MARIA ERIKSSON"])
+    }
+
+    @Test func ignoresAMachineZoneThatDoesNotAddUp() {
+        #expect(WalletReader.machineZone("L898902C46UTO7408122F1204159ZE184226B<<<<<10", today: Day("2026-12-25")) == nil)
+        // An O where only a zero can be.
+        #expect(WalletReader.machineZone("L898902C36UTO74O8122F12O4159ZE184226B<<<<<10", today: Day("2026-12-25"))?.birth == "1974-08-12")
+    }
+
+    @Test func leavesTheVisaNumberToWhatIsPrinted() {
+        let zone = "L898902C36UTO7408122F1204159ZE184226B<<<<<10"
+        let found = WalletReader.read(["Control Number", "20190000000001", "Z0000001", zone], as: .visa, today: Day("2026-12-25"))
+        #expect(found[.number] == "Z0000001")
+        #expect(found[.controlNumber] == "20190000000001")
+        #expect(found[.expiresOn] == "2012-04-15")
+        #expect(WalletReader.read(["Z0000001", "Z0000002"], as: .visa)[.number] == nil)
+    }
+
+    @Test func readsBothSidesOfAnINE() {
+        let found = WalletReader.read(["CLAVE DE ELECTOR EJEMPL80010114H100", "CURP EEEE800101HJCXXX09", "SECCIÓN 0001 VIGENCIA 2021 - 2031", "IDMEX0000000017<<0001000000001"], as: .ine)
+        #expect(found == [.electorKey: "EJEMPL80010114H100", .curp: "EEEE800101HJCXXX09", .birthDate: "1980-01-01", .section: "0001", .expiresOn: "2031-12-31", .cic: "000000001", .ocr: "0001000000001"])
+    }
+
+    @Test func readsTheDatesOfALicense() {
+        let found = WalletReader.read(["Expedición: 02/05/2024", "VENCIMIENTO", "02/05/2028", "31/02/2029"], as: .license)
+        #expect(found == [.issuedOn: "2024-05-02", .expiresOn: "2028-05-02"])
+    }
+
+    @Test func putsWhoeverHoldsThePhoneFirst() {
+        #expect(WalletDocument.Holder.ordered(for: .saida).map(\.rawValue) == ["saida", "alfonso", "regina", "andres"])
+    }
+
+    @Test func opensADocumentFromALink() throws {
+        let router = Router()
+        try router.open(#require(URL(string: "alfonsobries://wallet/12")))
+        #expect(router.app == .wallet)
+        #expect(router.walletDocumentID == 12)
+        router.walletDocumentID = nil
+        try router.open(#require(URL(string: "alfonsobries://wallet")))
+        #expect(router.walletDocumentID == nil)
+    }
+
+    @Test func findsAppsByWhatTheyAreFor() {
+        let apps = MiniApp.available(to: .saida)
+        #expect(!apps.contains(.vpn))
+        #expect(MiniApp.matching("pasa", in: apps) == [.wallet])
+        #expect(MiniApp.matching("frio", in: apps) == [.climate])
+        #expect(MiniApp.matching("ahorro", in: apps).first == .savings)
+    }
+
+    @Test func putsSeveralPagesInOnePDF() async throws {
+        let page = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 200)).image { UIColor.white.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 300, height: 200)) }
+        let scan = try await WalletScan.make(from: [page, page])
+        #expect(scan.type == "application/pdf")
+        #expect(WalletScan.pages(of: scan.data, limit: 9).count == 2)
+        #expect(try await WalletScan.make(from: scan.data).data == scan.data)
+        await #expect(throws: WalletScan.Failure.self) { try await WalletScan.make(from: Data("text".utf8)) }
+    }
+}

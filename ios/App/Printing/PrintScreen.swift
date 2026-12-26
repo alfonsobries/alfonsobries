@@ -1,7 +1,6 @@
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
-import VisionKit
 
 /// Pick what to print. The printer says here whether it is ready.
 struct PrintScreen: View {
@@ -27,7 +26,7 @@ struct PrintScreen: View {
                     PrinterLine(finder: finder)
                     source("Fotos", "Elige una o varias", "photo.on.rectangle.angled", .blue) { isPickingPhotos = true }
                     source("Archivos", "PDF, Word, Excel y más", "folder.fill", .orange) { isPickingFiles = true }
-                    if VNDocumentCameraViewController.isSupported {
+                    if DocumentScanner.isSupported {
                         source("Fotocopiar", "Tómale foto a un papel", "doc.viewfinder.fill", .green) { isScanning = true }
                     }
                     tip
@@ -151,32 +150,4 @@ private struct InkCard: View {
         }
         .card()
     }
-}
-
-private struct DocumentScanner: UIViewControllerRepresentable {
-    let onScan: ([UIImage]) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
-        let parent: DocumentScanner
-        init(_ parent: DocumentScanner) { self.parent = parent }
-
-        func documentCameraViewController(_: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
-            parent.onScan((0 ..< scan.pageCount).map(scan.imageOfPage))
-            parent.dismiss()
-        }
-
-        func documentCameraViewControllerDidCancel(_: VNDocumentCameraViewController) { parent.dismiss() }
-        func documentCameraViewController(_: VNDocumentCameraViewController, didFailWithError _: Error) { parent.dismiss() }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    func makeUIViewController(context: Context) -> VNDocumentCameraViewController {
-        let scanner = VNDocumentCameraViewController()
-        scanner.delegate = context.coordinator
-        return scanner
-    }
-
-    func updateUIViewController(_: VNDocumentCameraViewController, context _: Context) {}
 }

@@ -1,6 +1,6 @@
 # iOS app
 
-A private SwiftUI app for two people: a chat, and small apps for the air conditioners, storage boxes, expenses, savings, printing, translations and the home VPN. The watch app controls the air conditioners.
+A private SwiftUI app for two people: a chat, and small apps for the air conditioners, storage boxes, expenses, savings, family documents, printing, translations and the home VPN. The watch app controls the air conditioners.
 
 ## Run it
 
@@ -23,11 +23,22 @@ Debug builds read `API_URL` and `API_TOKEN` from the environment, so a simulator
 
 - `App/Core`: API client, realtime, cache, session, push and presence
 - `App/Chat`: the assistant. `App/Machine`: the same thread, talking to a Mac through `companion/`
-- `App/Climate`, `App/Plugs`, `App/Boxes`, `App/Expenses`, `App/Savings`, `App/Printing`, `App/Translator`, `App/VPN`: the small apps. VPN goes through `companion/` and only Alfonso sees it
+- `App/Climate`, `App/Plugs`, `App/Boxes`, `App/Expenses`, `App/Savings`, `App/Wallet`, `App/Printing`, `App/Translator`, `App/VPN`: the small apps. VPN goes through `companion/` and only Alfonso sees it
 - `Watch`, `WatchWidget`: the watch app and its complication
 - `Widgets`: home screen widgets and Control Center controls for the VPN and the air conditioners. They read the API token and the Mac pairing from a keychain group the app shares with them
 
 - `PrintShare`: the same print editor in the share sheet of any app
+
+## Wallet
+
+The family's documents, the same for both parents. The iPhone reads a scan on the device (`WalletScan`) and only
+suggests the details: someone checks them before saving. Documents and scans are kept on the phone for when there is no
+connection, encrypted while it is locked, and erased on sign out. What gets copied leaves the clipboard after ten minutes.
+
+A document is drawn as a 3D object (`WalletModel`). Don't put a `contextMenu` on its screen: it keeps the closed screen
+alive, and its scene stops the next one from being drawn. A `Menu` with a primary action doesn't.
+
+The phone's search finds the apps (`OpenAppIntent`) and the names of the documents (`Spotlight`), never what they say.
 
 ## Printing
 

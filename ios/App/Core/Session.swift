@@ -94,6 +94,7 @@ final class Session {
         Machine.shared.unpair()
         UserDefaults.standard.removeObject(forKey: Self.personKey)
         DiskCache.clearAll()
+        Spotlight.clear()
         PresenceMonitor.shared.forget()
         LocationHistory.shared.forget()
         realtime?.stop()
