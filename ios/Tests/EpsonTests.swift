@@ -240,7 +240,11 @@ private nonisolated final class FakeScanner: @unchecked Sendable {
         }
         func number(_ data: Data) -> Int { data.reduce(0) { $0 << 8 | Int($1) } }
         func answer(_ kind: [UInt8], _ data: Data) {
-            connection.send(content: Data("IS".utf8) + Data(kind + [0, 12]) + withUnsafeBytes(of: UInt32(data.count).bigEndian) { Data($0) } + Data([0, 0]) + data, completion: .idempotent)
+            var packet = Data("IS".utf8)
+            packet += kind + [0, 12]
+            packet += withUnsafeBytes(of: UInt32(data.count).bigEndian) { Data($0) }
+            packet += [0, 0] as [UInt8]
+            connection.send(content: packet + data, completion: .idempotent)
         }
         func reply(_ name: String, _ size: Int = 0, _ facts: String = "") { answer([0xA0, 0], Data((name + "x" + String(format: "%07X", size) + facts).padding(toLength: 64, withPad: "#---", startingAt: 0).utf8)) }
 

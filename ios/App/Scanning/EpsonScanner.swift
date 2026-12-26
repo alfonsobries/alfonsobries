@@ -141,7 +141,11 @@ nonisolated struct EpsonScanner: Sendable {
         }
 
         private func send(_ kind: UInt16, _ data: Data = Data()) async throws {
-            try await wire.send(Data("IS".utf8) + Data([UInt8(kind >> 8), UInt8(kind & 0xFF), 0, 12]) + Self.bytes(data.count) + Data([0, 0]) + data)
+            var packet = Data("IS".utf8)
+            packet += [UInt8(kind >> 8), UInt8(kind & 0xFF), 0, 12] as [UInt8]
+            packet += Self.bytes(data.count)
+            packet += [0, 0] as [UInt8]
+            try await wire.send(packet + data)
         }
 
         private func packet() async throws -> Data {
