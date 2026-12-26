@@ -37,7 +37,10 @@ nonisolated struct EpsonRaster {
 
     var start: Data {
         let sheet = sheet
-        var data = Data([0, 0, 0, 0x1B, 1]) + Data("@EJL 1284.4\n@EJL     \n".utf8) + Self.reset + Self.enterRemote
+        var data = Data([0, 0, 0, 0x1B, 1])
+        data += Data("@EJL 1284.4\n@EJL     \n".utf8)
+        data += Self.reset
+        data += Self.enterRemote
         data += Self.remote("JS", [0, 0, 0, 0])
         data += Self.remote("JH", [0, 0, 0, 0, 0, 0] + Array("ESCPRLib".utf8))
         data += Self.remote("HD", [0, 3, 4])
@@ -47,8 +50,14 @@ nonisolated struct EpsonRaster {
         data += Data([0x1B, 0x28, 0x52, 6, 0, 0]) + Data("ESCPR".utf8)
         let media: UInt8 = paper.isPhoto ? 0x0B : 0, level: UInt8 = switch quality { case .draft: 0; case .normal: 1; case .high: 2 }
         data += Self.command("q", "setq", Data([media, level, isColor ? 0 : 1, 0, 0, 0, 0, 0, 0]))
-        let job = Self.long(sheet.paper.width) + Self.long(sheet.paper.height) + Self.short(sheet.area.y) + Self.short(sheet.area.x) + Self.long(sheet.area.width) + Self.long(sheet.area.height)
-        return data + Self.command("j", "setj", job + Data([0, 0]))
+        var job = Self.long(sheet.paper.width)
+        job += Self.long(sheet.paper.height)
+        job += Self.short(sheet.area.y)
+        job += Self.short(sheet.area.x)
+        job += Self.long(sheet.area.width)
+        job += Self.long(sheet.area.height)
+        job += [0, 0] as [UInt8]
+        return data + Self.command("j", "setj", job)
     }
 
     static func endPage(isLast: Bool) -> Data { command("p", "endp", Data([isLast ? 0 : 1])) }
@@ -91,8 +100,18 @@ nonisolated struct EpsonRaster {
 
     /// One row of four-byte pixels, or nothing when it is all white.
     static func row(_ line: UnsafeRawBufferPointer, width: Int, at y: Int) -> Data? {
-        func same(_ a: Int, _ b: Int) -> Bool { line[a * 4] == line[b * 4] && line[a * 4 + 1] == line[b * 4 + 1] && line[a * 4 + 2] == line[b * 4 + 2] }
-        func isWhite(_ x: Int) -> Bool { line[x * 4] == 255 && line[x * 4 + 1] == 255 && line[x * 4 + 2] == 255 }
+        func dot(_ x: Int) -> (UInt8, UInt8, UInt8) {
+            let start = x * 4
+            return (line[start], line[start + 1], line[start + 2])
+        }
+        func same(_ a: Int, _ b: Int) -> Bool { dot(a) == dot(b) }
+        func isWhite(_ x: Int) -> Bool { dot(x) == (255, 255, 255) }
+        func add(_ x: Int, to bytes: inout [UInt8]) {
+            let (red, green, blue) = dot(x)
+            bytes.append(red)
+            bytes.append(green)
+            bytes.append(blue)
+        }
         guard !(0 ..< width).allSatisfy(isWhite) else { return nil }
 
         let plain = width * 3
@@ -104,21 +123,32 @@ nonisolated struct EpsonRaster {
             while run < 129, x + run < width, same(x, x + run) { run += 1 }
             if run > 1 {
                 packed.append(UInt8(257 - run))
-                packed += [line[x * 4], line[x * 4 + 1], line[x * 4 + 2]]
+                add(x, to: &packed)
             } else {
                 while run < 128, x + run < width, x + run + 1 == width || !same(x + run, x + run + 1) { run += 1 }
                 packed.append(UInt8(run - 1))
-                for column in x ..< x + run { packed += [line[column * 4], line[column * 4 + 1], line[column * 4 + 2]] }
+                for column in x ..< x + run { add(column, to: &packed) }
             }
             x += run
         }
         let isPacked = packed.count <= plain
-        let dots = isPacked ? packed : (0 ..< width).flatMap { [line[$0 * 4], line[$0 * 4 + 1], line[$0 * 4 + 2]] }
-        return command("d", "dsnd", short(0) + short(y) + Data([isPacked ? 1 : 0]) + short(dots.count) + Data(dots))
+        if !isPacked {
+            packed.removeAll(keepingCapacity: true)
+            for column in 0 ..< width { add(column, to: &packed) }
+        }
+        var values = short(0)
+        values += short(y)
+        values.append(isPacked ? 1 : 0)
+        values += short(packed.count)
+        values += packed
+        return command("d", "dsnd", values)
     }
 
     private static func command(_ group: Character, _ name: String, _ values: Data = Data()) -> Data {
-        Data([0x1B, group.asciiValue!]) + withUnsafeBytes(of: UInt32(values.count).littleEndian) { Data($0) } + Data(name.utf8) + values
+        var data = Data([0x1B, group.asciiValue!])
+        data += withUnsafeBytes(of: UInt32(values.count).littleEndian) { Data($0) }
+        data += Data(name.utf8)
+        return data + values
     }
 
     private static func remote(_ name: String, _ values: [UInt8]) -> Data { Data(name.utf8) + Data([UInt8(values.count), 0] + values) }
