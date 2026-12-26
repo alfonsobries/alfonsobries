@@ -472,6 +472,42 @@ final class Tour: XCTestCase {
         shot("visa-editor", wait: 1.5)
     }
 
+    func testWalletFamily() {
+        openApp("Wallet")
+        shot("certificates-list", wait: 2)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'CURP,'")).firstMatch.tap()
+        shot("curp", wait: 2)
+        app.navigationBars.buttons.firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1)
+        app.swipeUp()
+        app.swipeUp()
+        shot("family", wait: 1)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Acta de matrimonio,'")).firstMatch.tap()
+        shot("marriage", wait: 2)
+    }
+
+    /// Leaves the documents on the phone without going past the chat. Stop the
+    /// API before running the next one.
+    func testWalletIsStoredOnLaunch() {
+        XCTAssertTrue(app.tabBars.buttons["Apps"].waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 8)
+    }
+
+    func testWalletWithoutConnection() {
+        openApp("Wallet")
+        shot("offline-list", wait: 2)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'CURP,'")).firstMatch.tap()
+        shot("offline-document", wait: 2)
+        app.swipeUp()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ver CURP'")).firstMatch.tap()
+        shot("offline-scan", wait: 3)
+        app.terminate()
+        app.launch()
+        openApp("Wallet")
+        for _ in 0 ..< 5 { app.swipeUp() }
+        shot("offline-foot", wait: 1)
+    }
+
     func testWalletCards() {
         openApp("Wallet")
         for kind in ["Visa", "Licencia", "Pasaporte", "INE"] {

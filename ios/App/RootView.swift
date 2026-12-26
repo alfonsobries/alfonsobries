@@ -9,10 +9,7 @@ struct RootView: View {
         @Bindable var router = router
 
         if let api = session.api, let realtime = session.realtime, let person = session.person {
-            TabView(selection: $router.tab) {
-                Tab("Chat", systemImage: "bubble.left.fill", value: .chat) { ChatScreen(api: api, realtime: realtime, person: person) }
-                Tab("Apps", systemImage: "square.grid.2x2.fill", value: .apps) { AppsScreen(api: api, realtime: realtime, person: person) }
-            }
+            MainTabs(api: api, realtime: realtime, person: person)
             .tabBarMinimizeBehavior(.onScrollDown)
             .id(person.id)
             .sheet(isPresented: $router.isShowingSettings) { SettingsScreen(api: api, person: person) }
@@ -57,4 +54,35 @@ private struct DeviceSheetID: Identifiable {
 
 private struct UnlockSheetID: Identifiable {
     let id: Int
+}
+
+private struct MainTabs: View {
+    let api: API
+    let realtime: Realtime
+    let person: Person
+    private let cache: DiskCache
+    @Environment(Router.self) private var router
+    @Environment(\.scenePhase) private var phase
+    @State private var wallet: WalletStore
+
+    init(api: API, realtime: Realtime, person: Person) {
+        self.api = api
+        self.realtime = realtime
+        self.person = person
+        cache = DiskCache(name: "apps-\(person.id)")
+        _wallet = State(initialValue: WalletStore(api: api, realtime: realtime, cache: cache, me: person.member))
+    }
+
+    var body: some View {
+        @Bindable var router = router
+
+        TabView(selection: $router.tab) {
+            Tab("Chat", systemImage: "bubble.left.fill", value: .chat) { ChatScreen(api: api, realtime: realtime, person: person) }
+            Tab("Apps", systemImage: "square.grid.2x2.fill", value: .apps) { AppsScreen(api: api, realtime: realtime, person: person, cache: cache, wallet: wallet) }
+        }
+        // The documents have to be on the phone before the connection is gone,
+        // whichever tab the app opens on.
+        .task { await wallet.refresh() }
+        .onChange(of: phase) { _, phase in if phase == .active { Task { await wallet.refresh() } } }
+    }
 }
