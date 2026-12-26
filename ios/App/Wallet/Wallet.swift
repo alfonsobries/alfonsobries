@@ -14,11 +14,17 @@ nonisolated enum WalletField: String, CaseIterable, Identifiable, Sendable {
     case birthPlace = "birth_place"
     case nationality, address, authority, entries, annotation
     case issuingPost = "issuing_post"
+    case registeredIn = "registered_in"
+    case registeredOn = "registered_on"
+    case actNumber = "act_number"
+    case electronicID = "electronic_id"
+    case registryOffice = "registry_office"
+    case municipality, book, spouses, regime
 
     var id: String { rawValue }
-    var isDate: Bool { [.expiresOn, .issuedOn, .birthDate].contains(self) }
+    var isDate: Bool { [.expiresOn, .issuedOn, .birthDate, .registeredOn].contains(self) }
     /// Codes: capitals and no autocorrection.
-    var isCode: Bool { [.number, .electorKey, .controlNumber, .passportNumber, .entries, .kind, .curp, .cic, .ocr, .section].contains(self) }
+    var isCode: Bool { [.number, .electorKey, .controlNumber, .passportNumber, .entries, .kind, .curp, .cic, .ocr, .section, .actNumber, .electronicID, .registryOffice, .book].contains(self) }
 
     /// What it is called on that document, where a visa has three numbers.
     func label(on kind: WalletDocument.Kind) -> String { self == .number && kind == .visa ? "Número de visa" : label }
@@ -59,13 +65,22 @@ nonisolated enum WalletField: String, CaseIterable, Identifiable, Sendable {
         case .address: "Domicilio"
         case .authority: "Autoridad que expide"
         case .issuingPost: "Lugar de expedición"
+        case .registeredIn: "Entidad de registro"
+        case .registeredOn: "Fecha de registro"
+        case .actNumber: "Número de acta"
+        case .electronicID: "Identificador electrónico"
+        case .registryOffice: "Oficialía o juzgado"
+        case .municipality: "Municipio o delegación"
+        case .book: "Libro"
+        case .spouses: "Contrayentes"
+        case .regime: "Régimen patrimonial"
         }
     }
 }
 
 nonisolated struct WalletDocument: Codable, Hashable, Identifiable, Sendable {
     enum Kind: String, Codable, CaseIterable, Identifiable, Sendable {
-        case passport, visa, ine, license
+        case passport, visa, ine, curp, birth, license, marriage
         var id: String { rawValue }
 
         var name: String {
@@ -73,6 +88,9 @@ nonisolated struct WalletDocument: Codable, Hashable, Identifiable, Sendable {
             case .passport: "Pasaporte"
             case .visa: "Visa"
             case .ine: "INE"
+            case .curp: "CURP"
+            case .birth: "Acta de nacimiento"
+            case .marriage: "Acta de matrimonio"
             case .license: "Licencia"
             }
         }
@@ -82,6 +100,9 @@ nonisolated struct WalletDocument: Codable, Hashable, Identifiable, Sendable {
             case .passport: [.number, .expiresOn, .issuedOn, .name, .birthDate, .birthPlace, .nationality, .curp, .authority]
             case .visa: [.number, .expiresOn, .issuedOn, .issuingPost, .kind, .entries, .controlNumber, .passportNumber, .name, .birthDate, .nationality, .annotation]
             case .ine: [.electorKey, .expiresOn, .curp, .cic, .ocr, .section, .name, .birthDate, .address]
+            case .curp: [.curp, .name, .birthDate, .registeredIn]
+            case .birth: [.actNumber, .electronicID, .curp, .name, .birthDate, .birthPlace, .registeredOn, .registeredIn, .municipality, .registryOffice, .book]
+            case .marriage: [.actNumber, .electronicID, .spouses, .regime, .registeredOn, .registeredIn, .municipality, .registryOffice, .book]
             case .license: [.number, .expiresOn, .issuedOn, .kind, .name, .birthDate, .authority]
             }
         }
@@ -89,8 +110,18 @@ nonisolated struct WalletDocument: Codable, Hashable, Identifiable, Sendable {
 
     enum Holder: String, Codable, CaseIterable, Identifiable, Sendable {
         case alfonso, saida, regina, andres
+        /// What belongs to all of them.
+        case family
         var id: String { rawValue }
-        var name: String { self == .andres ? "Andrés" : rawValue.capitalized }
+        var name: String {
+            switch self {
+            case .andres: "Andrés"
+            case .family: "Familia"
+            default: rawValue.capitalized
+            }
+        }
+
+        var kinds: [Kind] { Kind.allCases.filter { ($0 == .marriage) == (self == .family) } }
 
         /// Whoever holds the phone first, then the other parent, then the children.
         static func ordered(for me: Person.Member?) -> [Holder] {
@@ -119,9 +150,16 @@ nonisolated struct WalletDocument: Codable, Hashable, Identifiable, Sendable {
 
     subscript(field: WalletField) -> String? { fields[field.rawValue] }
 
-    var title: String { "\(kind.name) de \(holder.name)" }
+    var title: String { holder == .family ? kind.name : "\(kind.name) de \(holder.name)" }
     /// The one that is asked for the most.
-    var mainField: WalletField { kind == .ine ? .electorKey : .number }
+    var mainField: WalletField {
+        switch kind {
+        case .ine: .electorKey
+        case .curp: .curp
+        case .birth, .marriage: .actNumber
+        default: .number
+        }
+    }
     var isEmpty: Bool { fields.isEmpty && extras.isEmpty && files.isEmpty }
     /// How long it has left, when that matters: a license is only kept to be sent.
     var expiry: WalletExpiry? {
@@ -133,6 +171,25 @@ nonisolated struct WalletDocument: Codable, Hashable, Identifiable, Sendable {
     func fileName(of file: File) -> String {
         let index = files.firstIndex(of: file) ?? 0
         return (index == 0 ? title : "\(title) \(index + 1)") + ".\(file.ending)"
+    }
+}
+
+/// The documents the API answers with, without the kinds this version doesn't know.
+nonisolated struct WalletList: Decodable, Sendable {
+    let documents: [WalletDocument]
+
+    private struct Item: Decodable {
+        private enum CodingKeys: CodingKey { case kind }
+        let document: WalletDocument?
+
+        init(from decoder: Decoder) throws {
+            let kind = try decoder.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .kind)
+            document = WalletDocument.Kind(rawValue: kind) == nil ? nil : try WalletDocument(from: decoder)
+        }
+    }
+
+    init(from decoder: Decoder) throws {
+        documents = try decoder.singleValueContainer().decode([Item].self).compactMap(\.document)
     }
 }
 
@@ -261,7 +318,7 @@ final class WalletStore {
 
     func missing(for holder: WalletDocument.Holder) -> [WalletDocument.Kind] {
         let there = documents(of: holder).map(\.kind)
-        return WalletDocument.Kind.allCases.filter { !there.contains($0) }
+        return holder.kinds.filter { !there.contains($0) }
     }
 
     func refresh() async {
@@ -269,9 +326,9 @@ final class WalletStore {
         if documents == nil { documents = cache.read([WalletDocument].self, "wallet") }
         let writes = writes
         do {
-            let fresh: [WalletDocument] = try await api.get("wallet")
+            let fresh: WalletList = try await api.get("wallet")
             guard writes == self.writes else { return }
-            show(fresh)
+            show(fresh.documents)
         } catch is CancellationError {
         } catch {
             failure = error.localizedDescription
@@ -353,11 +410,11 @@ final class WalletStore {
         }
     }
 
-    private func write(_ change: (API) async throws -> [WalletDocument]) async throws {
+    private func write(_ change: (API) async throws -> WalletList) async throws {
         writes += 1
         let fresh = try await change(api)
         writes += 1
-        show(fresh)
+        show(fresh.documents)
     }
 
     private func show(_ fresh: [WalletDocument]) {

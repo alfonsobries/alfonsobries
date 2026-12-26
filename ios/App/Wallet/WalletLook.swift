@@ -7,6 +7,9 @@ extension WalletDocument.Kind {
         case .passport: [Color(red: 0.07, green: 0.36, blue: 0.27), Color(red: 0.02, green: 0.20, blue: 0.15)]
         case .visa: [Color(red: 0.16, green: 0.38, blue: 0.72), Color(red: 0.08, green: 0.20, blue: 0.47)]
         case .ine: [Color(red: 0.70, green: 0.17, blue: 0.42), Color(red: 0.43, green: 0.08, blue: 0.30)]
+        case .curp: [Color(red: 0.45, green: 0.33, blue: 0.16), Color(red: 0.27, green: 0.19, blue: 0.08)]
+        case .birth: [Color(red: 0.10, green: 0.42, blue: 0.50), Color(red: 0.03, green: 0.24, blue: 0.31)]
+        case .marriage: [Color(red: 0.40, green: 0.26, blue: 0.62), Color(red: 0.23, green: 0.13, blue: 0.41)]
         case .license: [Color(red: 0.72, green: 0.33, blue: 0.10), Color(red: 0.48, green: 0.17, blue: 0.06)]
         }
     }
@@ -16,6 +19,9 @@ extension WalletDocument.Kind {
         case .passport: "globe.americas.fill"
         case .visa: "airplane"
         case .ine: "person.text.rectangle.fill"
+        case .curp: "person.badge.key.fill"
+        case .birth: "figure.and.child.holdinghands"
+        case .marriage: "heart.text.square.fill"
         case .license: "car.fill"
         }
     }

@@ -30,8 +30,8 @@ storage boxes, expenses, savings, family documents, printing, translations and t
   keychain. Chats, expenses, savings and documents update live over Reverb private channels.
 - The details and scans of the family's documents are encrypted before they are stored, and scans only
   travel through the API, never through a link to the storage. `wallet:remind` tells both parents as a
-  passport or a visa gets close to its expiry; a voter card only in its last three months, and a
-  license never.
+  passport or a visa gets close to its expiry; a voter card only in its last three months, and
+  nothing else.
 - Auth: Sign in with Apple. The API exchanges the Apple identity token at
   `POST /api/auth/apple`. Only an API response that rejects the token signs someone out;
   being offline never does. Credential setup: `docs/apple-sign-in.md`.

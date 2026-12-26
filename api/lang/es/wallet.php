@@ -2,12 +2,16 @@
 
 return [
     'already_there' => 'Ese documento ya está en la wallet.',
+    'wrong_holder' => 'Ese documento no va en esa sección.',
     'several' => ':count documentos por vencer',
     'urgent' => 'Urgente: :title',
     'the' => [
         'passport' => 'El pasaporte de :name',
         'visa' => 'La visa de :name',
         'ine' => 'La INE de :name',
+        'curp' => 'La CURP de :name',
+        'birth' => 'El acta de nacimiento de :name',
+        'marriage' => 'El acta de matrimonio',
         'license' => 'La licencia de :name',
     ],
     'when' => [

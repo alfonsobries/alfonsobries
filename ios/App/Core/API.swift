@@ -22,6 +22,9 @@ nonisolated enum APIError: LocalizedError, Equatable {
 /// The family API. Every request carries the session's token; a rejected token
 /// ends the session wherever it happens.
 nonisolated final class API: Sendable {
+    /// Tells the API what this version can read.
+    private static let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+
     let baseURL: URL
     let token: String
     private let onUnauthorized: @Sendable () -> Void
@@ -71,6 +74,7 @@ nonisolated final class API: Sendable {
         if let timeout { request.timeoutInterval = timeout }
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("es", forHTTPHeaderField: "Accept-Language")
+        request.setValue(Self.build, forHTTPHeaderField: "X-App-Build")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 
         if let body, method != "GET" {
@@ -95,6 +99,7 @@ nonisolated final class API: Sendable {
         request.timeoutInterval = 120
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("es", forHTTPHeaderField: "Accept-Language")
+        request.setValue(Self.build, forHTTPHeaderField: "X-App-Build")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         request.httpBody = body

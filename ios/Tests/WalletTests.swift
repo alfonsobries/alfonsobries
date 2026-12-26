@@ -96,7 +96,7 @@ import Testing
     }
 
     @Test func putsWhoeverHoldsThePhoneFirst() {
-        #expect(WalletDocument.Holder.ordered(for: .saida).map(\.rawValue) == ["saida", "alfonso", "regina", "andres"])
+        #expect(WalletDocument.Holder.ordered(for: .saida).map(\.rawValue) == ["saida", "alfonso", "regina", "andres", "family"])
     }
 
     @Test func opensADocumentFromALink() throws {
@@ -124,5 +124,36 @@ import Testing
         #expect(WalletScan.pages(of: scan.data, limit: 9).count == 2)
         #expect(try await WalletScan.make(from: scan.data).data == scan.data)
         await #expect(throws: WalletScan.Failure.self) { try await WalletScan.make(from: Data("text".utf8)) }
+    }
+
+    @Test func skipsTheKindsItDoesNotKnow() throws {
+        let answer = #"[{"id":1,"kind":"library_card","holder":"saida"},{"id":2,"kind":"curp","holder":"saida","fields":{"curp":"EEEE800101HJCXXX09"},"extras":[],"files":[]}]"#
+        let documents = try API.decode(WalletList.self, from: Data(answer.utf8)).documents
+        #expect(documents.map(\.id) == [2])
+        #expect(documents[0][documents[0].mainField] == "EEEE800101HJCXXX09")
+    }
+
+    @Test func readsACURP() {
+        let lines = ["Clave:", "EEEE800101HJCXXX09", "Nombre", "Entidad de registro:", "GOBIERNO DE", "MÉXICO", "CIUDAD DE MÉXICO", "EVA EJEMPLO EJEMPLO", "PRESENTE", "Ciudad de México, a 15 de noviembre de 2024"]
+        #expect(WalletReader.read(lines, as: .curp) == [.curp: "EEEE800101HJCXXX09", .name: "EVA EJEMPLO EJEMPLO", .birthDate: "1980-01-01", .registeredIn: "Ciudad de México"])
+    }
+
+    @Test func readsAVisaThatIsACard() {
+        let lines = ["01 JAN 1980", "05 APR 2021", "03 APR 2031", "B1/B2 VISA/BORDER CROSSING CARD", "V00000001", "VBUSA0000000000<MEX000000000<<", "EJEMPLO<EJEMPLO<<EVA<<<<<<<<<<"]
+        #expect(WalletReader.read(lines, as: .visa) == [.birthDate: "1980-01-01", .issuedOn: "2021-04-05", .expiresOn: "2031-04-03", .kind: "B1/B2", .name: "EVA EJEMPLO EJEMPLO"])
+    }
+
+    @Test func theFamilyOnlyKeepsWhatItShares() throws {
+        #expect(WalletDocument.Holder.family.kinds == [.marriage])
+        #expect(!WalletDocument.Holder.saida.kinds.contains(.marriage))
+        #expect(WalletDocument.Holder.ordered(for: .saida).last == .family)
+        let document = WalletDocument(id: 1, kind: .marriage, holder: .family, fields: [:], extras: [], files: [])
+        #expect(document.title == "Acta de matrimonio")
+    }
+
+    @Test func doesNotGuessWhoseCURPACertificateMeans() {
+        #expect(WalletReader.read(["EEEE800101HJCXXX09", "EEEE800101MJCXXX09"], as: .birth).isEmpty)
+        #expect(WalletReader.read(["EEEE800101HJCXXX09"], as: .birth)[.birthDate] == "1980-01-01")
+        #expect(WalletReader.read(["EEEE800101HJCXXX09"], as: .marriage).isEmpty)
     }
 }

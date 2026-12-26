@@ -33,6 +33,8 @@ class WalletController extends Controller
             'kind' => ['required', Rule::enum(DocumentKind::class), Rule::unique('wallet_documents')->where('holder', $request->string('holder')->toString())],
         ], ['kind.unique' => __('wallet.already_there')]);
 
+        abort_unless(DocumentKind::from($validated['kind'])->canBelongTo(Holder::from($validated['holder'])), 422, __('wallet.wrong_holder'));
+
         WalletDocument::query()->create($validated);
 
         return $this->changed(201);
@@ -120,7 +122,8 @@ class WalletController extends Controller
 
     private function documents(int $status = 200): JsonResponse
     {
-        $documents = WalletDocument::query()->with('files')->orderBy('id')->get();
+        $documents = WalletDocument::query()->with('files')->orderBy('id')->get()
+            ->filter(fn (WalletDocument $document): bool => $document->kind->isKnownTo((int) request()->header('X-App-Build')))->values();
 
         return response()->json(['data' => $documents->map(fn (WalletDocument $document): array => [
             'id' => $document->id,
