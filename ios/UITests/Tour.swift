@@ -420,8 +420,41 @@ final class Tour: XCTestCase {
         if let old = field.value as? String, old != field.placeholderValue { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count)) }
         field.typeText("conectores")
         shot("spotlight", wait: 3)
-        search.swipeUp()
-        shot("spotlight-more", wait: 1)
+        search.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Conectores'")).firstMatch.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        shot("spotlight-app", wait: 2)
+    }
+
+    /// And the documents, by name.
+    func testSpotlightDocument() {
+        openApp("Wallet")
+        Thread.sleep(forTimeInterval: 5)
+        XCUIDevice.shared.press(.home)
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let pill = home.descendants(matching: .any).matching(identifier: "spotlight-pill").firstMatch
+        if pill.waitForExistence(timeout: 3) { pill.tap() } else { home.swipeDown() }
+        let search = XCUIApplication(bundleIdentifier: "com.apple.Spotlight")
+        XCTAssertTrue(search.wait(for: .runningForeground, timeout: 10))
+        let field = search.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        if let old = field.value as? String, old != field.placeholderValue { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count)) }
+        field.typeText("pasaporte de regina")
+        shot("spotlight-document", wait: 4)
+        search.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Pasaporte de Regina'")).firstMatch.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        shot("spotlight-document-open", wait: 3)
+    }
+
+    /// A link to another document while one is open.
+    func testWalletLink() {
+        openApp("Wallet")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pasaporte,'")).firstMatch.tap()
+        Thread.sleep(forTimeInterval: 2)
+        app.buttons["Pasaporte de Alfonso"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1)
+        app.open(URL(string: "alfonsobries://wallet/4")!)
+        shot("wallet-link", wait: 3)
     }
 
     func testWalletCards() {

@@ -125,7 +125,7 @@ class NativeAppSeeder extends Seeder
             ['passport', 'saida', ['number' => 'X00000002', 'expires_on' => now()->addMonths(5)->toDateString()]],
             ['visa', 'saida', ['number' => 'Z0000002', 'expires_on' => now()->subDays(12)->toDateString()]],
             ['ine', 'saida', []],
-            ['passport', 'regina', ['number' => 'X00000003', 'expires_on' => now()->addYears(2)->toDateString(), 'birth_date' => '2020-02-01']],
+            ['passport', 'regina', ['number' => 'X00000003', 'expires_on' => now()->addYears(2)->toDateString(), 'birth_date' => '2001-01-01']],
             ['passport', 'andres', []],
         ];
 
