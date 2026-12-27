@@ -8,7 +8,47 @@ struct MessageRow: View, Equatable {
     nonisolated static func == (one: Self, other: Self) -> Bool { one.message == other.message && one.isLast == other.isLast }
 
     var body: some View {
-        if message.role == .user { UserMessage(message: message, retry: retry) } else { AssistantMessage(message: message, isLast: isLast, retry: retry) }
+        switch message.role {
+        case .user: UserMessage(message: message, retry: retry)
+        case .assistant: AssistantMessage(message: message, isLast: isLast, retry: retry)
+        case .summary: SummaryMark(message: message)
+        }
+    }
+}
+
+/// From here on the model works with a summary of what is above, which stays
+/// readable.
+private struct SummaryMark: View {
+    let message: ChatMessage
+    @State private var isOpen = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if message.isWorking {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Resumiendo lo anterior")
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .accessibilityElement(children: .combine)
+            } else {
+                Button { withAnimation(.snappy) { isOpen.toggle() } } label: {
+                    HStack(spacing: 6) {
+                        Text("Lo anterior se resumió")
+                        Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.tertiary).rotationEffect(.degrees(isOpen ? 90 : 0))
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Muestra lo que el modelo recuerda de lo de arriba")
+                if isOpen { MarkdownText(text: message.text).padding(.bottom, 14) }
+            }
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+        .overlay(alignment: .top) { Divider() }
+        .overlay(alignment: .bottom) { Divider() }
     }
 }
 
@@ -49,9 +89,9 @@ private struct AssistantMessage: View {
         VStack(alignment: .leading, spacing: 14) {
             ForEach(Array(message.parts.enumerated()), id: \.offset) { index, part in
                 switch part {
-                case let .text(text): MarkdownText(text: text, isStreaming: message.isWorking && index == message.parts.count - 1)
-                case let .reasoning(text): ReasoningBlock(text: text, isThinking: message.isWorking && index == message.parts.count - 1)
-                case let .tool(run): ToolBlock(run: run)
+                case let .text(text): MarkdownText(text: text, isStreaming: message.isWorking && index == message.parts.count - 1).equatable()
+                case let .reasoning(text): ReasoningBlock(text: text, isThinking: message.isWorking && index == message.parts.count - 1).equatable()
+                case let .tool(run): ToolBlock(run: run).equatable()
                 }
             }
 
@@ -151,10 +191,12 @@ struct Thinking: View {
     }
 }
 
-private struct ReasoningBlock: View {
+private struct ReasoningBlock: View, Equatable {
     let text: String
     let isThinking: Bool
     @State private var isOpen = false
+
+    nonisolated static func == (one: Self, other: Self) -> Bool { one.isThinking == other.isThinking && one.text == other.text }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -179,9 +221,11 @@ private struct ReasoningBlock: View {
     }
 }
 
-private struct ToolBlock: View {
+private struct ToolBlock: View, Equatable {
     let run: ChatMessage.ToolRun
     @State private var isOpen = false
+
+    nonisolated static func == (one: Self, other: Self) -> Bool { one.run == other.run }
 
     private var title: String {
         switch run.name {

@@ -594,6 +594,47 @@ final class Tour: XCTestCase {
         shot("sticker-boxes", wait: 2)
     }
 
+    /// A long chat with the Mac: it opens at the end, older messages come when
+    /// going up, it can be summarized, and old chats go several at a time.
+    /// Needs a stand-in for the Mac with a chat named "Chat pesado" and old ones.
+    func testLongChat() throws {
+        guard settings["TOUR_MACHINE"]?.isEmpty == false else { throw XCTSkip("Needs a companion") }
+        tap("Asistente")
+        tap("Mac de prueba")
+        tap("Chats")
+        shot("long-list", wait: 2)
+        tap("Chat pesado")
+        shot("long-end", wait: 3)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.012)).tap()
+        shot("long-older", wait: 3)
+        tap("Ver anteriores")
+        shot("long-older-up", wait: 1.5)
+        tap("Ir al final")
+        shot("long-back", wait: 1.5)
+        app.navigationBars.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Chat pesado'")).firstMatch.tap()
+        shot("long-menu", wait: 1)
+        tap("Resumir lo anterior")
+        shot("long-summarizing", wait: 1.5)
+        XCTAssertTrue(app.buttons["Lo anterior se resumió"].firstMatch.waitForExistence(timeout: 15))
+        app.buttons["Lo anterior se resumió"].firstMatch.tap()
+        shot("long-summary", wait: 1.5)
+        let field = app.textViews["Pregunta lo que quieras"].firstMatch
+        field.tap()
+        field.typeText("¿Y qué sigue?")
+        tap("Enviar")
+        shot("long-answering", wait: 4)
+        XCTAssertTrue(app.buttons["Enviar"].firstMatch.waitForExistence(timeout: 40))
+        shot("long-answered")
+        tap("Chats")
+        tap("Elegir varios")
+        tap("Más de 30 días")
+        shot("long-choosing", wait: 1)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Borrar '")).firstMatch.tap()
+        shot("long-confirm", wait: 1)
+        app.buttons.matching(NSPredicate(format: "label == 'Borrar'")).firstMatch.tap()
+        shot("long-cleaned", wait: 2)
+    }
+
     /// A chat with the Mac that has to ask before touching anything.
     func testMachine() throws {
         guard settings["TOUR_MACHINE"]?.isEmpty == false else { throw XCTSkip("Needs a companion") }

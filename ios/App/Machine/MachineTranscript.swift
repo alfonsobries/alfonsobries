@@ -43,6 +43,10 @@ nonisolated struct MachineTranscript: Sendable {
     private(set) var isRunning = false
     /// Where the Mac works, so paths inside of it read short.
     var directory: String?
+    /// The server's entries behind `messages`, oldest first.
+    private var history: [JSON] = []
+    /// Longer than what a row shows, and there can be hundreds of them.
+    private static let longestOutput = 6001
     /// Where each streamed block landed: message, kind and position.
     private var slots: [String: Int] = [:]
 
@@ -81,16 +85,18 @@ nonisolated struct MachineTranscript: Sendable {
     }
 
     /// Cards for the files an answer links.
-    private mutating func collectFiles(at index: Int) {
-        var files = messages[index].files ?? []
-        for (position, part) in messages[index].parts.enumerated() {
+    private func withFiles(_ answer: ChatMessage) -> ChatMessage {
+        var answer = answer
+        var files = answer.files ?? []
+        for (position, part) in answer.parts.enumerated() {
             guard case let .text(text) = part else { continue }
             let (clean, linked) = MachineFiles.read(answer: text, directory: directory)
             if linked.isEmpty { continue }
-            messages[index].parts[position] = .text(clean)
+            answer.parts[position] = .text(clean)
             files += linked.filter { !files.contains($0) }
         }
-        messages[index].files = files.isEmpty ? nil : files
+        answer.files = files.isEmpty ? nil : files
+        return answer
     }
 
     mutating func fail(_ message: String) {
@@ -102,10 +108,62 @@ nonisolated struct MachineTranscript: Sendable {
     mutating func removePermission(_ id: String) { permissions.removeAll { $0.id == id } }
     mutating func setPermissions(_ list: [MachinePermission]) { permissions = list }
 
-    /// Rebuilds everything from the server's history.
-    mutating func load(_ history: [JSON]) {
-        var rebuilt: [ChatMessage] = []
+    /// Puts the newest page in place, after the older ones already here. False
+    /// when it doesn't reach them, so they were dropped.
+    @discardableResult
+    mutating func load(newest page: [JSON]) -> Bool {
+        let fresh = Set(page.compactMap { $0["id"]?.text })
+        let overlap = history.firstIndex { fresh.contains($0["id"]?.text ?? "") }
+        if let overlap {
+            history = history[..<overlap] + page
+        } else {
+            if !history.isEmpty { messages = [] }
+            history = page
+        }
 
+        var rebuilt = build(history)
+        // Keep identities, so the screen doesn't jump when it reconciles.
+        for index in rebuilt.indices where index < messages.count && messages[index].role == rebuilt[index].role {
+            rebuilt[index].id = messages[index].id
+            if rebuilt[index].pictures.isEmpty { rebuilt[index].pictures = messages[index].pictures }
+        }
+
+        // A summary between two steps of an answer doesn't end it.
+        let step = history.last { $0["type"]?.text != "compaction" }?["type"]?.text
+        isRunning = step == "user" || step == "assistant"
+        if isRunning {
+            if rebuilt.last?.role != .assistant { rebuilt.append(ChatMessage(id: "answer-\(UUID().uuidString)", role: .assistant)) }
+            rebuilt[rebuilt.count - 1].status = .pending
+        }
+        messages = rebuilt
+        slots = [:]
+        if isRunning, let entry = history.last(where: { $0["type"]?.text == "assistant" }) { mapSlots(of: entry) }
+        return overlap != nil
+    }
+
+    /// Adds an older page above, without touching what may still be arriving.
+    /// An answer cut between the two pages becomes one again.
+    mutating func load(older page: [JSON]) {
+        let known = Set(history.compactMap { $0["id"]?.text })
+        let before = build(history)
+        history = page.filter { !known.contains($0["id"]?.text ?? "") } + history
+        let after = build(history)
+        let added = after.count - before.count
+
+        if let first = before.first, !messages.isEmpty, after[added].parts.count > first.parts.count {
+            let whole = after[added]
+            let missing = whole.parts.count - first.parts.count
+            messages[0].parts = whole.parts.prefix(missing) + messages[0].parts
+            let files = whole.files ?? []
+            let rest = (messages[0].files ?? []).filter { !files.contains($0) }
+            messages[0].files = (files + rest).isEmpty ? nil : files + rest
+            if messages.count == 1 { slots = slots.mapValues { $0 + missing } }
+        }
+        messages = after.prefix(added) + messages
+    }
+
+    private func build(_ history: [JSON]) -> [ChatMessage] {
+        var built: [ChatMessage] = []
         for entry in history {
             let id = entry["id"]?.text ?? UUID().uuidString
             switch entry["type"]?.text {
@@ -116,37 +174,21 @@ nonisolated struct MachineTranscript: Sendable {
                         Self.picture(file["uri"]?.text ?? file["url"]?.text, id: "\(id)-\(index)")
                     }
                 }
-                rebuilt.append(Self.question(question, entry["text"]?.text ?? ""))
+                built.append(Self.question(question, entry["text"]?.text ?? ""))
             case "assistant":
-                if rebuilt.last?.role != .assistant { rebuilt.append(ChatMessage(id: id, role: .assistant, date: Self.date(entry))) }
-                let last = rebuilt.count - 1
-                if case let .array(content) = entry["content"] { rebuilt[last].parts += content.compactMap(part) }
+                if built.last?.role != .assistant { built.append(ChatMessage(id: id, role: .assistant, date: Self.date(entry))) }
+                let last = built.count - 1
+                if case let .array(content) = entry["content"] { built[last].parts += content.compactMap(part) }
                 if let error = entry["error"] {
-                    rebuilt[last].status = .failed
-                    rebuilt[last].error = error["message"]?.text
+                    built[last].status = .failed
+                    built[last].error = error["message"]?.text
                 }
+            case "compaction":
+                if let summary = Self.summary(entry, id: id) { built.append(summary) }
             default: continue
             }
         }
-
-        // Keep identities, so the screen doesn't jump when it reconciles.
-        for index in rebuilt.indices where index < messages.count && messages[index].role == rebuilt[index].role {
-            rebuilt[index].id = messages[index].id
-            if rebuilt[index].pictures.isEmpty { rebuilt[index].pictures = messages[index].pictures }
-        }
-
-        isRunning = switch history.last?["type"]?.text {
-        case "user", "assistant": true
-        default: false
-        }
-        if isRunning {
-            if rebuilt.last?.role != .assistant { rebuilt.append(ChatMessage(id: "answer-\(UUID().uuidString)", role: .assistant)) }
-            rebuilt[rebuilt.count - 1].status = .pending
-        }
-        messages = rebuilt
-        for index in messages.indices where messages[index].role == .assistant { collectFiles(at: index) }
-        slots = [:]
-        if isRunning, let entry = history.last(where: { $0["type"]?.text == "assistant" }) { mapSlots(of: entry) }
+        return built.map { $0.role == .assistant ? withFiles($0) : $0 }
     }
 
     mutating func apply(_ event: MachineEvent) {
@@ -157,12 +199,15 @@ nonisolated struct MachineTranscript: Sendable {
         case "session.execution.started":
             isRunning = true
             ensureAnswer()
+        case "session.compaction.started": beginSummary()
+        case "session.compaction.ended": endSummary(event["text"])
+        case "session.compaction.failed": endSummary(nil)
         case "session.text.started": slot("\(message)-text-\(ordinal)", .text(""))
         case "session.text.delta":
             edit("\(message)-text-\(ordinal)", .text("")) { if case let .text(text) = $0 { $0 = .text(text + (event["delta"] ?? "")) } }
         case "session.text.ended":
             edit("\(message)-text-\(ordinal)", .text("")) { $0 = .text(event["text"] ?? "") }
-            collectFiles(at: messages.count - 1)
+            messages[messages.count - 1] = withFiles(messages[messages.count - 1])
         case "session.reasoning.started": slot("\(message)-reasoning-\(ordinal)", .reasoning(""))
         case "session.reasoning.delta":
             edit("\(message)-reasoning-\(ordinal)", .reasoning("")) { if case let .reasoning(text) = $0 { $0 = .reasoning(text + (event["delta"] ?? "")) } }
@@ -190,8 +235,46 @@ nonisolated struct MachineTranscript: Sendable {
         }
     }
 
+    var isSummarizing: Bool { messages.contains { $0.role == .summary && $0.isWorking } }
+
+    /// An answer that already said something stays above; an empty one waits below.
+    mutating func beginSummary() {
+        guard !isSummarizing else { return }
+        let summary = ChatMessage(id: "summary-\(UUID().uuidString)", role: .summary, status: .pending)
+        if let last = messages.last, last.role == .assistant, last.isWorking {
+            if last.parts.isEmpty {
+                messages.insert(summary, at: messages.count - 1)
+                return
+            }
+            messages[messages.count - 1].status = .completed
+        }
+        messages.append(summary)
+    }
+
+    /// One that didn't work out changed nothing, so it leaves no trace.
+    mutating func endSummary(_ text: String?) {
+        guard let index = messages.lastIndex(where: { $0.role == .summary && $0.isWorking }) else { return }
+        if let text {
+            messages[index].text = text
+            messages[index].status = .completed
+        } else {
+            messages.remove(at: index)
+        }
+    }
+
+    private static func summary(_ entry: JSON, id: String) -> ChatMessage? {
+        let status = entry["status"]?.text
+        guard status == "completed" || status == "running" else { return nil }
+        var summary = ChatMessage(id: id, role: .summary, status: status == "running" ? .pending : .completed, date: date(entry))
+        summary.text = entry["summary"]?.text ?? ""
+        return summary
+    }
+
     private mutating func ensureAnswer() {
-        if messages.last?.role != .assistant { messages.append(ChatMessage(id: "answer-\(UUID().uuidString)", role: .assistant)) }
+        if messages.last?.role != .assistant {
+            messages.append(ChatMessage(id: "answer-\(UUID().uuidString)", role: .assistant))
+            slots = [:]
+        }
         messages[messages.count - 1].status = .pending
     }
 
@@ -284,7 +367,8 @@ nonisolated struct MachineTranscript: Sendable {
 
     private static func output(_ content: JSON?) -> String {
         guard case let .array(items) = content else { return "" }
-        return items.compactMap { $0["text"]?.text }.joined(separator: "\n").trimmed
+        let text = items.compactMap { $0["text"]?.text }.joined(separator: "\n").trimmed
+        return String(text.prefix(longestOutput))
     }
 
     private static func date(_ entry: JSON) -> Date {
