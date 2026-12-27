@@ -9,6 +9,10 @@ struct HistoryView: View {
     @State private var renaming: Target?
     @State private var newTitle = ""
     @State private var problem: String?
+    @State private var editing: EditMode = .inactive
+    @State private var chosen: Set<String> = []
+    @State private var isConfirming = false
+    @State private var isDeleting = false
 
     enum Target: Identifiable {
         case chat(ChatSummary), session(MachineSession)
@@ -22,10 +26,12 @@ struct HistoryView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            List(selection: $chosen) {
                 if list == .assistant { chats } else { sessions }
             }
             .listStyle(.plain)
+            .environment(\.editMode, $editing)
+            .disabled(isDeleting)
             .overlay { empty }
             .navigationTitle("Chats")
             .navigationBarTitleDisplayMode(.inline)
@@ -38,14 +44,23 @@ struct HistoryView: View {
                     }
                     .pickerStyle(.segmented)
                     .padding(.horizontal)
+                    .disabled(editing.isEditing)
                 }
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cerrar", systemImage: "xmark") { dismiss() } }
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Chat nuevo", systemImage: "square.and.pencil") {
-                        store.startNew(list)
-                        dismiss()
+                if editing.isEditing {
+                    ToolbarItem(placement: .primaryAction) { Button("Listo") { stopChoosing() }.disabled(isDeleting) }
+                    ToolbarItemGroup(placement: .bottomBar) { cleaning }
+                } else {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Elegir varios", systemImage: "checklist") { withAnimation { editing = .active } }.disabled(ages.isEmpty)
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Chat nuevo", systemImage: "square.and.pencil") {
+                            store.startNew(list)
+                            dismiss()
+                        }
                     }
                 }
             }
@@ -53,7 +68,7 @@ struct HistoryView: View {
         .task(id: "\(list)\(search)") {
             if !search.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
             guard !Task.isCancelled else { return }
-            if list == .assistant { await store.refresh(search: search) } else { await machine.refresh(); await machine.refreshSessions() }
+            if list == .assistant { await store.refresh(search: search) } else { await machine.refresh(); await machine.refreshSessions(search: search) }
         }
         .onDisappear { if !search.isEmpty { Task { await store.refresh() } } }
         .alert("Nombre del chat", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }, presenting: renaming) { target in
@@ -62,6 +77,57 @@ struct HistoryView: View {
             Button("Guardar") { rename(target) }.disabled(newTitle.trimmed.isEmpty)
         }
         .problem("No se pudo guardar", $problem)
+    }
+
+    /// When each chat on the list was last used. The one with the expenses from
+    /// Telegram never counts as old.
+    private var ages: [String: Date] {
+        if list == .machine { return Dictionary(machine.sessions.map { ($0.id, $0.updated) }) { $1 } }
+        return Dictionary(store.chats.map { ($0.id, $0.isMain ? .now : $0.lastMessageAt ?? .now) }) { $1 }
+    }
+
+    nonisolated static func old(_ ages: [String: Date], now: Date = .now) -> Set<String> {
+        let limit = now.addingTimeInterval(-30 * 24 * 60 * 60)
+        return Set(ages.filter { $0.value < limit }.keys)
+    }
+
+    @ViewBuilder private var cleaning: some View {
+        let old = Self.old(ages)
+        Button("Más de 30 días") { chosen.formUnion(old) }
+            .disabled(old.isEmpty || isDeleting)
+            .accessibilityHint("Elige los chats que no usas hace más de 30 días")
+        Spacer()
+        Button(role: .destructive) { isConfirming = true } label: {
+            if isDeleting { ProgressView() } else { Text(chosen.isEmpty ? "Borrar" : "Borrar \(chosen.count)").monospacedDigit() }
+        }
+        .tint(.red)
+        .disabled(chosen.isEmpty || isDeleting)
+        .confirmationDialog(chosen.count == 1 ? "¿Borrar 1 chat?" : "¿Borrar \(chosen.count) chats?", isPresented: $isConfirming, titleVisibility: .visible) {
+            Button("Borrar", role: .destructive) { Task { await deleteChosen() } }
+        } message: {
+            Text(list == .machine ? "También se borran de OpenCode en tu Mac. Los archivos que hicieron se quedan." : "Los gastos que anotaste en ellos se quedan.")
+        }
+    }
+
+    private func stopChoosing() {
+        withAnimation { editing = .inactive }
+        chosen = []
+    }
+
+    private func deleteChosen() async {
+        isDeleting = true
+        defer { isDeleting = false }
+        do {
+            for id in chosen {
+                if let session = machine.sessions.first(where: { $0.id == id }), list == .machine {
+                    try await delete(session)
+                } else if let chat = store.chats.first(where: { $0.id == id }), list == .assistant {
+                    try await store.delete(chat)
+                }
+                chosen.remove(id)
+            }
+            stopChoosing()
+        } catch { problem = error.localizedDescription }
     }
 
     @ViewBuilder private var chats: some View {
@@ -77,8 +143,7 @@ struct HistoryView: View {
     }
 
     @ViewBuilder private var sessions: some View {
-        let found = machine.sessions.filter { search.isEmpty || "\($0.title ?? "") \($0.folder ?? "")".localizedStandardContains(search) }
-        ForEach(grouped(found) { $0.updated }, id: \.0) { section, items in
+        ForEach(grouped(machine.sessions) { $0.updated }, id: \.0) { section, items in
             Section(section) {
                 ForEach(items) { session in
                     row(title: session.title ?? "Chat", detail: session.folder, isOpen: session.id == (store.thread as? MachineThread)?.sessionID) { store.open(session) }
@@ -86,6 +151,10 @@ struct HistoryView: View {
                         .contextMenu { renameButton(.session(session), session.title); deleteButton { try await delete(session) } }
                 }
             }
+        }
+        if let cursor = machine.olderSessions {
+            ProgressView().frame(maxWidth: .infinity).listRowSeparator(.hidden).selectionDisabled()
+                .task(id: cursor) { await machine.loadOlderSessions() }
         }
     }
 
