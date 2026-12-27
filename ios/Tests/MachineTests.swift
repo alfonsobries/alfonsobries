@@ -61,12 +61,132 @@ private func events() throws -> [MachineEvent] {
         #expect(runs.allSatisfy { $0.state != .running })
     }
 
+    private func entry(_ id: Int, _ type: String, _ text: String = "") throws -> JSON {
+        let rest = switch type {
+        case "assistant": #","content":[{"type":"text","text":"\#(text)"}]"#
+        case "compaction": #","status":"completed","reason":"auto","summary":"\#(text)""#
+        default: #","text":"\#(text)""#
+        }
+        return try JSONDecoder().decode(JSON.self, from: Data(#"{"id":"m\#(id)","type":"\#(type)"\#(rest)}"#.utf8))
+    }
+
+    private func event(_ type: String, _ data: String) throws -> MachineEvent {
+        try #require(MachineEvent(line: #"data: {"type":"\#(type)","data":\#(data)}"#))
+    }
+
+    @Test func olderPagesGoAboveAndJoinTheAnswerTheyCut() throws {
+        var transcript = MachineTranscript()
+        let newest = [try entry(4, "assistant", "dos"), try entry(5, "idle"), try entry(6, "user", "¿Y luego?"), try entry(7, "assistant", "tres"), try entry(8, "idle")]
+        let reached = transcript.load(newest: newest)
+        #expect(!reached)
+        let ids = transcript.messages.map(\.id)
+
+        transcript.load(older: [try entry(3, "assistant", "uno")])
+        #expect(transcript.messages.map(\.id) == ids)
+        #expect(transcript.messages[0].parts == [.text("uno"), .text("dos")])
+
+        transcript.load(older: [try entry(1, "user", "Cuenta"), try entry(2, "system")])
+        #expect(transcript.messages.map(\.text) == ["Cuenta", "uno\n\ndos", "¿Y luego?", "tres"])
+        #expect(Array(transcript.messages.map(\.id).dropFirst()) == ids)
+    }
+
+    @Test func olderPagesLeaveTheAnswerThatIsArriving() throws {
+        var transcript = MachineTranscript()
+        transcript.load(newest: [try entry(3, "user", "Hola"), try entry(4, "assistant", "Qué tal"), try entry(5, "idle")])
+        _ = transcript.ask("Sigue", pictures: [])
+        transcript.apply(try event("session.text.delta", #"{"assistantMessageID":"m7","ordinal":0,"delta":"Voy"}"#))
+        transcript.load(older: [try entry(1, "user", "Antes"), try entry(2, "assistant", "Sí")])
+        transcript.apply(try event("session.text.delta", #"{"assistantMessageID":"m7","ordinal":0,"delta":" ya"}"#))
+        #expect(transcript.messages.map(\.text) == ["Antes", "Sí", "Hola", "Qué tal", "Sigue", "Voy ya"])
+        #expect(transcript.isRunning)
+    }
+
+    @Test func aRefreshKeepsTheOlderPagesUnlessThereIsAGap() throws {
+        var transcript = MachineTranscript()
+        transcript.load(newest: [try entry(3, "user", "Tres"), try entry(4, "idle")])
+        transcript.load(older: [try entry(1, "user", "Uno"), try entry(2, "idle")])
+        let joined = transcript.load(newest: [try entry(4, "idle"), try entry(5, "user", "Cinco"), try entry(6, "idle")])
+        #expect(joined)
+        #expect(transcript.messages.map(\.text) == ["Uno", "Tres", "Cinco"])
+        let apart = transcript.load(newest: [try entry(90, "user", "Noventa"), try entry(91, "idle")])
+        #expect(!apart)
+        #expect(transcript.messages.map(\.text) == ["Noventa"])
+    }
+
+    @Test func aSummaryInTheMiddleOfAnAnswerKeepsBothHalves() throws {
+        var transcript = MachineTranscript()
+        _ = transcript.ask("Revisa todo", pictures: [])
+        transcript.apply(try event("session.compaction.started", #"{"reason":"auto"}"#))
+        #expect(transcript.messages.map(\.role) == [.user, .summary, .assistant] && transcript.isSummarizing)
+        transcript.apply(try event("session.compaction.failed", #"{"reason":"auto"}"#))
+        #expect(transcript.messages.map(\.role) == [.user, .assistant])
+
+        transcript.apply(try event("session.text.ended", #"{"assistantMessageID":"a","ordinal":0,"text":"Primero"}"#))
+        transcript.apply(try event("session.compaction.started", #"{"reason":"auto"}"#))
+        transcript.apply(try event("session.compaction.ended", #"{"reason":"auto","text":"Se pidió revisar"}"#))
+        transcript.apply(try event("session.text.ended", #"{"assistantMessageID":"b","ordinal":0,"text":"Después"}"#))
+        transcript.apply(try event("session.execution.succeeded", "{}"))
+        #expect(transcript.messages.map(\.text) == ["Revisa todo", "Primero", "Se pidió revisar", "Después"])
+        #expect(transcript.messages.allSatisfy { !$0.isWorking })
+
+        var reopened = MachineTranscript()
+        reopened.load(newest: [try entry(1, "user", "Revisa todo"), try entry(2, "assistant", "Primero"), try entry(3, "compaction", "Se pidió revisar"), try entry(4, "assistant", "Después"), try entry(5, "idle")])
+        #expect(reopened.messages.map(\.role) == [.user, .assistant, .summary, .assistant] && !reopened.isRunning)
+    }
+
     @Test(arguments: [
         ("http://mac.red.ts.net:8712", true), ("https://mac.red.ts.net", true), ("https://example.com", false),
         ("http://example.com/.ts.net", false), ("http://fakets.net", false), ("ftp://mac.red.ts.net", false),
     ])
     func onlyPairsInsideThePrivateNetwork(address: String, isAccepted: Bool) throws {
         #expect(try Machine.Pairing.isTrusted(#require(URL(string: address))) == isAccepted)
+    }
+}
+
+struct MarkdownPiecesTests {
+    private let answer = "# Plan\n\nPrimero esto.\n\n1. Uno\n\n2. Dos\n\n```swift\nlet a = 1\n\nlet b = 2\n```\n\nLuego esto otro.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nFin."
+
+    @Test func cutsBetweenParagraphsOnly() {
+        let pieces = MarkdownText.pieces(of: answer, atLeast: 10)
+        #expect(pieces == [
+            "# Plan\n\nPrimero esto.\n\n1. Uno\n\n2. Dos\n\n```swift\nlet a = 1\n\nlet b = 2\n```",
+            "Luego esto otro.\n\n| a | b |\n|---|---|\n| 1 | 2 |", "Fin.",
+        ])
+        #expect(pieces.joined(separator: "\n\n") == answer)
+    }
+
+    @Test func whatIsAlreadyWrittenNeverChanges() {
+        var before: [String] = []
+        for end in 1 ... answer.count {
+            let now = MarkdownText.pieces(of: String(answer.prefix(end)), atLeast: 10)
+            #expect(Array(now.prefix(max(0, before.count - 1))) == Array(before.dropLast()))
+            before = now
+        }
+    }
+}
+
+struct ChatStretchTests {
+    private func answer(_ steps: Int) -> ChatMessage {
+        var message = ChatMessage(id: UUID().uuidString, role: .assistant)
+        message.parts = Array(repeating: .text("a"), count: steps)
+        return message
+    }
+
+    @Test func countsStepsAndAlwaysMovesOn() {
+        let messages = [answer(1), answer(90), answer(0), answer(3), answer(8)]
+        #expect(messages.startOfStretch(before: 5, steps: 10) == 3)
+        #expect(messages.startOfStretch(before: 3, steps: 10) == 1)
+        #expect(messages.startOfStretch(before: 1, steps: 10) == 0)
+        #expect([ChatMessage]().startOfStretch(before: 0) == 0)
+    }
+}
+
+struct ChatCleaningTests {
+    @Test func onlyChatsUnusedForAMonthCountAsOld() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let day: TimeInterval = 24 * 60 * 60
+        let ages = ["a": now, "b": now.addingTimeInterval(-29 * day), "c": now.addingTimeInterval(-31 * day)]
+        #expect(HistoryView.old(ages, now: now) == ["c"])
     }
 }
 

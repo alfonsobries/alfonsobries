@@ -3,7 +3,11 @@ import Foundation
 /// One turn on screen, whoever answers it. An answer is a list of parts
 /// because the Mac thinks, runs things and writes in alternation.
 nonisolated struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
-    enum Role: String, Codable, Sendable { case user, assistant }
+    enum Role: String, Codable, Sendable {
+        case user, assistant
+        /// Where the Mac condensed everything above to make room.
+        case summary
+    }
     enum Status: String, Codable, Sendable { case sending, pending, completed, failed }
 
     enum Part: Codable, Equatable, Sendable {
@@ -62,6 +66,20 @@ nonisolated struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
     }
 
     var isWorking: Bool { status == .pending || status == .sending }
+}
+
+nonisolated extension [ChatMessage] {
+    /// Where to start so that what goes before `end` fills a few screens. One
+    /// answer can have dozens of steps, so those are what counts.
+    func startOfStretch(before end: Int, steps: Int = 40) -> Int {
+        var start = end
+        var total = 0
+        while start > 0, total < steps {
+            start -= 1
+            total += Swift.max(1, self[start].parts.count)
+        }
+        return start
+    }
 }
 
 /// A message as the family API sends it.

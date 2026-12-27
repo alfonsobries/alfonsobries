@@ -8,6 +8,7 @@ final class MachineThread: ChatThread {
     private(set) var folder: String?
     private(set) var permissions: [MachinePermission] = []
     private(set) var isLive = false
+    var isSummarizing: Bool { messages.contains { $0.role == .summary && $0.isWorking } }
 
     @ObservationIgnored private let machine: Machine
     @ObservationIgnored private var transcript = MachineTranscript()
@@ -17,6 +18,9 @@ final class MachineThread: ChatThread {
     /// What already reached the Mac, so trying again doesn't repeat it.
     @ObservationIgnored private var uploaded: [UUID: String] = [:]
     @ObservationIgnored private var modelID: String?
+    /// Where the page before the oldest one here starts.
+    @ObservationIgnored private var olderCursor: String?
+    @ObservationIgnored private var pendingPublish: Task<Void, Never>?
 
     init(machine: Machine, session: MachineSession? = nil) {
         self.machine = machine
@@ -209,14 +213,75 @@ final class MachineThread: ChatThread {
         transcript.setPermissions(requests.data.compactMap(MachinePermission.init))
     }
 
+    private nonisolated struct Page: Decodable, Sendable {
+        struct Cursor: Decodable, Sendable { let next: String? }
+        let data: [JSON]
+        let cursor: Cursor?
+    }
+
+    /// Newest first. Every step of an answer counts, so it's a few turns.
+    private func page(_ cursor: String? = nil) async throws -> Page {
+        guard let sessionID else { throw CancellationError() }
+        let place = cursor.map { ["cursor": $0] } ?? ["order": "desc"]
+        let query = place.merging(["limit": "60"]) { $1 }
+        return try await Self.decode(await machine.data("GET", "api/session/\(sessionID)/message", query: query))
+    }
+
+    @concurrent private nonisolated static func decode(_ data: Data) async throws -> Page {
+        try JSONDecoder().decode(Page.self, from: data)
+    }
+
+    override func loadOlder() async {
+        guard !isLoadingOlder else { return }
+        isLoadingOlder = true
+        defer { isLoadingOlder = false }
+
+        // A page can be all steps of one answer and add nothing to scroll to.
+        let shown = transcript.messages.count
+        while let cursor = olderCursor, transcript.messages.count == shown {
+            guard let older = try? await page(cursor), cursor == olderCursor else { return }
+            transcript.load(older: older.data.reversed())
+            follow(older)
+        }
+        publish()
+    }
+
+    private func follow(_ page: Page) {
+        olderCursor = page.data.isEmpty ? nil : page.cursor?.next
+        hasOlder = olderCursor != nil
+    }
+
+    /// Condenses the conversation so far, so the model has room to go on.
+    func summarize() {
+        guard let sessionID, !isResponding, !isSummarizing else { return }
+        transcript.beginSummary()
+        publish()
+        Task {
+            do {
+                await machine.refresh()
+                guard machine.reach == .connected else { throw APIError.offline }
+                if machine.model != .on { await machine.switchModel(on: true) }
+                guard machine.model == .on else { throw ModelOff() }
+                try await followModel(sessionID)
+                listen()
+                for _ in 0 ..< 30 where !isLive { try await Task.sleep(for: .milliseconds(100)) }
+                _ = try await machine.data("POST", "api/session/\(sessionID)/compact", body: [:])
+            } catch {
+                transcript.endSummary(nil)
+                publish()
+                let isOffline = error as? APIError == .offline
+                machine.problem = machine.problem ?? (isOffline ? "Tu Mac no responde. Revisa que esté despierta y con Tailscale." : "No se pudo resumir el chat.")
+            }
+        }
+    }
+
     private func reload() async {
-        nonisolated struct History: Decodable, Sendable { let data: [JSON] }
         // A question still on its way isn't in the history.
-        guard let sessionID, preparation == nil else { return }
+        guard sessionID != nil, preparation == nil else { return }
 
         do {
-            let history = try JSONDecoder().decode(History.self, from: await machine.data("GET", "api/session/\(sessionID)/message", query: ["order": "asc", "limit": "200"]))
-            transcript.load(history.data)
+            let newest = try await page()
+            if !transcript.load(newest: newest.data.reversed()) { follow(newest) }
             await loadPermissions()
             phase = .idle
             publish()
@@ -232,15 +297,15 @@ final class MachineThread: ChatThread {
             var isFirst = true
             while !Task.isCancelled {
                 guard let self else { return }
-                if let events = try? await self.machine.events() {
+                if let events = try? await self.machine.events(of: self.sessionID) {
                     self.isLive = true
                     // Whatever happened while disconnected is in the history.
                     if !isFirst { await self.reload() }
                     isFirst = false
                     do {
-                        for try await event in events where event.sessionID == self.sessionID {
+                        for try await event in events {
                             self.transcript.apply(event)
-                            self.publish()
+                            self.publishSoon(event)
                         }
                     } catch {}
                     self.isLive = false
@@ -250,7 +315,19 @@ final class MachineThread: ChatThread {
         }
     }
 
+    /// Words arrive faster than anyone reads, and drawing each one means going
+    /// through the whole answer again.
+    private func publishSoon(_ event: MachineEvent) {
+        guard event.type.hasSuffix(".delta") else { return publish() }
+        guard pendingPublish == nil else { return }
+        pendingPublish = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(100))
+            self?.publish()
+        }
+    }
+
     private func publish() {
+        pendingPublish = nil
         if messages != transcript.messages { messages = transcript.messages }
         if permissions != transcript.permissions { permissions = transcript.permissions }
     }

@@ -66,10 +66,15 @@ private struct ChatTitle: View {
                 .contentShape(.rect)
             }
             .accessibilityHint("Cambia entre el asistente y tu Mac")
-        } else if store.thread is MachineThread {
-            Menu { ModelButton().disabled(store.thread.isResponding) } label: { name.contentShape(.rect) }
+        } else if let thread = store.thread as? MachineThread {
+            Menu {
+                Button("Resumir lo anterior", systemImage: "text.badge.checkmark", action: thread.summarize)
+                    .disabled(thread.isResponding || thread.isSummarizing || thread.sessionID == nil)
+                Divider()
+                ModelButton().disabled(thread.isResponding || thread.isSummarizing)
+            } label: { name.contentShape(.rect) }
                 .foregroundStyle(.primary)
-                .accessibilityHint("Prende o apaga el modelo")
+                .accessibilityHint("Resume el chat, y prende o apaga el modelo")
         } else {
             name
         }
@@ -119,7 +124,6 @@ struct ThreadView: View {
     @State private var draft = Draft()
     @State private var viewport: CGFloat = 0
     @State private var composerTop: CGFloat = .infinity
-    @State private var endOfChat: CGFloat = 0
     @State private var isWriting = false
     @Environment(Session.self) private var session
     @Environment(Machine.self) private var machine
@@ -132,7 +136,7 @@ struct ThreadView: View {
             case .loading: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case let .failed(message): FailureView(message: message) { await thread.open() }
             case .idle where thread.messages.isEmpty: welcome
-            case .idle: conversation
+            case .idle: Conversation(thread: thread, composerTop: composerTop)
             }
         }
         .contentShape(.rect)
@@ -167,27 +171,63 @@ struct ThreadView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .scrollBounceBehavior(.always)
-        .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom } action: { _, height in viewport = max(0, height) }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
+    }
+
+    private func send() {
+        guard !draft.isEmpty, !thread.isResponding else { return }
+        let sent = draft
+        draft = Draft()
+        isWriting = false
+        thread.send(sent)
+    }
+}
+
+/// Apart from the composer and holding only what changes how it looks, so
+/// neither a letter nor a frame of scrolling goes through every message.
+///
+/// It draws the latest turns and adds older ones when asked. A lazy list
+/// guesses the height of what it hasn't drawn, and with answers of dozens of
+/// steps it guesses so badly that a chat opens on an empty screen.
+private struct Conversation: View {
+    let thread: ChatThread
+    let composerTop: CGFloat
+    @State private var first: String?
+    @State private var viewport: CGFloat = 0
+    @State private var isAwayFromEnd = false
+    /// Until someone moves it, a chat stays at its end while its answers take
+    /// their final height.
+    @State private var isSettling = true
+    /// While older ones come in, it moves down by what they take.
+    @State private var isAddingAbove = false
+    @State private var position = ScrollPosition()
+    /// Where it was before they came.
+    @State private var place: Extent?
+
+    private struct Extent: Equatable {
+        let height: CGFloat
+        let top: CGFloat
     }
 
     /// Messages before the pinned question, and from it on: the second group
     /// is at least a screen tall, so the question can sit at the top while its
     /// answer grows below.
-    private var conversation: some View {
-        let split = thread.pinned.flatMap { pinned in thread.messages.firstIndex { $0.id == pinned } } ?? thread.messages.count
+    var body: some View {
+        let messages = thread.messages
+        let start = first.flatMap { first in messages.firstIndex { $0.id == first } } ?? messages.startOfStretch(before: messages.count)
+        let pinned = thread.pinned.flatMap { pinned in messages.firstIndex { $0.id == pinned } } ?? messages.count
+        let split = max(start, pinned)
 
         return ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 24) {
-                    if thread.hasOlder {
-                        ProgressView().frame(maxWidth: .infinity).task { await thread.loadOlder() }
-                    }
+                VStack(alignment: .leading, spacing: 24) {
+                    if start > 0 || thread.hasOlder { older }
 
-                    ForEach(thread.messages[..<split]) { row($0) }
+                    ForEach(messages[start ..< split]) { row($0) }
 
-                    if split < thread.messages.count {
+                    if split < messages.count {
                         VStack(alignment: .leading, spacing: 24) {
-                            ForEach(thread.messages[split...]) { row($0) }
+                            ForEach(messages[split...]) { row($0) }
                             end
                         }
                         .frame(maxWidth: .infinity, minHeight: max(0, viewport - 24), alignment: .top)
@@ -201,9 +241,25 @@ struct ThreadView: View {
             }
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .defaultScrollAnchor(.top, for: .alignment)
+            .defaultScrollAnchor(isSettling ? .bottom : nil, for: .sizeChanges)
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: Extent?.self) { [isAddingAbove] geometry in
+                guard isAddingAbove else { return nil }
+                return Extent(height: geometry.contentSize.height, top: geometry.contentOffset.y + geometry.contentInsets.top)
+            } action: { before, now in
+                guard let now else { return }
+                guard before != nil, let place else { return place = now }
+                if now.height != before?.height { position.scrollTo(y: place.top + now.height - place.height) }
+            }
+            .onScrollPhaseChange { _, phase in
+                if phase != .idle { isSettling = false }
+                if phase == .tracking || phase == .interacting { isAddingAbove = false }
+            }
             .scrollDismissesKeyboard(.interactively)
-            .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom } action: { _, height in viewport = max(0, height) }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
+            .onChange(of: messages.isEmpty ? nil : messages[start].id, initial: true) { _, shown in first = shown }
             .onChange(of: thread.pinned) {
+                isSettling = false
                 Task {
                     // The new turn has to exist before there is something to scroll to.
                     try? await Task.sleep(for: .milliseconds(80))
@@ -212,6 +268,9 @@ struct ThreadView: View {
                     try? await Task.sleep(for: .milliseconds(480))
                     withAnimation(.smooth(duration: 0.25)) { proxy.scrollTo(Place.turn, anchor: .top) }
                 }
+            }
+            .onChange(of: messages.last?.role == .summary && messages.last?.isWorking == true) { _, isSummarizing in
+                if isSummarizing { withAnimation(.smooth) { proxy.scrollTo(Place.end, anchor: .bottom) } }
             }
             .overlay(alignment: .bottom) {
                 if isAwayFromEnd {
@@ -230,25 +289,46 @@ struct ThreadView: View {
 
     private enum Place { case turn, end }
 
-    private var isAwayFromEnd: Bool { endOfChat > composerTop + 40 }
+    private var older: some View {
+        Button { Task { await showOlder() } } label: {
+            Group {
+                if thread.isLoadingOlder { ProgressView() } else { Label("Ver anteriores", systemImage: "arrow.up") }
+            }
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(thread.isLoadingOlder)
+    }
+
+    /// What was at the top stays there, with the older ones above.
+    private func showOlder() async {
+        guard let top = first else { return }
+        if thread.messages.first?.id == top { await thread.loadOlder() }
+        guard let index = thread.messages.firstIndex(where: { $0.id == top }), index > 0 else { return }
+        let start = thread.messages.startOfStretch(before: index)
+        let older = thread.messages[start ... index]
+        await MarkdownText.prepare(older)
+        isSettling = false
+        isAddingAbove = true
+        // It has to know the height from before.
+        try? await Task.sleep(for: .milliseconds(30))
+        first = older.first?.id
+        // Tables and code take a moment to get their final height.
+        try? await Task.sleep(for: .seconds(1.5))
+        isAddingAbove = false
+    }
 
     private var end: some View {
         Color.clear.frame(height: 1).id(Place.end)
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { endOfChat = $0 }
-            .onDisappear { endOfChat = .infinity }
+            .onGeometryChange(for: Bool.self) { [composerTop] in $0.frame(in: .global).maxY > composerTop + 40 } action: { isAwayFromEnd = $0 }
     }
 
     private func row(_ message: ChatMessage) -> some View {
         MessageRow(message: message, isLast: message.id == thread.messages.last?.id) { thread.retry(message) }
             .equatable()
-    }
-
-    private func send() {
-        guard !draft.isEmpty, !thread.isResponding else { return }
-        let sent = draft
-        draft = Draft()
-        isWriting = false
-        thread.send(sent)
     }
 }
 

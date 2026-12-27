@@ -267,11 +267,37 @@ final class Machine {
         }
     }
 
-    private nonisolated struct List<Item: Decodable & Sendable>: Decodable, Sendable { let data: [Item] }
+    private nonisolated struct SessionPage: Decodable, Sendable {
+        struct Cursor: Decodable, Sendable { let next: String? }
+        let data: [MachineSession]
+        let cursor: Cursor?
+    }
 
-    func refreshSessions() async {
-        guard let list = try? JSONDecoder().decode(List<MachineSession>.self, from: await data("GET", "api/session", query: ["limit": "60"])) else { return }
-        sessions = list.data.sorted { $0.time.updated > $1.time.updated }
+    @ObservationIgnored private var sessionSearch = ""
+    /// Where the older chats start, while there are more.
+    private(set) var olderSessions: String?
+
+    func refreshSessions(search: String = "") async {
+        guard let page = try? await sessionPage(["search": search]), !Task.isCancelled else { return }
+        sessionSearch = search
+        sessions = page.data
+        olderSessions = page.cursor?.next
+    }
+
+    func loadOlderSessions() async {
+        guard let cursor = olderSessions, let page = try? await sessionPage(["search": sessionSearch, "cursor": cursor]), cursor == olderSessions else { return }
+        let known = Set(sessions.map(\.id))
+        sessions += page.data.filter { !known.contains($0.id) }
+        olderSessions = page.data.isEmpty ? nil : page.cursor?.next
+    }
+
+    private func sessionPage(_ query: [String: String]) async throws -> SessionPage {
+        // "null" leaves out the ones a chat opens for its own helpers.
+        var query = query.filter { !$0.value.isEmpty }
+        query["limit"] = "40"
+        query["parentID"] = "null"
+        if query["cursor"] == nil { query["order"] = "desc" }
+        return try JSONDecoder().decode(SessionPage.self, from: await data("GET", "api/session", query: query))
     }
 
     func rename(_ session: MachineSession, to title: String) async throws {
@@ -350,7 +376,7 @@ final class Machine {
     }
 
     /// Everything the server reports, as it happens.
-    func events() async throws -> AsyncThrowingStream<MachineEvent, Error> {
+    func events(of session: String?) async throws -> AsyncThrowingStream<MachineEvent, Error> {
         var request = try request("GET", "api/event", timeout: 90)
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         let (bytes, response) = try await urlSession.bytes(for: request)
@@ -360,7 +386,7 @@ final class Machine {
             let task = Task.detached {
                 do {
                     for try await line in bytes.lines {
-                        if let event = MachineEvent(line: line) { continuation.yield(event) }
+                        if let event = MachineEvent(line: line), event.sessionID == session { continuation.yield(event) }
                     }
                     continuation.finish()
                 } catch {
