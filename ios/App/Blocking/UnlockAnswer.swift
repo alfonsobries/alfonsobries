@@ -7,6 +7,7 @@ nonisolated struct UnlockRequest: Codable, Identifiable, Equatable, Sendable {
     let app: String?
     /// The time asked for.
     let minutes: Int?
+    let message: String?
     let status: String
     let requester: String
     let until: Date?
@@ -76,6 +77,9 @@ struct UnlockAnswerSheet: View {
                     VStack(spacing: 8) {
                         Image(systemName: "hourglass").font(.largeTitle).foregroundStyle(.indigo)
                         Text(request.question).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
+                        if let message = request.message {
+                            Text("“\(message)”").font(.body).multilineTextAlignment(.center).textSelection(.enabled)
+                        }
                         Text(detail(request)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }
                     .padding(.top, 8)

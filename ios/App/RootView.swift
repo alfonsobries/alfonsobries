@@ -83,6 +83,14 @@ private struct MainTabs: View {
         // The documents have to be on the phone before the connection is gone,
         // whichever tab the app opens on.
         .task { await wallet.refresh() }
-        .onChange(of: phase) { _, phase in if phase == .active { Task { await wallet.refresh() } } }
+        .onAppear {
+            router.openShieldDraft()
+            Blocking.shareWithWidgets()
+        }
+        .onChange(of: phase) { _, phase in
+            guard phase == .active else { return }
+            router.openShieldDraft()
+            Task { await wallet.refresh() }
+        }
     }
 }

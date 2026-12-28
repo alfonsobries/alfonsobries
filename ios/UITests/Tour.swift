@@ -153,6 +153,66 @@ final class Tour: XCTestCase {
         shot("blocking-loaded", wait: 1.5)
     }
 
+    func testBlockingAsk() {
+        app.terminate()
+        app.launchEnvironment["BLOCKING_PREVIEW"] = "1"
+        app.launch()
+        app.tabBars.buttons["Apps"].tap()
+        app.swipeLeft()
+        openApp("Bloqueo")
+        XCTAssertTrue(app.buttons["Editar Trabajo"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertFalse(app.staticTexts["Bloqueados a toda hora. No se puede apagar ni pedir permiso."].exists)
+        app.buttons["Bloquear"].firstMatch.tap()
+        tap("1 hora")
+        app.buttons["Pedirle a Saida"].firstMatch.tap()
+        tap("Con un mensaje")
+        XCTAssertTrue(app.buttons["Pedir"].waitForExistence(timeout: 5))
+        tap("30 minutos")
+        let field = app.textViews["Mensaje para Saida"].exists ? app.textViews["Mensaje para Saida"] : app.textFields["Mensaje para Saida"]
+        field.tap()
+        field.typeText("Es para contestar un mensaje")
+        shot("blocking-ask", wait: 1)
+        app.buttons["Pedir"].tap()
+        XCTAssertTrue(app.alerts["Solicitud enviada"].waitForExistence(timeout: 10))
+        shot("blocking-asked", wait: 1)
+        app.alerts.buttons["Entendido"].tap()
+        shot("blocking-waiting", wait: 1)
+    }
+
+    /// Puts the widget on the home screen and blocks from it with the app closed.
+    func testBlockingWidget() {
+        app.terminate()
+        app.launchEnvironment["BLOCKING_PREVIEW"] = "1"
+        app.launch()
+        app.tabBars.buttons["Apps"].tap()
+        app.swipeLeft()
+        openApp("Bloqueo")
+        XCTAssertTrue(app.buttons["Editar Trabajo"].firstMatch.waitForExistence(timeout: 6))
+        app.terminate()
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCUIDevice.shared.press(.home)
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).press(forDuration: 2.5)
+        shot("widget-edit", wait: 1)
+        home.buttons.matching(NSPredicate(format: "label IN {'Edit', 'Editar'}")).firstMatch.tap()
+        home.buttons.matching(NSPredicate(format: "label IN {'Add Widget', 'Agregar widget'}")).firstMatch.tap()
+        let search = home.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 8))
+        search.tap()
+        search.typeText("Bloqueo")
+        shot("widget-search", wait: 2)
+        home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Alfonso'")).firstMatch.tap()
+        home.swipeLeft()
+        shot("widget-gallery", wait: 2)
+        home.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget' OR label CONTAINS 'Agregar widget'")).firstMatch.tap()
+        XCUIDevice.shared.press(.home)
+        shot("widget-home", wait: 3)
+        let block = home.buttons["Bloquear Trabajo 1 hora"].firstMatch
+        XCTAssertTrue(block.waitForExistence(timeout: 8))
+        block.tap()
+        XCTAssertTrue(home.buttons["Pedirle a Saida 15 minutos para Trabajo"].firstMatch.waitForExistence(timeout: 15))
+        shot("widget-blocked", wait: 1)
+    }
+
     func testUnlockAnswer() throws {
         guard let id = settings["TOUR_UNLOCK"] else { throw XCTSkip("Needs a request to answer") }
         XCTAssertTrue(app.tabBars.buttons["Apps"].waitForExistence(timeout: 15))

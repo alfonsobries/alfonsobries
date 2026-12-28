@@ -17,6 +17,8 @@ final class Router {
     var blockingSetup: BlockingSetup?
     /// A request for time, waiting for this parent's answer.
     var unlockRequestID: Int?
+    /// Something to ask time for, waiting for Bloqueo to open it.
+    var unlockDraft: Unlocks.Draft?
     /// The code of another device asking to sign in.
     var deviceCode: String?
     var isShowingSettings = false
@@ -57,6 +59,13 @@ final class Router {
         if url.host() == MiniApp.wallet.rawValue { walletDocumentID = Int(url.lastPathComponent) }
 
         if let app = MiniApp(rawValue: url.host() ?? "") { show(app) }
+    }
+
+    /// What a shield left to ask for, when it opened the app.
+    func openShieldDraft() {
+        guard let draft = Unlocks.takeDraft() else { return }
+        unlockDraft = draft
+        show(.blocking)
     }
 
     func show(_ app: MiniApp) {
