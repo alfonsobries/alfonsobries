@@ -251,13 +251,43 @@ import Testing
 
 @Suite struct UnlockTests {
     @Test func onlyWhatIsInAGroupCanBeAskedFor() {
-        #expect(AskRule.allows(isSite: false, isListed: false, isInGroup: true, filtersWeb: true))
-        #expect(!AskRule.allows(isSite: false, isListed: false, isInGroup: false, filtersWeb: false))
-        #expect(AskRule.allows(isSite: true, isListed: true, isInGroup: true, filtersWeb: true))
-        #expect(AskRule.allows(isSite: true, isListed: false, isInGroup: true, filtersWeb: false))
-        // The filter covered it, whatever category it says it is.
-        #expect(!AskRule.allows(isSite: true, isListed: false, isInGroup: true, filtersWeb: true))
-        #expect(!AskRule.allows(isSite: true, isListed: false, isInGroup: false, filtersWeb: true))
+        func rule(site: Bool, listed: Bool = false, group: Bool, covering: Bool = true, filter: Bool) -> AskRule {
+            AskRule.decide(isSite: site, isListed: listed, isInGroup: group, isGroupCovering: covering, filtersWeb: filter)
+        }
+        #expect(rule(site: false, group: true, filter: true) == .named)
+        #expect(rule(site: false, group: false, filter: false) == .refused)
+        #expect(rule(site: true, listed: true, group: true, filter: true) == .named)
+        #expect(rule(site: true, group: true, filter: false) == .named)
+        #expect(rule(site: true, group: false, filter: true) == .refused)
+        // It may be the filter's: only while its group covers it, and never by name.
+        #expect(rule(site: true, group: true, filter: true) == .unnamed)
+        #expect(rule(site: true, group: true, covering: false, filter: true) == .refused)
+    }
+
+    @Test func aDraftLeftBehindIsNotOpened() {
+        let draft = Unlocks.Draft(groupName: "Redes", name: "Instagram")
+        #expect(draft.subject == "Instagram")
+        #expect(draft.isFresh(at: draft.madeAt.addingTimeInterval(60)))
+        #expect(!draft.isFresh(at: draft.madeAt.addingTimeInterval(11 * 60)))
+    }
+
+    @Test func aWidgetSaysHowItsGroupIs() {
+        let now = Date.now
+        var group = BlockBoard.Group(id: UUID(), name: "Redes", schedule: BlockSchedule(manual: .block(until: now.addingTimeInterval(3600))))
+        #expect(group.state(at: now) == .blocked)
+        #expect(group.state(at: now.addingTimeInterval(3601)) == .open)
+        #expect(group.moments(from: now) == [now, now.addingTimeInterval(3600)])
+        group.waitingUntil = now.addingTimeInterval(600)
+        #expect(group.state(at: now) == .waiting)
+        group.givenUntil = now.addingTimeInterval(900)
+        #expect(group.state(at: now) == .given(until: now.addingTimeInterval(900)))
+        #expect(group.state(at: now.addingTimeInterval(901)) == .blocked)
+        #expect(group.moments(from: now).count == 4)
+    }
+
+    @Test func aShieldFitsItsChoices() {
+        #expect(Unlocks.shieldChoices.count == 2)
+        #expect(Unlocks.shieldChoices.allSatisfy(Unlocks.choices.contains))
     }
 
     @Test func theWebFilterStaysOn() {

@@ -67,6 +67,10 @@ A simulator reaches the real printers of the house, and doesn't ask for the loca
 
 The phone reports when it leaves or reaches the house, and the API decides what to do with the air conditioners. Two signals watch for it, a `CLMonitor` zone and significant location changes, because either one can miss a crossing. Both need location access set to Always with precise location.
 
+## Blocking
+
+The shield asks for 15 minutes or 1 hour, or opens Bloqueo to choose the time and write a message. Only the app may touch the shields: the widget reads `BlockBoard`, and its buttons are `LiveActivityIntent`s so the system runs them in the app.
+
 ## The gym
 
 `App/Routine` has the rules the phone and the Mac share. On the phone, the chosen apps get their own

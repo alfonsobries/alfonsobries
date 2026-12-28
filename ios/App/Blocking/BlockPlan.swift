@@ -79,6 +79,40 @@ nonisolated enum Blocking {
 
     static func save(_ plan: Plan) {
         Vault.set((try? JSONEncoder().encode(plan)).map { String(decoding: $0, as: UTF8.self) }, for: vaultKey)
+        shareWithWidgets(plan)
+    }
+
+    /// Tells the widgets how the groups are now.
+    static func shareWithWidgets(_ plan: Plan = load(), asks: [Unlocks.Ask] = Unlocks.load(), now: Date = .now) {
+        #if targetEnvironment(simulator)
+        // The simulator can't choose apps, so there every group counts.
+        let ready = plan.groups
+        #else
+        let ready = plan.groups.filter(\.hasApps)
+        #endif
+        let groups = ready.map { group in
+            let mine = asks.filter { $0.group == group.id }
+            return BlockBoard.Group(
+                id: group.id, name: group.name, schedule: group.schedule,
+                givenUntil: mine.filter { $0.isFree(at: now) }.compactMap(\.until).max(),
+                waitingUntil: mine.filter { $0.isWaiting(at: now) }.map { $0.askedAt.addingTimeInterval(Unlocks.waitingTime) }.max()
+            )
+        }
+        BlockBoard(groups: groups, partner: Unlocks.partnerName).share()
+    }
+
+    /// Blocks a group by hand from outside its screen. Returns why it couldn't, if it couldn't.
+    static func block(_ id: BlockGroup.ID, minutes: Int, now: Date = .now) -> String? {
+        var plan = load()
+        guard let index = plan.groups.firstIndex(where: { $0.id == id }) else { return "Ese grupo ya no existe." }
+        // Already blocked: a shorter time would loosen it.
+        guard !BlockLock.isLocked(plan.groups[index], at: now) else { return nil }
+        plan.groups[index].schedule.manual = .block(until: now.addingTimeInterval(TimeInterval(minutes * 60)))
+        if let problem = BlockText.problem(with: plan) { return problem }
+        save(plan)
+        apply(plan, at: now)
+        do { try monitor(plan, now: now) } catch { return "El sistema no aceptó el horario." }
+        return nil
     }
 
     /// Puts up or takes down each group's shield for what the plan says at `date`.

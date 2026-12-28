@@ -45,6 +45,7 @@ final class BlockingStore {
                 BlockGroup(name: "Trabajo", schedule: BlockSchedule(rules: [weekend], breaks: [.init(start: 10 * 60, length: 15), .init(start: 13 * 60, length: 15), .init(start: 16 * 60, length: 15)])),
                 BlockGroup(name: "Redes", schedule: BlockSchedule(rules: [weekend], breaks: [.init(start: 13 * 60, length: 30)])),
             ]
+            Blocking.save(plan)
         }
         #endif
     }
@@ -62,6 +63,8 @@ final class BlockingStore {
     /// The system may have missed a start or an end while the phone was off,
     /// and an answer may have come while nobody looked.
     func catchUp() {
+        // A widget may have blocked a group meanwhile.
+        if !isPreview { plan = Blocking.load() }
         asks = Unlocks.load()
         Blocking.apply(plan)
         Task {
@@ -81,16 +84,18 @@ final class BlockingStore {
         return changed
     }
 
-    /// Asks the other parent for time on a whole group, when the shield couldn't.
-    func ask(for group: BlockGroup, minutes: Int) async {
+    /// Asks the other parent for time on one app, or on a whole group when the
+    /// shield couldn't. Returns why it wasn't sent, if it wasn't.
+    func ask(for draft: Unlocks.Draft, minutes: Int, message: String? = nil) async -> String? {
         do {
-            _ = try await Unlocks.request(group: group.name, name: nil, application: nil, domain: nil, minutes: minutes, wholeGroup: group.id)
+            _ = try await Unlocks.request(group: draft.groupName, name: draft.name, application: draft.application, domain: draft.domain, minutes: minutes, message: message, wholeGroup: draft.wholeGroup)
             asks = Unlocks.load()
-            notice = "Le pediste \(BlockText.duration(minutes)) a \(Unlocks.partnerName) para \(group.name). Te aviso cuando responda."
+            notice = "Le pediste \(BlockText.duration(minutes)) a \(Unlocks.partnerName) para \(draft.subject). Te aviso cuando responda."
+            return nil
         } catch let Unlocks.Failure.refused(message) {
-            problem = message
+            return message
         } catch {
-            problem = "No se pudo enviar. Revisa tu conexión."
+            return "No se pudo enviar. Revisa tu conexión."
         }
     }
 
@@ -198,7 +203,7 @@ struct BlockingScreen: View {
                             Label("Agregar grupo", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered).tint(.indigo)
-                        if Session.shared.person?.member == .alfonso { AdultCard(store: store) }
+                        if Session.shared.person?.member == .alfonso, !store.plan.blocksAdult { AdultCard(store: store) }
                         Text("No elijas esta app ni su categoría (Utilidades): aquí están los botones para desbloquear.")
                             .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
                         if !store.plan.groups.isEmpty, !store.isAnyLocked {
@@ -222,6 +227,9 @@ struct BlockingScreen: View {
             })
             .sheet(item: $editing) { group in
                 GroupEditor(group: group, isNew: !store.plan.groups.contains { $0.id == group.id }, isLocked: store.isLocked(group), store: store)
+            }
+            .sheet(item: $router.unlockDraft) { draft in
+                UnlockAskSheet(draft: draft) { minutes, message in await store.ask(for: draft, minutes: minutes, message: message) }
             }
             .confirmationDialog("¿Quitar todos los bloqueos?", isPresented: $isConfirmingOff, titleVisibility: .visible) {
                 Button("Quitar y apagar los horarios", role: .destructive) { store.turnEverythingOff() }
@@ -289,6 +297,7 @@ struct BlockingScreen: View {
     }
 }
 
+/// Offers Apple's filter of adult sites. Once on it can't be turned off, so there is nothing left to show.
 private struct AdultCard: View {
     let store: BlockingStore
     @State private var isConfirming = false
@@ -297,13 +306,11 @@ private struct AdultCard: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Sitios para adultos").font(.headline)
-                Text(store.plan.blocksAdult ? "Bloqueados a toda hora. No se puede apagar ni pedir permiso." : "A toda hora, con el filtro de Apple. También quita la navegación privada de Safari.")
+                Text("A toda hora, con el filtro de Apple. También quita la navegación privada de Safari.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            if store.plan.blocksAdult { Image(systemName: "lock.fill").foregroundStyle(.indigo).accessibilityLabel("Prendido") } else {
-                Button("Bloquear") { isConfirming = true }.buttonStyle(.bordered).tint(.indigo)
-            }
+            Button("Bloquear") { isConfirming = true }.buttonStyle(.bordered).tint(.indigo)
         }
         .card(padding: 18)
         .confirmationDialog("¿Bloquear los sitios para adultos?", isPresented: $isConfirming, titleVisibility: .visible) {
@@ -376,8 +383,9 @@ private struct GroupCard: View {
                     if blocked {
                         Menu {
                             ForEach(Unlocks.choices, id: \.self) { minutes in
-                                Button(BlockText.duration(minutes)) { Task { await store.ask(for: group, minutes: minutes) } }
+                                Button(BlockText.duration(minutes)) { Task { store.problem = await store.ask(for: wholeGroup, minutes: minutes) } }
                             }
+                            Button("Con un mensaje", systemImage: "text.bubble") { Router.shared.unlockDraft = wholeGroup }
                         } label: {
                             pill("Pedirle a \(Unlocks.partnerName)", systemImage: "person.badge.clock", prominent: true)
                         }
@@ -401,6 +409,8 @@ private struct GroupCard: View {
         .card(padding: 18)
         .sensoryFeedback(.impact, trigger: blocked)
     }
+
+    private var wholeGroup: Unlocks.Draft { .init(groupName: group.name, wholeGroup: group.id) }
 
     private func pill(_ title: String, systemImage: String, prominent: Bool) -> some View {
         Label(title, systemImage: systemImage)
