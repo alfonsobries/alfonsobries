@@ -198,9 +198,13 @@ final class Tour: XCTestCase {
         let search = home.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 8))
         search.tap()
-        search.typeText("Bloqueo")
+        search.typeText("Alfonso")
         shot("widget-search", wait: 2)
-        home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Alfonso'")).firstMatch.tap()
+        home.cells.matching(NSPredicate(format: "label BEGINSWITH 'Alfonso'")).firstMatch.tap()
+        // VPN, Aires, and then this one.
+        sleep(1)
+        home.swipeLeft()
+        sleep(1)
         home.swipeLeft()
         shot("widget-gallery", wait: 2)
         home.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget' OR label CONTAINS 'Agregar widget'")).firstMatch.tap()
