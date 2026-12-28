@@ -37,7 +37,7 @@ class UnlockRequestedNotification extends Notification
             title: $minutes === null
                 ? __('blocking.requested_title', $asked, self::LOCALE)
                 : __('blocking.requested_title_minutes', [...$asked, 'minutes' => $this->duration($minutes, self::LOCALE)], self::LOCALE),
-            body: __('blocking.requested_body', [], self::LOCALE),
+            body: $this->unlock->message ?? __('blocking.requested_body', [], self::LOCALE),
             url: config('site.app_scheme').'://permiso/'.$this->unlock->id,
             threadId: 'unlock',
         );

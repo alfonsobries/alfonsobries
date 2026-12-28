@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property string $group_name
  * @property string|null $app_name
  * @property int|null $minutes The time asked for
+ * @property string|null $message What the asking parent wrote
  * @property string $status
  * @property Carbon|null $until
  * @property Carbon|null $answered_at
@@ -51,6 +52,7 @@ class UnlockRequest extends Model
         'group_name',
         'app_name',
         'minutes',
+        'message',
         'status',
         'until',
         'answered_at',
@@ -106,7 +108,7 @@ class UnlockRequest extends Model
     }
 
     /**
-     * @return array{id: int, group: string, app: string|null, minutes: int|null, status: string, requester: string, until: string|null, expires_at: string, created_at: string}
+     * @return array{id: int, group: string, app: string|null, minutes: int|null, message: string|null, status: string, requester: string, until: string|null, expires_at: string, created_at: string}
      */
     public function toPayload(): array
     {
@@ -115,6 +117,7 @@ class UnlockRequest extends Model
             'group' => $this->group_name,
             'app' => $this->app_name,
             'minutes' => $this->minutes,
+            'message' => $this->message,
             'status' => $this->status === self::PENDING && ! $this->expires_at->isFuture() ? 'expired' : $this->status,
             'requester' => $this->requester->firstName(),
             'until' => $this->until?->toIso8601String(),

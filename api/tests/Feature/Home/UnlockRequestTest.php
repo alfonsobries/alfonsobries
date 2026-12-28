@@ -70,6 +70,27 @@ it('updates the waiting request when the time asked for changes', function () {
     Notification::assertSentToTimes($this->saida, UnlockRequestedNotification::class, 2);
 });
 
+it('carries a message to the other parent', function () {
+    $ask = fn (?string $message) => $this->actingAs($this->alfonso)
+        ->postJson(route('api.unlock-requests.store'), ['group' => 'Redes', 'app' => 'Instagram', 'minutes' => 15, 'message' => $message])->json('data');
+
+    $first = $ask('Es para contestar un mensaje');
+    expect($first['message'])->toBe('Es para contestar un mensaje');
+    Notification::assertSentTo($this->saida, UnlockRequestedNotification::class, fn ($notification) => $notification->toApns($this->saida)->body === 'Es para contestar un mensaje');
+
+    $ask(null);
+    Notification::assertSentToTimes($this->saida, UnlockRequestedNotification::class, 1);
+
+    expect($ask('Ya casi acabo'))->toMatchArray(['id' => $first['id'], 'message' => 'Ya casi acabo']);
+    Notification::assertSentToTimes($this->saida, UnlockRequestedNotification::class, 2);
+});
+
+it('refuses a message that is too long', function () {
+    $this->actingAs($this->alfonso)
+        ->postJson(route('api.unlock-requests.store'), ['group' => 'Redes', 'message' => str_repeat('a', 201)])
+        ->assertJsonValidationErrorFor('message');
+});
+
 it('frees the app for the minutes given and wakes the asking phone', function () {
     $this->travelTo(now()->setTime(15, 0));
     $unlock = UnlockRequest::factory()->for($this->alfonso, 'requester')->for($this->saida, 'approver')->create();
