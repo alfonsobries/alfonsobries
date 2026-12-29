@@ -76,6 +76,7 @@ struct PiggyMoneySheet: View {
     @State private var emoji: String
     @State private var note: String
     @State private var date: Date
+    @State private var place: PiggyPlace
     @State private var key = UUID()
     @State private var isSaving = false
     @State private var isAskingToDelete = false
@@ -88,19 +89,31 @@ struct PiggyMoneySheet: View {
         _emoji = State(initialValue: entry?.emoji ?? first.emoji)
         _note = State(initialValue: entry?.note ?? "")
         _date = State(initialValue: entry?.happenedOn.date ?? .now)
+        let bank = store.bank(of: child)
+        let fullest = PiggyPlace.allCases.max { bank?.held($0) ?? 0 < bank?.held($1) ?? 0 }
+        _place = State(initialValue: entry.map { $0.place ?? .parents } ?? (isIn ? bank?.usualPlace : fullest) ?? .parents)
     }
 
     private var reasons: [Reason] { isIn ? Reason.comingIn : Reason.goingOut }
     /// What it is called when nothing was written.
     private var usualName: String? { reasons.first { $0.emoji == emoji }?.name }
-    private var available: Int { (store.bank(of: child)?.balance ?? 0) - (entry?.amount ?? 0) }
+    private var available: Int { held(place) }
+    /// What a place has without counting this movement.
+    private func held(_ place: PiggyPlace) -> Int { (store.bank(of: child)?.held(place) ?? 0) - ((entry?.place ?? .parents) == place ? entry?.amount ?? 0 : 0) }
+    /// Taking out only asks when there is something in both.
+    private var asksForPlace: Bool { isIn || entry != nil || PiggyPlace.allCases.allSatisfy { held($0) > 0 } }
     private var isTooMuch: Bool { !isIn && amount > available }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section { PiggyAmount(amount: $amount) } footer: {
-                    if isTooMuch { Text("Solo hay \(PiggyText.money(available)).").foregroundStyle(.red) }
+                    if isTooMuch { Text("\(place.parentName) solo hay \(PiggyText.money(available)).").foregroundStyle(.red) }
+                }
+                if asksForPlace {
+                    Section(isIn ? "¿Dónde se guarda?" : "¿De dónde sale?") {
+                        HStack(spacing: 10) { ForEach(PiggyPlace.allCases, id: \.self) { option($0) } }.padding(.vertical, 4)
+                    }
                 }
                 Section(isIn ? "¿De dónde vino?" : "¿En qué se fue?") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6, alignment: .top), count: 4), spacing: 12) {
@@ -144,6 +157,22 @@ struct PiggyMoneySheet: View {
 
     private var isReady: Bool { amount > 0 && !isTooMuch && !isSaving }
 
+    private func option(_ item: PiggyPlace) -> some View {
+        let isChosen = item == place
+        return Button { place = item } label: {
+            VStack(spacing: 2) {
+                Text(item.emoji).font(.system(size: 30))
+                Text(item.parentName).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                Text("Hay \(PiggyText.money(held(item)))").font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+            }
+            .padding(.horizontal, 8).padding(.vertical, 10).frame(maxWidth: .infinity)
+            .background(isChosen ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(Color(.tertiarySystemFill)), in: .rect(cornerRadius: 18, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.tint, lineWidth: isChosen ? 3 : 0) }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.pressable).accessibilityElement(children: .combine).accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
+    }
+
     private func option(_ emoji: String, _ name: String, isChosen: Bool) -> some View {
         VStack(spacing: 4) {
             Text(emoji).font(.system(size: 30)).frame(width: 56, height: 56)
@@ -160,10 +189,10 @@ struct PiggyMoneySheet: View {
         let text = (note.orNil ?? usualName).map { String($0.prefix(80)) }
         await run {
             if var entry {
-                (entry.amount, entry.emoji, entry.note, entry.happenedOn) = (signed, emoji, text, Day(date))
+                (entry.amount, entry.emoji, entry.note, entry.happenedOn, entry.place) = (signed, emoji, text, Day(date), place)
                 try await store.update(entry)
             } else {
-                try await store.add(signed, emoji: emoji, note: text, on: Day(date), key: key, to: child)
+                try await store.add(signed, emoji: emoji, note: text, on: Day(date), place: place, key: key, to: child)
             }
         }
     }
@@ -172,6 +201,58 @@ struct PiggyMoneySheet: View {
         isSaving = true
         defer { isSaving = false }
         do { try await action(); dismiss() } catch is CancellationError {} catch { problem = error.localizedDescription }
+    }
+}
+
+/// What is in the piggy bank at home, counted again. The difference with what was
+/// written down becomes a movement.
+struct PiggyCountSheet: View {
+    let store: PiggyStore
+    let child: PiggyChild
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var amount: Int
+    @State private var key = UUID()
+    @State private var isSaving = false
+    @State private var problem: String?
+
+    init(store: PiggyStore, child: PiggyChild) {
+        (self.store, self.child) = (store, child)
+        _amount = State(initialValue: store.bank(of: child)?.held(.piggy) ?? 0)
+    }
+
+    private var written: Int { store.bank(of: child)?.held(.piggy) ?? 0 }
+    private var difference: Int { amount - written }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("¿Cuánto hay en su alcancía?") { PiggyAmount(amount: $amount) }
+                Section {
+                    LabeledContent("Teníamos anotado", value: PiggyText.money(written))
+                    if difference != 0 { LabeledContent(difference > 0 ? "Hay de más" : "Hay de menos", value: PiggyText.money(abs(difference))) }
+                } footer: {
+                    Text(difference == 0 ? "Está igual que lo anotado." : "La diferencia queda en la historia de su dinero.")
+                }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("Contar la alcancía").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Guardar", systemImage: "checkmark") { Task { await save() } }.disabled(difference == 0 || isSaving) }
+            }
+            .problem("No se pudo guardar", $problem)
+        }
+        .interactiveDismissDisabled(isSaving)
+    }
+
+    private func save() async {
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            try await store.add(difference, emoji: "🐷", note: "Contamos la alcancía", place: .piggy, key: key, to: child)
+            dismiss()
+        } catch is CancellationError {} catch { problem = error.localizedDescription }
     }
 }
 

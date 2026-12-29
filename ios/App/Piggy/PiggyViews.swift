@@ -31,6 +31,23 @@ struct PiggyPlaces: View {
     }
 }
 
+/// The ways to pay, as the buttons of a confirmation.
+struct PiggyPayButtons: View {
+    let bank: PiggyBank?
+    let price: Int
+    let pay: (PiggyPlace?) -> Void
+
+    var body: some View {
+        let payers = bank?.payers(price) ?? []
+        if payers.count > 1 {
+            Button("De lo que guardamos nosotros") { pay(.parents) }
+            Button("De su alcancía") { pay(.piggy) }
+        } else {
+            Button("Comprar por \(PiggyText.money(price))") { pay(payers.first) }
+        }
+    }
+}
+
 /// Lays its views one after another and goes on below.
 struct FlowRow: Layout {
     var spacing: CGFloat = 6

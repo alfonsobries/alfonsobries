@@ -19,6 +19,7 @@ struct PiggyChoiceScreen: View {
     @State private var custom: PiggyTreat?
     @State private var key = UUID()
     @State private var isBuying = false
+    @State private var isAskingWhere = false
     @State private var problem: String?
 
     private var bank: PiggyBank? { store.bank(of: child) }
@@ -146,7 +147,10 @@ struct PiggyChoiceScreen: View {
     @ViewBuilder private var decision: some View {
         switch side {
         case .treat where choice.canBuy:
-            ParentButton(title: "Comprar \(treat.name)", symbol: "bag.fill") { Task { await buy() } }.disabled(isBuying)
+            ParentButton(title: "Comprar \(treat.name)", symbol: "bag.fill") { Task { await askToBuy() } }.disabled(isBuying)
+                .confirmationDialog("¿Comprar \(treat.name)?", isPresented: $isAskingWhere, titleVisibility: .visible) {
+                    PiggyPayButtons(bank: bank, price: treat.price) { place in Task { await buy(from: place) } }
+                } message: { Text(bank?.payment(treat.price) ?? "") }
         case .dream:
             Button { dismiss() } label: { Label("Lo guardo", systemImage: "heart.fill").font(.headline).frame(maxWidth: .infinity, minHeight: 38) }.buttonStyle(.glassProminent)
         default: EmptyView()
@@ -171,12 +175,16 @@ struct PiggyChoiceScreen: View {
         }
     }
 
-    private func buy() async {
+    private func askToBuy() async {
         guard await gate.pass("Comprar \(treat.name) con el dinero de \(child.name)") else { return }
+        if bank?.usesPiggy == true { isAskingWhere = true } else { await buy(from: .parents) }
+    }
+
+    private func buy(from place: PiggyPlace?) async {
         isBuying = true
         defer { isBuying = false }
         do {
-            try await store.add(-treat.price, emoji: treat.emoji, note: treat.name, key: key, to: child)
+            try await store.add(-treat.price, emoji: treat.emoji, note: treat.name, place: place, key: key, to: child)
             dismiss()
         } catch is CancellationError {} catch { problem = error.localizedDescription }
     }
