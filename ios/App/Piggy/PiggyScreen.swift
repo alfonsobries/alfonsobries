@@ -8,9 +8,7 @@ struct PiggyScreen: View {
 
     @Environment(\.scenePhase) private var phase
     @State private var gate = ParentGate()
-    @State private var voice = PiggyVoice()
     @State private var sheet: Sheet?
-    @State private var mood = PiggyChild.Mood.happy
     @State private var isEditing = false
     @State private var isShowingAll = false
     @State private var buying: PiggyWish?
@@ -65,7 +63,7 @@ struct PiggyScreen: View {
                 case let .entry(entry): PiggyMoneySheet(store: store, child: child, entry: entry, isIn: entry.amount > 0)
                 case .newWish: PiggyWishSheet(store: store, child: child, wish: nil)
                 case let .wish(wish): PiggyWishSheet(store: store, child: child, wish: wish)
-                case let .choice(wish): PiggyChoiceScreen(store: store, voice: voice, child: child, wish: wish)
+                case let .choice(wish): PiggyChoiceScreen(store: store, child: child, wish: wish)
                 }
             }
             .tint(child.tint).fontDesign(.rounded)
@@ -76,12 +74,10 @@ struct PiggyScreen: View {
         .problem("No se pudo", $problem)
         .problem("Falta el código", $gate.problem)
         .task { await store.refresh() }
-        .onChange(of: store.bank(of: child)?.balance) { old, new in if let old, let new { react(from: old, to: new) } }
         .onChange(of: phase) { _, phase in
             if phase == .background { isEditing = false }
             if phase == .active { Task { await store.refresh() } }
         }
-        .onDisappear { voice.stop() }
     }
 
     private func content(_ bank: PiggyBank) -> some View {
@@ -99,13 +95,6 @@ struct PiggyScreen: View {
             .padding(.horizontal, 16).padding(.bottom, 24)
         }
         .refreshable { await store.refresh() }
-        .safeAreaInset(edge: .bottom) {
-            HStack(spacing: 10) {
-                ParentButton(title: "Meter", symbol: "plus") { ask("Meter dinero al banco de \(child.name)") { sheet = .money(isIn: true) } }
-                if bank.balance > 0 { ParentButton(title: "Sacar", symbol: "minus", isProminent: false) { ask("Sacar dinero del banco de \(child.name)") { sheet = .money(isIn: false) } } }
-            }
-            .padding(.horizontal, 20).padding(.bottom, 8)
-        }
     }
 
     // MARK: The jar
@@ -121,10 +110,12 @@ struct PiggyScreen: View {
             .padding(.top, 20)
             .accessibilityElement(children: .combine)
 
-            PiggyJar(balance: bank.balance, child: child) { voice.playClink() }
-                .frame(height: 340)
-                .padding(.leading, 96)
-                .overlay(alignment: .bottomLeading) { face(bank) }
+            PiggyJar(balance: bank.balance, child: child).frame(height: 340)
+            HStack(spacing: 10) {
+                ParentButton(title: "Meter", symbol: "plus") { ask("Meter dinero al banco de \(child.name)") { sheet = .money(isIn: true) } }
+                if bank.balance > 0 { ParentButton(title: "Sacar", symbol: "minus", isProminent: false) { ask("Sacar dinero del banco de \(child.name)") { sheet = .money(isIn: false) } } }
+            }
+            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 16)
         }
         .frame(maxWidth: .infinity)
         .background { LinearGradient(colors: child.sky, startPoint: .top, endPoint: .bottom) }
@@ -143,21 +134,6 @@ struct PiggyScreen: View {
             }
         }
         .frame(minHeight: 26)
-    }
-
-    private func face(_ bank: PiggyBank) -> some View {
-        Button { voice.say(PiggyText.summary(bank)) } label: {
-            child.face(voice.isSpeaking ? .excited : mood).resizable().scaledToFit().frame(width: 164, height: 200, alignment: .bottom)
-                .overlay(alignment: .topTrailing) {
-                    Image(systemName: "speaker.wave.2.fill").font(.subheadline.weight(.bold)).foregroundStyle(child.tint)
-                        .symbolEffect(.variableColor.iterative, isActive: voice.isSpeaking)
-                        .frame(width: 38, height: 38).background(.white, in: .circle).offset(x: 6, y: 4)
-                }
-                .contentShape(.rect)
-        }
-        .buttonStyle(.pressable)
-        .padding(.leading, 6)
-        .accessibilityLabel("Escuchar cuánto tiene \(child.name)")
     }
 
     // MARK: Wishes
@@ -180,10 +156,7 @@ struct PiggyScreen: View {
                 Spacer(minLength: 0)
             }
             PiggyPlaces(price: wish.price, amount: bank.balance)
-            HStack(spacing: 12) {
-                PiggySpeaker(voice: voice, text: missing > 0 ? "\(wish.name) cuesta \(PiggyText.pesos(wish.price)). Te faltan \(PiggyText.pesos(missing))." : "¡Ya te alcanza para \(wish.name)!")
-                if missing == 0 { ParentButton(title: "Comprar", symbol: "gift.fill") { ask("Comprar \(wish.name)") { buying = wish } } }
-            }
+            if missing == 0 { ParentButton(title: "Comprar", symbol: "gift.fill") { ask("Comprar \(wish.name)") { buying = wish } } }
         }
         .card(padding: 18, radius: 28)
         .animation(.smooth, value: bank)
@@ -230,7 +203,7 @@ struct PiggyScreen: View {
             ForEach(wishes) { wish in
                 let missing = bank.missing(for: wish)
                 HStack(spacing: 14) {
-                    Button { voice.say(missing > 0 ? "\(wish.name). Te faltan \(PiggyText.pesos(missing))." : "\(wish.name). ¡Ya te alcanza!") } label: {
+                    Button { sheet = .choice(wish) } label: {
                         HStack(spacing: 14) {
                             PiggyPicture(store: store, wish: wish, progress: bank.progress(wish), side: 62)
                             VStack(alignment: .leading, spacing: 5) {
@@ -245,7 +218,7 @@ struct PiggyScreen: View {
                         }
                         .contentShape(.rect)
                     }
-                    .buttonStyle(.pressable).accessibilityHint("Lo dice en voz alta")
+                    .buttonStyle(.pressable).accessibilityHint("Lo compara con algo de hoy")
                     if isEditing {
                         pencil(wish)
                     } else if missing == 0 {
@@ -264,7 +237,7 @@ struct PiggyScreen: View {
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 16) {
                     ForEach(wishes) { wish in
-                        Button { if isEditing { sheet = .wish(wish) } else { voice.say("\(wish.name). Lo compraste con tu ahorro.") } } label: {
+                        Button { sheet = .wish(wish) } label: {
                             VStack(spacing: 4) {
                                 PiggyPicture(store: store, wish: wish, side: 76)
                                 Text(wish.name).font(.subheadline.weight(.semibold)).lineLimit(1)
@@ -272,7 +245,7 @@ struct PiggyScreen: View {
                             }
                             .frame(width: 92)
                         }
-                        .buttonStyle(.pressable)
+                        .buttonStyle(.pressable).allowsHitTesting(isEditing).accessibilityRemoveTraits(isEditing ? [] : .isButton)
                     }
                 }
             }
@@ -293,7 +266,7 @@ struct PiggyScreen: View {
             title("La historia de mi dinero")
             LazyVStack(spacing: 6) {
                 ForEach(isShowingAll ? bank.entries : Array(bank.entries.prefix(6))) { entry in
-                    Button { if isEditing { sheet = .entry(entry) } else { voice.say(Self.told(entry)) } } label: {
+                    Button { sheet = .entry(entry) } label: {
                         HStack(spacing: 12) {
                             Text(entry.emoji).font(.system(size: 27)).frame(width: 48, height: 48)
                                 .background((entry.amount > 0 ? Color.green : .orange).opacity(0.16), in: .circle)
@@ -307,7 +280,7 @@ struct PiggyScreen: View {
                         }
                         .frame(minHeight: 56).contentShape(.rect)
                     }
-                    .buttonStyle(.pressable).accessibilityHint(isEditing ? "Lo edita" : "Lo dice en voz alta")
+                    .buttonStyle(.pressable).allowsHitTesting(isEditing).accessibilityRemoveTraits(isEditing ? [] : .isButton).accessibilityHint(isEditing ? "Lo edita" : "")
                 }
             }
             if bank.entries.count > 6 {
@@ -315,11 +288,6 @@ struct PiggyScreen: View {
             }
         }
         .card(padding: 18, radius: 28)
-    }
-
-    private static func told(_ entry: PiggyEntry) -> String {
-        let amount = PiggyText.pesos(abs(entry.amount))
-        return "\(entry.note ?? "") \(entry.amount > 0 ? "Entraron" : "Salieron") \(amount)."
     }
 
     private func title(_ text: String) -> some View { Text(text).font(.headline).accessibilityAddTraits(.isHeader) }
@@ -332,15 +300,5 @@ struct PiggyScreen: View {
 
     private func buy(_ wish: PiggyWish) async {
         do { try await store.buy(wish, key: UUID()) } catch is CancellationError {} catch { problem = error.localizedDescription }
-    }
-
-    private func react(from old: Int, to new: Int) {
-        guard new != old else { return }
-        if new > old { voice.playClink() }
-        withAnimation(.bouncy) { mood = new > old ? .excited : .proud }
-        Task {
-            try? await Task.sleep(for: .seconds(4))
-            withAnimation { mood = .happy }
-        }
     }
 }

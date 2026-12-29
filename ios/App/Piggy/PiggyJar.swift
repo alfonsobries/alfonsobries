@@ -2,13 +2,15 @@ import CoreMotion
 import RealityKit
 import SwiftUI
 
-/// The savings as coins in a glass jar. They fall, lean with the phone and hop
-/// when touched.
+/// The savings as coins in a glass jar, with the child next to it. The coins
+/// fall, lean with the phone and hop when touched; the child waves back and
+/// cheers when money comes in.
 struct PiggyJar: View {
     let balance: Int
     let child: PiggyChild
-    let onTouch: () -> Void
     @State private var scene = PiggyJarScene()
+    @State private var touches = 0
+    @State private var width: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
 
@@ -16,19 +18,23 @@ struct PiggyJar: View {
         RealityView { content in
             content.camera = .virtual
             content.add(scene.stage)
+            scene.updates = content.subscribe(to: SceneEvents.Update.self) { event in scene.advance(event.deltaTime) }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         // New coins come into sight instead of being cut by the edge.
         .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.1)], startPoint: .top, endPoint: .bottom) }
-        .onTapGesture {
-            scene.hop()
-            onTouch()
+        .onTapGesture { place in
+            if place.x < width * 0.44 { scene.wave() } else { scene.hop() }
+            touches += 1
         }
-        .task { await scene.prepare(tint: UIColor(child.tint)) }
+        .sensoryFeedback(.impact(weight: .light), trigger: touches)
+        .task { await scene.prepare(child) }
         .onChange(of: balance, initial: true) { _, balance in scene.show(balance) }
         .onChange(of: reduceMotion || phase != .active, initial: true) { _, isStill in scene.lean(!isStill) }
+        .onChange(of: reduceMotion, initial: true) { _, isReduced in scene.isStill = isReduced }
         .onDisappear { scene.lean(false) }
         .accessibilityElement()
-        .accessibilityLabel("Frasco con \(PiggyText.pesos(balance))")
+        .accessibilityLabel("\(child.name) y su frasco con \(PiggyText.pesos(balance))")
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Hace saltar las monedas")
     }
@@ -37,6 +43,9 @@ struct PiggyJar: View {
 @Observable
 final class PiggyJarScene {
     @ObservationIgnored let stage = Entity()
+    @ObservationIgnored var updates: EventSubscription?
+    @ObservationIgnored var isStill = false
+    @ObservationIgnored private let kid = PiggyKid()
     @ObservationIgnored private let world = Entity()
     @ObservationIgnored private let light = Entity()
     @ObservationIgnored private var models: [PiggyCoin: Entity] = [:]
@@ -44,10 +53,13 @@ final class PiggyJarScene {
     @ObservationIgnored private var shape: ShapeResource?
     @ObservationIgnored private var radius: Float = 0
     @ObservationIgnored private var balance = 0
+    /// The first coins are what there already was: nothing to cheer about.
+    @ObservationIgnored private var isFilled = false
     @ObservationIgnored private var filling: Task<Void, Never>?
     @ObservationIgnored private let motion = CMMotionManager()
 
     private static let inside: Float = 0.60
+    private static let place: SIMD3<Float> = [0.30, 0, 0]
     private static let gravity: Float = 9.8
     /// Half of a coin's thickness, for a radius of one.
     private static let half: Float = 0.115
@@ -56,7 +68,7 @@ final class PiggyJarScene {
     private func build() {
         let camera = PerspectiveCamera()
         camera.camera.fieldOfViewInDegrees = 26
-        camera.look(at: [0, 0.60, 0], from: [0, 1.25, 3.55], relativeTo: nil)
+        camera.look(at: [0, 0.63, 0], from: [0, 1.22, 3.95], relativeTo: nil)
         stage.addChild(camera)
 
         if let studio = WalletScene.light {
@@ -71,6 +83,7 @@ final class PiggyJarScene {
         var simulation = PhysicsSimulationComponent()
         simulation.gravity = [0, -Self.gravity, 0]
         world.components.set(simulation)
+        world.position = Self.place
         stage.addChild(world)
         buildWalls()
     }
@@ -95,7 +108,7 @@ final class PiggyJarScene {
         }
     }
 
-    func prepare(tint: UIColor) async {
+    func prepare(_ child: PiggyChild) async {
         guard stage.children.isEmpty else { return }
         build()
         if let jar = try? await Entity(named: "jar") {
@@ -104,12 +117,21 @@ final class PiggyJarScene {
             var glass = UnlitMaterial(color: .white)
             glass.blending = .transparent(opacity: 0.05)
             var ring = PhysicallyBasedMaterial()
-            ring.baseColor.tint = tint
+            ring.baseColor.tint = UIColor(child.tint)
             ring.roughness = 0.35
             paint(jar, "jar_glass", glass)
             paint(jar, "jar_ring", ring)
             if let ring = jar.findEntity(named: "jar_ring") { receiveLight(ring) }
+            jar.position = Self.place
             stage.addChild(jar)
+        }
+        if let model = try? await Entity(named: child.model) {
+            receiveLight(model)
+            kid.enter(model)
+            // In front of the jar, turned a little towards the money.
+            kid.stand.position = [-0.45, 0, 0.42]
+            kid.stand.orientation = simd_quatf(angle: 0.16, axis: [0, 1, 0])
+            stage.addChild(kid.stand)
         }
         shape = try? await ShapeResource.generateConvex(from: .generateCylinder(height: Self.half * 2, radius: 1))
         for coin in PiggyCoin.allCases {
@@ -123,6 +145,7 @@ final class PiggyJarScene {
 
     func show(_ balance: Int) {
         guard balance != self.balance else { return }
+        if isFilled, balance > self.balance { kid.cheer() }
         self.balance = balance
         fill()
     }
@@ -130,6 +153,7 @@ final class PiggyJarScene {
     /// Brings the jar to the balance: what is new falls in, what left goes up.
     private func fill() {
         guard !models.isEmpty, let shape else { return }
+        isFilled = true
         let goal = PiggyCoin.count(balance)
         let total = goal.values.reduce(0, +)
         // Few coins are big ones, so there is always something to see.
@@ -193,6 +217,9 @@ final class PiggyJarScene {
             entity.removeFromParent()
         }
     }
+
+    func advance(_ interval: TimeInterval) { kid.advance(Float(min(interval, 1.0 / 20)), isStill: isStill) }
+    func wave() { kid.wave() }
 
     func hop() {
         for entity in coins.values.joined() {

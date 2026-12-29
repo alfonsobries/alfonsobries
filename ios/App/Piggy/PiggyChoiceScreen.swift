@@ -4,7 +4,6 @@ import SwiftUI
 /// here changes nothing: only a parent can make it real.
 struct PiggyChoiceScreen: View {
     let store: PiggyStore
-    let voice: PiggyVoice
     let child: PiggyChild
     let wish: PiggyWish
 
@@ -60,7 +59,6 @@ struct PiggyChoiceScreen: View {
         .sensoryFeedback(.impact(weight: .light), trigger: side)
         .problem("No se pudo", $problem)
         .problem("Falta el código", $gate.problem)
-        .onDisappear { voice.stop() }
         .task(id: "\(treat.id)-\(isSpending)") { await eat() }
     }
 
@@ -118,7 +116,6 @@ struct PiggyChoiceScreen: View {
     private func card(_ which: Side, name: String, price: Int, @ViewBuilder picture: () -> some View, @ViewBuilder coins: () -> some View) -> some View {
         Button {
             withAnimation(.smooth) { side = which }
-            say(which)
         } label: {
             VStack(spacing: 8) {
                 picture()
@@ -142,7 +139,6 @@ struct PiggyChoiceScreen: View {
         return HStack(alignment: .top, spacing: 12) {
             child.face(side == .dream ? .proud : .curious).resizable().scaledToFit().frame(width: 68, height: 92, alignment: .bottom).padding([.horizontal, .top], 6).background(LinearGradient(colors: child.sky, startPoint: .top, endPoint: .bottom), in: .rect(cornerRadius: 20, style: .continuous)).clipShape(.rect(cornerRadius: 20, style: .continuous)).accessibilityHidden(true)
             Text(text).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
-            PiggySpeaker(voice: voice, text: text)
         }
         .card(padding: 16, radius: 28)
     }
@@ -158,10 +154,7 @@ struct PiggyChoiceScreen: View {
     }
 
     private func said(_ side: Side) -> String { side == .treat ? choice.text(treatLasts: treat.lasts) : choice.savingText }
-    private func say(_ side: Side) { voice.say(said(side)) }
-
     private func choose(_ item: PiggyTreat) {
-        voice.stop()
         withAnimation(.smooth) { (treat, side) = (item, nil) }
         key = UUID()
     }

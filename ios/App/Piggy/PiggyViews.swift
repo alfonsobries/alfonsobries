@@ -88,18 +88,6 @@ struct PiggyPicture: View {
     }
 }
 
-/// Says out loud what is written next to it.
-struct PiggySpeaker: View {
-    let voice: PiggyVoice
-    let text: String
-
-    var body: some View {
-        Button("Escuchar", systemImage: "speaker.wave.2.fill") { voice.say(text) }
-            .labelStyle(.iconOnly).font(.headline).frame(width: 48, height: 48)
-            .background(.tint.opacity(0.14), in: .circle).foregroundStyle(.tint).buttonStyle(.pressable)
-    }
-}
-
 /// A big button that needs a parent, and says so with a lock.
 struct ParentButton: View {
     let title: String
