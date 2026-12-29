@@ -145,7 +145,10 @@ final class PiggyJarScene {
 
     func show(_ balance: Int) {
         guard balance != self.balance else { return }
-        if isFilled, balance > self.balance { kid.cheer() }
+        if isFilled, balance > self.balance {
+            kid.cheer()
+            PiggySound.playClink()
+        }
         self.balance = balance
         fill()
     }
@@ -222,6 +225,7 @@ final class PiggyJarScene {
     func wave() { kid.wave() }
 
     func hop() {
+        PiggySound.playClink()
         for entity in coins.values.joined() {
             push(entity, [.random(in: -0.5 ... 0.5), .random(in: 1.1 ... 2.3), .random(in: -0.5 ... 0.5)])
         }
