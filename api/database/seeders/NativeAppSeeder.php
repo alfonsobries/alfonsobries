@@ -124,11 +124,12 @@ class NativeAppSeeder extends Seeder
 
         $entries = [
             ['regina', 100, '👵', 'De la abuela', 40], ['regina', 85, '🍋', 'Vendió limonada', 21], ['regina', -30, '🍦', 'Un helado', 12], ['regina', 50, '🦷', 'Ratón de los dientes', 3],
-            ['andres', 50, '🎂', 'Cumpleaños', 30], ['andres', 20, '🧹', null, 5],
+            ['andres', 50, '🎂', 'Cumpleaños', 30], ['andres', 20, '🧹', null, 5, 'piggy'],
         ];
 
-        foreach ($entries as [$child, $amount, $emoji, $note, $days]) {
-            PiggyEntry::query()->create(['key' => (string) Str::uuid7(), 'child' => $child, 'user_id' => $alfonso->id, 'amount' => $amount, 'emoji' => $emoji, 'note' => $note, 'happened_on' => now()->subDays($days)]);
+        foreach ($entries as $entry) {
+            [$child, $amount, $emoji, $note, $days] = $entry;
+            PiggyEntry::query()->create(['place' => $entry[5] ?? 'parents', 'key' => (string) Str::uuid7(), 'child' => $child, 'user_id' => $alfonso->id, 'amount' => $amount, 'emoji' => $emoji, 'note' => $note, 'happened_on' => now()->subDays($days)]);
         }
 
         foreach ([['regina', 'Muñeca', '🪆', 300, true], ['regina', 'Plumones', '🖍️', 120, false], ['regina', 'Bicicleta', '🚲', 2400, false], ['andres', 'Dinosaurio', '🦖', 180, true]] as [$child, $name, $emoji, $price, $main]) {

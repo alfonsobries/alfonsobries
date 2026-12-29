@@ -8,13 +8,16 @@ use App\Events\PiggyChanged;
 use App\Models\PiggyEntry;
 use App\Models\PiggyWish;
 use App\Piggy\Child;
+use App\Piggy\Place;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Ramsey\Uuid\Uuid;
 
 /** The children's piggy banks, kept by both parents. Every change answers with all of them. */
 class PiggyController extends Controller
@@ -31,7 +34,14 @@ class PiggyController extends Controller
         $validated = $this->validatedEntry($request);
         $key = $request->validate(['key' => ['required', 'uuid']])['key'];
 
-        $this->changingMoney($child, fn () => PiggyEntry::query()->firstOrCreate(['key' => $key], [...$validated, 'child' => $child, 'user_id' => $request->user()->id]));
+        $place = Place::tryFrom($validated['place'] ?? '');
+        $movement = [...$validated, 'child' => $child, 'user_id' => $request->user()->id];
+
+        $this->changingMoney($child, function () use ($movement, $key, $place): void {
+            if (! PiggyEntry::query()->where('key', $key)->exists()) {
+                $this->record($movement, $key, $place);
+            }
+        });
 
         return $this->changed(201);
     }
@@ -51,7 +61,10 @@ class PiggyController extends Controller
 
     public function destroyEntry(PiggyEntry $entry): JsonResponse
     {
-        $this->changingMoney($entry->child, fn () => $entry->delete());
+        // A purchase paid from two places is taken back whole.
+        $this->changingMoney($entry->child, fn () => $entry->piggy_wish_id === null
+            ? $entry->delete()
+            : PiggyEntry::query()->where('piggy_wish_id', $entry->piggy_wish_id)->delete());
 
         return $this->changed();
     }
@@ -91,15 +104,15 @@ class PiggyController extends Controller
     /** Pays for the wish with what the child has. */
     public function buyWish(Request $request, PiggyWish $wish): JsonResponse
     {
-        $key = $request->validate(['key' => ['required', 'uuid']])['key'];
+        $validated = $request->validate(['key' => ['required', 'uuid'], 'place' => ['sometimes', Rule::enum(Place::class)]]);
+        $place = Place::tryFrom($validated['place'] ?? '');
 
-        $this->changingMoney($wish->child, function () use ($request, $wish, $key): void {
+        $this->changingMoney($wish->child, function () use ($request, $wish, $validated, $place): void {
             if ($wish->purchase()->exists()) {
                 return;
             }
 
-            PiggyEntry::query()->create([
-                'key' => $key,
+            $this->record([
                 'child' => $wish->child,
                 'user_id' => $request->user()->id,
                 'piggy_wish_id' => $wish->id,
@@ -107,7 +120,7 @@ class PiggyController extends Controller
                 'emoji' => $wish->emoji,
                 'note' => $wish->name,
                 'happened_on' => $this->today(),
-            ]);
+            ], $validated['key'], $place);
         });
 
         return $this->changed();
@@ -132,11 +145,12 @@ class PiggyController extends Controller
         return response($contents, 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'private, no-store']);
     }
 
-    /** @return array{amount: int, emoji: string, note: string|null, happened_on: string} */
+    /** @return array{amount: int, place?: string, emoji: string, note: string|null, happened_on: string} */
     private function validatedEntry(Request $request): array
     {
         return $request->validate([
             'amount' => ['required', 'integer', 'not_in:0', 'between:-'.self::MAX_AMOUNT.','.self::MAX_AMOUNT],
+            'place' => ['sometimes', Rule::enum(Place::class)],
             'emoji' => ['required', 'string', 'max:32'],
             'note' => ['present', 'nullable', 'string', 'max:80'],
             'happened_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.$this->today()],
@@ -154,6 +168,44 @@ class PiggyController extends Controller
         ]);
     }
 
+    /**
+     * Without a place, money comes in with the parents, and goes out from one
+     * place when it has enough or from both when neither does.
+     *
+     * @param  array{child: Child, amount: int, ...}  $movement
+     */
+    private function record(array $movement, string $key, ?Place $place): void
+    {
+        $amounts = $place === null ? $this->places($movement['child'], $movement['amount']) : [$place->value => $movement['amount']];
+
+        foreach ($amounts as $where => $amount) {
+            PiggyEntry::query()->create([...$movement, 'amount' => $amount, 'place' => $where, 'key' => $key]);
+            // The second part has its own key, always the same one.
+            $key = Uuid::uuid5($key, 'rest')->toString();
+        }
+    }
+
+    /** @return array<string, int> */
+    private function places(Child $child, int $amount): array
+    {
+        $withParents = $this->held($child, Place::Parents);
+
+        if ($amount > 0 || $withParents + $amount >= 0) {
+            return [Place::Parents->value => $amount];
+        }
+
+        if ($withParents === 0 || $this->held($child, Place::Piggy) + $amount >= 0) {
+            return [Place::Piggy->value => $amount];
+        }
+
+        return [Place::Parents->value => -$withParents, Place::Piggy->value => $amount + $withParents];
+    }
+
+    private function held(Child $child, Place $place): int
+    {
+        return (int) PiggyEntry::query()->where('child', $child)->where('place', $place)->sum('amount');
+    }
+
     private function keepOneMain(PiggyWish $wish): void
     {
         if ($wish->is_main) {
@@ -162,7 +214,7 @@ class PiggyController extends Controller
     }
 
     /**
-     * Nothing may leave a piggy bank owing money. Changes to one bank wait for
+     * Nothing may leave a piggy bank, or a place in it, owing money. Changes to one bank wait for
      * each other, also when it has no movements to lock yet.
      */
     private function changingMoney(Child $child, callable $change): void
@@ -170,8 +222,10 @@ class PiggyController extends Controller
         cache()->lock("piggy:{$child->value}", 10)->block(5, fn () => DB::transaction(function () use ($child, $change): void {
             $change();
 
-            if ((int) PiggyEntry::query()->where('child', $child)->sum('amount') < 0) {
-                throw ValidationException::withMessages(['amount' => __('piggy.not_enough', ['child' => $child->displayName()])]);
+            $held = array_map(fn (Place $place): int => $this->held($child, $place), Place::cases());
+
+            if (min($held) < 0) {
+                throw ValidationException::withMessages(['amount' => __(array_sum($held) < 0 ? 'piggy.not_enough' : 'piggy.not_enough_there', ['child' => $child->displayName()])]);
             }
         }));
     }
@@ -209,6 +263,7 @@ class PiggyController extends Controller
             'entries' => $entries->map(fn (PiggyEntry $entry): array => [
                 'id' => $entry->id,
                 'amount' => $entry->amount,
+                'place' => $entry->place->value,
                 'emoji' => $entry->emoji,
                 'note' => $entry->note,
                 'happened_on' => $entry->happened_on->toDateString(),

@@ -103,6 +103,48 @@ it('keeps the money that bought a wish out after deleting it', function (): void
     $this->deleteJson(route('api.piggy.wishes.destroy', $wish))->assertOk()->assertJsonPath('data.banks.0.balance', 30)->assertJsonPath('data.banks.0.wishes', []);
 });
 
+it('keeps apart what the parents hold and what is in the piggy bank', function (): void {
+    $this->postJson(route('api.piggy.entries.store', 'andres'), piggyMovement(100))->assertCreated()->assertJsonPath('data.banks.1.entries.0.place', 'parents');
+    $this->postJson(route('api.piggy.entries.store', 'andres'), piggyMovement(40, ['place' => 'piggy']))->assertCreated()
+        ->assertJsonPath('data.banks.1.balance', 140)->assertJsonPath('data.banks.1.entries.0.place', 'piggy');
+
+    $this->postJson(route('api.piggy.entries.store', 'andres'), piggyMovement(-50, ['place' => 'piggy']))->assertJsonValidationErrors(['amount' => __('piggy.not_enough_there', ['child' => 'Andrés'])]);
+    $this->postJson(route('api.piggy.entries.store', 'andres'), piggyMovement(10, ['place' => 'mattress']))->assertJsonValidationErrors('place');
+
+    $first = PiggyEntry::query()->oldest('id')->firstOrFail();
+    $this->putJson(route('api.piggy.entries.update', $first), piggyMovement(90, ['place' => 'piggy']))->assertOk()->assertJsonPath('data.banks.1.balance', 130);
+    // Without a place it stays where it was.
+    $this->putJson(route('api.piggy.entries.update', $first), piggyMovement(80))->assertOk();
+    expect($first->refresh()->place->value)->toBe('piggy');
+});
+
+it('takes a payment from one place when it can and from both when it must', function (int $price, array $parts): void {
+    $this->postJson(route('api.piggy.entries.store', 'regina'), piggyMovement(30));
+    $this->postJson(route('api.piggy.entries.store', 'regina'), piggyMovement(50, ['place' => 'piggy']));
+    $movement = piggyMovement(-$price);
+
+    $this->postJson(route('api.piggy.entries.store', 'regina'), $movement)->assertCreated();
+    $this->postJson(route('api.piggy.entries.store', 'regina'), $movement)->assertCreated()->assertJsonPath('data.banks.0.balance', 80 - $price);
+
+    expect(PiggyEntry::query()->where('amount', '<', 0)->pluck('amount', 'place')->all())->toBe($parts);
+})->with([
+    'the parents have it' => [20, ['parents' => -20]],
+    'only the piggy bank has it' => [45, ['piggy' => -45]],
+    'neither has it alone' => [70, ['parents' => -30, 'piggy' => -40]],
+]);
+
+it('takes back a purchase paid from two places whole', function (): void {
+    $wish = piggyWish(price: 70);
+    $this->postJson(route('api.piggy.entries.store', 'regina'), piggyMovement(30));
+    $this->postJson(route('api.piggy.entries.store', 'regina'), piggyMovement(50, ['place' => 'piggy']));
+    $this->postJson(route('api.piggy.wishes.buy', $wish), ['key' => (string) Str::uuid7(), 'place' => 'piggy'])->assertUnprocessable();
+    $this->postJson(route('api.piggy.wishes.buy', $wish), ['key' => (string) Str::uuid7()])->assertOk()->assertJsonPath('data.banks.0.balance', 10);
+
+    $part = PiggyEntry::query()->where('piggy_wish_id', $wish->id)->firstOrFail();
+    $this->deleteJson(route('api.piggy.entries.destroy', $part))->assertOk()
+        ->assertJsonPath('data.banks.0.balance', 80)->assertJsonPath('data.banks.0.wishes.0.bought_on', null);
+});
+
 it('stores one picture per wish', function (): void {
     $wish = piggyWish();
     $this->getJson(route('api.piggy.wishes.picture.show', $wish))->assertNotFound();
