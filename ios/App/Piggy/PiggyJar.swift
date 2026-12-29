@@ -99,19 +99,15 @@ final class PiggyJarScene {
         guard stage.children.isEmpty else { return }
         build()
         if let jar = try? await Entity(named: "jar") {
-            var glass = PhysicallyBasedMaterial()
-            glass.baseColor.tint = .white
-            glass.roughness = 0.35
-            glass.metallic = 0.0
-            // Reflections ignore the opacity, so more than a hint hides the coins.
-            glass.specular = 0.02
-            glass.blending = .transparent(opacity: 0.2)
+            // The scene has no background, so the glass adds its white to what is behind
+            // instead of mixing with it. A little goes a long way.
+            var glass = UnlitMaterial(color: .white)
+            glass.blending = .transparent(opacity: 0.05)
             var ring = PhysicallyBasedMaterial()
             ring.baseColor.tint = tint
             ring.roughness = 0.35
             paint(jar, "jar_glass", glass)
             paint(jar, "jar_ring", ring)
-            // The glass takes no room light: it would turn into milk.
             if let ring = jar.findEntity(named: "jar_ring") { receiveLight(ring) }
             stage.addChild(jar)
         }
