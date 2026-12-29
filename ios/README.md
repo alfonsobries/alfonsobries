@@ -46,7 +46,8 @@ Each child has an icon that opens their own bank (`App/Piggy`): the savings as c
 far they are, and where the money came from. They can look and weigh a treat against a wish; everything that changes
 money or wishes goes through `ParentGate` (Face ID or the passcode) first.
 
-There is one balance per child, and every wish is measured against all of it. Amounts are whole pesos. Prices and
+Every movement says where the money is (`PiggyPlace`): with the parents, or in the child's own piggy bank at home, which can
+be counted again at any time. The jar shows both together, and every wish is measured against all of it. Amounts are whole pesos. Prices and
 savings are drawn with the same coin (`PiggyCoin`), so they can be compared by counting. The coins, the jar and the children are
 models made in Blender (`Resources/Piggy`); `PiggyJar` gives the coins physics and `PiggyKid` moves the joints. In debug builds `PARENT_GATE=open` skips the parent check.
 

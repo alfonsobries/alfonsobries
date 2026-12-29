@@ -15,10 +15,11 @@ struct PiggyScreen: View {
     @State private var problem: String?
 
     enum Sheet: Identifiable {
-        case money(isIn: Bool), entry(PiggyEntry), newWish, wish(PiggyWish), choice(PiggyWish)
+        case money(isIn: Bool), count, entry(PiggyEntry), newWish, wish(PiggyWish), choice(PiggyWish)
         var id: String {
             switch self {
             case let .money(isIn): "money-\(isIn)"
+            case .count: "count"
             case let .entry(entry): "entry-\(entry.id)"
             case .newWish: "wish"
             case let .wish(wish): "wish-\(wish.id)"
@@ -60,6 +61,7 @@ struct PiggyScreen: View {
             Group {
                 switch item {
                 case let .money(isIn): PiggyMoneySheet(store: store, child: child, entry: nil, isIn: isIn)
+                case .count: PiggyCountSheet(store: store, child: child)
                 case let .entry(entry): PiggyMoneySheet(store: store, child: child, entry: entry, isIn: entry.amount > 0)
                 case .newWish: PiggyWishSheet(store: store, child: child, wish: nil)
                 case let .wish(wish): PiggyWishSheet(store: store, child: child, wish: wish)
@@ -69,8 +71,8 @@ struct PiggyScreen: View {
             .tint(child.tint).fontDesign(.rounded)
         }
         .confirmationDialog("¿Comprar \(buying?.name ?? "")?", isPresented: Binding { buying != nil } set: { if !$0 { buying = nil } }, titleVisibility: .visible, presenting: buying) { wish in
-            Button("Comprar por \(PiggyText.money(wish.price))") { Task { await buy(wish) } }
-        } message: { _ in Text("El dinero sale del frasco.") }
+            PiggyPayButtons(bank: store.bank(of: child), price: wish.price) { place in Task { await buy(wish, from: place) } }
+        } message: { wish in Text(store.bank(of: child)?.payment(wish.price) ?? "") }
         .problem("No se pudo", $problem)
         .problem("Falta el código", $gate.problem)
         .task { await store.refresh() }
@@ -110,6 +112,7 @@ struct PiggyScreen: View {
             .padding(.top, 20)
             .accessibilityElement(children: .combine)
 
+            if bank.usesPiggy { places(bank).padding(.horizontal, 16).padding(.top, 12) }
             PiggyJar(balance: bank.balance, child: child).frame(height: 340)
             HStack(spacing: 10) {
                 ParentButton(title: "Meter", symbol: "plus") { ask("Meter dinero al banco de \(child.name)") { sheet = .money(isIn: true) } }
@@ -121,6 +124,31 @@ struct PiggyScreen: View {
         .background { LinearGradient(colors: child.sky, startPoint: .top, endPoint: .bottom) }
         .clipShape(.rect(cornerRadius: 32, style: .continuous))
         .animation(.smooth, value: bank.balance)
+    }
+
+    /// Where the coins of the jar really are.
+    private func places(_ bank: PiggyBank) -> some View {
+        HStack(spacing: 10) {
+            place(.parents, bank)
+            Button { ask("Contar la alcancía de \(child.name)") { sheet = .count } } label: { place(.piggy, bank) }
+                .buttonStyle(.pressable).accessibilityHint("Para papás: cuenta lo que hay")
+        }
+    }
+
+    private func place(_ place: PiggyPlace, _ bank: PiggyBank) -> some View {
+        HStack(spacing: 8) {
+            Text(place.emoji).font(.title2).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(PiggyText.money(bank.held(place))).font(.headline).monospacedDigit().contentTransition(.numericText(value: Double(bank.held(place))))
+                Text(place.name).font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.75)
+            }
+            Spacer(minLength: 0)
+            if place == .piggy { Image(systemName: "lock.fill").font(.caption2).opacity(0.5).accessibilityHidden(true) }
+        }
+        .foregroundStyle(.black.opacity(0.82))
+        .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 54)
+        .background(.white.opacity(0.55), in: .rect(cornerRadius: 18, style: .continuous))
+        .contentShape(.rect).accessibilityElement(children: .combine)
     }
 
     private func coinCount(_ balance: Int) -> some View {
@@ -272,7 +300,7 @@ struct PiggyScreen: View {
                                 .background((entry.amount > 0 ? Color.green : .orange).opacity(0.16), in: .circle)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(entry.note ?? (entry.amount > 0 ? "Entró dinero" : "Salió dinero")).font(.body.weight(.medium)).lineLimit(1)
-                                Text(Format.day(entry.happenedOn.date)).font(.footnote).foregroundStyle(.secondary)
+                                Text(Format.day(entry.happenedOn.date) + (entry.place == .piggy ? " · Mi alcancía" : "")).font(.footnote).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 8)
                             Text((entry.amount > 0 ? "+" : "−") + PiggyText.money(abs(entry.amount))).font(.headline).monospacedDigit().foregroundStyle(entry.amount > 0 ? AnyShapeStyle(.green) : AnyShapeStyle(.orange)).brightness(-0.08)
@@ -298,7 +326,7 @@ struct PiggyScreen: View {
         Task { if await gate.pass(reason) { action() } }
     }
 
-    private func buy(_ wish: PiggyWish) async {
-        do { try await store.buy(wish, key: UUID()) } catch is CancellationError {} catch { problem = error.localizedDescription }
+    private func buy(_ wish: PiggyWish, from place: PiggyPlace?) async {
+        do { try await store.buy(wish, from: place, key: UUID()) } catch is CancellationError {} catch { problem = error.localizedDescription }
     }
 }

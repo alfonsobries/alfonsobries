@@ -44,6 +44,20 @@ nonisolated enum PiggyCoin: Int, CaseIterable, Sendable {
     }
 }
 
+/// Where the money really is.
+nonisolated enum PiggyPlace: String, Codable, CaseIterable, Sendable {
+    /// Kept by the parents, who write it down.
+    case parents
+    /// In the child's own piggy bank at home.
+    case piggy
+
+    /// As the child reads it.
+    var name: String { self == .parents ? "Con mamá y papá" : "En mi alcancía" }
+    /// As a parent reads it.
+    var parentName: String { self == .parents ? "Con nosotros" : "En su alcancía" }
+    var emoji: String { self == .parents ? "🏠" : "🐷" }
+}
+
 nonisolated struct PiggyEntry: Codable, Hashable, Identifiable, Sendable {
     let id: Int
     var amount: Int
@@ -51,6 +65,8 @@ nonisolated struct PiggyEntry: Codable, Hashable, Identifiable, Sendable {
     var note: String?
     var happenedOn: Day
     var wishId: Int?
+    /// Nothing when it was stored on the phone before places existed.
+    var place: PiggyPlace?
 }
 
 nonisolated struct PiggyWish: Codable, Hashable, Identifiable, Sendable {
@@ -74,6 +90,25 @@ nonisolated struct PiggyBank: Codable, Equatable, Sendable {
     var bought: [PiggyWish] { wishes.filter { $0.boughtOn != nil }.sorted { $0.boughtOn! > $1.boughtOn! } }
     /// What they are saving for: the chosen one, or the closest.
     var dream: PiggyWish? { pending.first(where: \.isMain) ?? pending.min { $0.price < $1.price } }
+
+    func held(_ place: PiggyPlace) -> Int { entries.reduce(0) { $0 + (($1.place ?? .parents) == place ? $1.amount : 0) } }
+    /// Until something is kept in the piggy bank, there is only one place.
+    var usesPiggy: Bool { entries.contains { $0.place == .piggy } }
+    /// New money goes where the last one went.
+    var usualPlace: PiggyPlace { entries.first { $0.amount > 0 }?.place ?? .parents }
+
+    /// The places that can pay for it alone. None when it takes both.
+    func payers(_ price: Int) -> [PiggyPlace] { PiggyPlace.allCases.filter { held($0) >= price && price > 0 } }
+
+    /// Where the coins have to be taken from.
+    func payment(_ price: Int) -> String {
+        switch payers(price) {
+        case []: "Salen \(PiggyText.money(held(.parents))) de lo que guardan ustedes y \(PiggyText.money(price - held(.parents))) de su alcancía."
+        case [.piggy]: "Sale de su alcancía."
+        case [.parents]: "Sale de lo que guardan ustedes."
+        default: "¿De dónde sale el dinero?"
+        }
+    }
 
     func progress(_ wish: PiggyWish) -> Double { PiggyMath.progress(balance, of: wish.price) }
     func missing(for wish: PiggyWish) -> Int { max(0, wish.price - balance) }
@@ -185,13 +220,14 @@ final class PiggyStore {
         }
     }
 
-    /// The key makes a second try of the same movement count once.
-    func add(_ amount: Int, emoji: String, note: String?, on day: Day = Day(.now), key: UUID, to child: PiggyChild) async throws {
-        try await write("POST", "piggy/\(child.rawValue)/entries", Self.body(amount, emoji, note, day).merging(["key": .string(key.uuidString)]) { $1 })
+    /// The key makes a second try of the same movement count once. Without a
+    /// place, money goes out of both when neither has enough.
+    func add(_ amount: Int, emoji: String, note: String?, on day: Day = Day(.now), place: PiggyPlace?, key: UUID, to child: PiggyChild) async throws {
+        try await write("POST", "piggy/\(child.rawValue)/entries", Self.body(amount, emoji, note, day, place).merging(["key": .string(key.uuidString)]) { $1 })
     }
 
     func update(_ entry: PiggyEntry) async throws {
-        try await write("PUT", "piggy/entries/\(entry.id)", Self.body(entry.amount, entry.emoji, entry.note, entry.happenedOn))
+        try await write("PUT", "piggy/entries/\(entry.id)", Self.body(entry.amount, entry.emoji, entry.note, entry.happenedOn, entry.place))
     }
 
     func delete(_ entry: PiggyEntry) async throws { try await write("DELETE", "piggy/entries/\(entry.id)") }
@@ -210,7 +246,9 @@ final class PiggyStore {
     }
 
     func delete(_ wish: PiggyWish) async throws { try await write("DELETE", "piggy/wishes/\(wish.id)") }
-    func buy(_ wish: PiggyWish, key: UUID) async throws { try await write("POST", "piggy/wishes/\(wish.id)/buy", ["key": .string(key.uuidString)]) }
+    func buy(_ wish: PiggyWish, from place: PiggyPlace?, key: UUID) async throws {
+        try await write("POST", "piggy/wishes/\(wish.id)/buy", ["key": .string(key.uuidString)].merging(Self.place(place)) { $1 })
+    }
 
     /// What the thing in a picture is called.
     func describe(_ png: Data) async -> String? {
@@ -229,9 +267,11 @@ final class PiggyStore {
         pictures[name] = ImageStore.decode(data, side: 220)
     }
 
-    private static func body(_ amount: Int, _ emoji: String, _ note: String?, _ day: Day) -> [String: JSON] {
-        ["amount": .int(amount), "emoji": .string(emoji), "note": JSON(note), "happened_on": .string(day.text)]
+    private static func body(_ amount: Int, _ emoji: String, _ note: String?, _ day: Day, _ place: PiggyPlace?) -> [String: JSON] {
+        ["amount": .int(amount), "emoji": .string(emoji), "note": JSON(note), "happened_on": .string(day.text)].merging(Self.place(place)) { $1 }
     }
+
+    private static func place(_ place: PiggyPlace?) -> [String: JSON] { place.map { ["place": .string($0.rawValue)] } ?? [:] }
 
     @discardableResult
     private func write(_ method: String, _ path: String, _ body: [String: JSON] = [:]) async throws -> Int? {

@@ -31,6 +31,22 @@ struct PiggyTests {
         #expect(PiggyChoice(balance: 30, dream: 200, treat: 50).text(treatLasts: true) == "Todavía no te alcanza. Te faltan 20 pesos.")
     }
 
+    @Test func knowsWhereTheMoneyIs() throws {
+        let json = Data("""
+        {"child":"andres","balance":80,"wishes":[],"entries":[
+        {"id":3,"amount":-10,"emoji":"🍬","note":null,"happened_on":"2027-03-15","wish_id":null,"place":"parents"},
+        {"id":2,"amount":50,"emoji":"🎂","note":null,"happened_on":"2027-03-14","wish_id":null,"place":"piggy"},
+        {"id":1,"amount":40,"emoji":"👵","note":null,"happened_on":"2027-03-13","wish_id":null}]}
+        """.utf8)
+        let bank = try API.decode(PiggyBank.self, from: json)
+        #expect(bank.held(.parents) == 30 && bank.held(.piggy) == 50)
+        #expect(bank.usualPlace == .piggy && bank.usesPiggy)
+        #expect(bank.payers(20) == [.parents, .piggy])
+        #expect(bank.payers(45) == [.piggy])
+        #expect(bank.payers(70).isEmpty)
+        #expect(bank.payment(70).contains("$30") && bank.payment(70).contains("$40"))
+    }
+
     @Test func picksTheDream() throws {
         let json = Data("""
         {"child":"andres","balance":70,"entries":[{"id":1,"amount":70,"emoji":"🎂","note":null,"happened_on":"2027-03-15","wish_id":null}],"wishes":[
