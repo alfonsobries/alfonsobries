@@ -23,11 +23,11 @@
 ## ios/ - SwiftUI
 
 Purpose: a private app for two people - a chat, plus small apps for the air conditioners, smart plugs,
-storage boxes, expenses, savings, family documents, printing, translations and the home VPN.
+storage boxes, expenses, savings, the children's banks, family documents, printing, translations and the home VPN.
 `ios/README.md` has the layout.
 
 - API access: `API` (`ios/App/Core/API.swift`) sends a Sanctum bearer token kept in the
-  keychain. Chats, expenses, savings and documents update live over Reverb private channels.
+  keychain. Chats, expenses, savings, the children's banks and documents update live over Reverb private channels.
 - The details and scans of the family's documents are encrypted before they are stored, and scans only
   travel through the API, never through a link to the storage. `wallet:remind` tells both parents as a
   passport or a visa gets close to its expiry; a voter card only in its last three months, and

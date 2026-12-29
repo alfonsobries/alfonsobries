@@ -18,6 +18,7 @@ struct AppsScreen: View {
     @State private var boxes: BoxStore
     @State private var expenses: ExpenseStore
     @State private var savings: SavingsStore
+    @State private var piggy: PiggyStore
     private let wallet: WalletStore
     @State private var vpn = VPNStore()
     @State private var scans = ScanStore()
@@ -34,6 +35,7 @@ struct AppsScreen: View {
         _boxes = State(initialValue: BoxStore(api: api, cache: cache))
         _expenses = State(initialValue: ExpenseStore(api: api, realtime: realtime, cache: cache, me: person.member ?? .alfonso))
         _savings = State(initialValue: SavingsStore(api: api, realtime: realtime, cache: cache, me: person.member ?? .alfonso))
+        _piggy = State(initialValue: PiggyStore(api: api, realtime: realtime, cache: cache))
         self.wallet = wallet
         _unlocks = State(initialValue: UnlockInbox(api: api))
     }
@@ -214,6 +216,8 @@ struct AppsScreen: View {
         case .boxes: BoxesScreen(store: boxes)
         case .expenses: ExpensesScreen(store: expenses)
         case .savings: SavingsScreen(store: savings)
+        case .regina: PiggyScreen(store: piggy, child: .regina)
+        case .andres: PiggyScreen(store: piggy, child: .andres)
         case .wallet: WalletScreen(store: wallet)
         case .printing: PrintScreen()
         case .scanning: ScanScreen(store: scans)

@@ -23,6 +23,7 @@ use App\Http\Controllers\LocationPointController;
 use App\Http\Controllers\LogoutController;
 use App\Http\Controllers\MachineController;
 use App\Http\Controllers\PaymentAccountController;
+use App\Http\Controllers\PiggyController;
 use App\Http\Controllers\PlugController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\PushTokenController;
@@ -118,6 +119,19 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::put('/entries/{entry}', 'updateEntry')->whereNumber('entry')->name('entries.update');
             Route::delete('/entries/{entry}', 'destroyEntry')->whereNumber('entry')->name('entries.destroy');
             Route::get('/documents/{document}', 'document')->whereNumber('document')->name('documents.show');
+        });
+
+        Route::controller(PiggyController::class)->prefix('piggy')->name('piggy.')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/{child}/entries', 'storeEntry')->name('entries.store');
+            Route::put('/entries/{entry}', 'updateEntry')->whereNumber('entry')->name('entries.update');
+            Route::delete('/entries/{entry}', 'destroyEntry')->whereNumber('entry')->name('entries.destroy');
+            Route::post('/{child}/wishes', 'storeWish')->name('wishes.store');
+            Route::put('/wishes/{wish}', 'updateWish')->whereNumber('wish')->name('wishes.update');
+            Route::delete('/wishes/{wish}', 'destroyWish')->whereNumber('wish')->name('wishes.destroy');
+            Route::post('/wishes/{wish}/buy', 'buyWish')->whereNumber('wish')->name('wishes.buy');
+            Route::post('/wishes/{wish}/picture', 'storePicture')->whereNumber('wish')->name('wishes.picture.store');
+            Route::get('/wishes/{wish}/picture', 'picture')->whereNumber('wish')->name('wishes.picture.show');
         });
 
         Route::controller(WalletController::class)->prefix('wallet')->name('wallet.')->group(function () {

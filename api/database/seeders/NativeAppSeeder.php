@@ -12,11 +12,14 @@ use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\HomeMessage;
 use App\Models\PaymentAccount;
+use App\Models\PiggyEntry;
+use App\Models\PiggyWish;
 use App\Models\SavingsDocument;
 use App\Models\SavingsGoal;
 use App\Models\User;
 use App\Models\WalletDocument;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -40,6 +43,7 @@ class NativeAppSeeder extends Seeder
         $this->expenses($alfonso, $saida);
         $this->savings($alfonso, $saida);
         $this->wallet();
+        $this->piggyBanks($alfonso);
         $this->boxes();
         $this->chats($alfonso);
         $this->translations($alfonso);
@@ -111,6 +115,25 @@ class NativeAppSeeder extends Seeder
         }
 
         $goal->accounts->firstOrFail()->entries()->create(['user_id' => $alfonso->id, 'amount' => -8_000, 'note' => 'Llantas del coche', 'happened_on' => now()->subMonths(2)]);
+    }
+
+    private function piggyBanks(User $alfonso): void
+    {
+        PiggyEntry::query()->delete();
+        PiggyWish::query()->delete();
+
+        $entries = [
+            ['regina', 100, '👵', 'De la abuela', 40], ['regina', 85, '🍋', 'Vendió limonada', 21], ['regina', -30, '🍦', 'Un helado', 12], ['regina', 50, '🦷', 'Ratón de los dientes', 3],
+            ['andres', 50, '🎂', 'Cumpleaños', 30], ['andres', 20, '🧹', null, 5],
+        ];
+
+        foreach ($entries as [$child, $amount, $emoji, $note, $days]) {
+            PiggyEntry::query()->create(['key' => (string) Str::uuid7(), 'child' => $child, 'user_id' => $alfonso->id, 'amount' => $amount, 'emoji' => $emoji, 'note' => $note, 'happened_on' => now()->subDays($days)]);
+        }
+
+        foreach ([['regina', 'Muñeca', '🪆', 300, true], ['regina', 'Plumones', '🖍️', 120, false], ['regina', 'Bicicleta', '🚲', 2400, false], ['andres', 'Dinosaurio', '🦖', 180, true]] as [$child, $name, $emoji, $price, $main]) {
+            PiggyWish::query()->create(['child' => $child, 'name' => $name, 'emoji' => $emoji, 'price' => $price, 'is_main' => $main]);
+        }
     }
 
     private function wallet(): void

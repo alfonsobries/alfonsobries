@@ -1,0 +1,49 @@
+@testable import Alfonso
+import Foundation
+import Testing
+
+struct PiggyTests {
+    @Test func countsWithTensUntilThereAreTooMany() {
+        #expect(PiggyCoin.count(235) == [.ten: 23, .one: 5])
+        #expect(PiggyCoin.count(1000) == [.ten: 100, .one: 0])
+        #expect(PiggyCoin.count(1235) == [.hundred: 12, .ten: 3, .one: 5])
+        #expect(PiggyCoin.count(-5) == [.ten: 0, .one: 0])
+        #expect(PiggyCoin.count(900_000)[.hundred] == 180)
+    }
+
+    @Test func splitsAPriceIntoPlaces() {
+        #expect(PiggyMath.places(price: 45, amount: 25, unit: .ten) == [1, 1, 0.5, 0, 0])
+        // The last place is only worth what is left of the price.
+        #expect(PiggyMath.places(price: 45, amount: 45, unit: .ten) == [1, 1, 1, 1, 1])
+        #expect(PiggyMath.places(price: 20, amount: 500, unit: .ten) == [1, 1])
+        for price in [1, 9, 10, 300, 301, 3000] {
+            #expect(PiggyCoin.unit(for: price).map { PiggyMath.places(price: price, amount: 0, unit: $0).count <= 30 } == true)
+        }
+        #expect(PiggyCoin.unit(for: 3001) == nil)
+    }
+
+    @Test func tellsWhatSpendingDoesToTheDream() {
+        let far = PiggyChoice(balance: 150, dream: 200, treat: 50)
+        #expect(far.canBuy && far.missingNow == 50 && far.missingAfter == 100)
+        #expect(far.text(treatLasts: false) == "Ahorita te faltan 50 pesos. Si compras esto, te van a faltar 100 pesos. Y hoy mismo se acaba.")
+        #expect(PiggyChoice(balance: 220, dream: 200, treat: 50).text(treatLasts: true).hasPrefix("Ahorita ya te alcanza"))
+        #expect(PiggyChoice(balance: 250, dream: 200, treat: 50).text(treatLasts: true).contains("los dos"))
+        #expect(PiggyChoice(balance: 30, dream: 200, treat: 50).text(treatLasts: true) == "Todavía no te alcanza. Te faltan 20 pesos.")
+    }
+
+    @Test func picksTheDream() throws {
+        let json = Data("""
+        {"child":"andres","balance":70,"entries":[{"id":1,"amount":70,"emoji":"🎂","note":null,"happened_on":"2027-03-15","wish_id":null}],"wishes":[
+        {"id":1,"name":"Dino","emoji":"🦖","price":180,"is_main":false,"picture":null,"bought_on":null},
+        {"id":2,"name":"Pelota","emoji":"⚽️","price":60,"is_main":false,"picture":"x","bought_on":null},
+        {"id":3,"name":"Carro","emoji":"🚗","price":40,"is_main":true,"picture":null,"bought_on":"2027-03-01"}]}
+        """.utf8)
+        var bank = try API.decode(PiggyBank.self, from: json)
+        // A bought one is not a dream anymore, whatever it was before.
+        #expect(bank.dream?.name == "Pelota")
+        #expect(bank.bought.map(\.name) == ["Carro"])
+        bank.wishes[0].isMain = true
+        #expect(bank.dream?.name == "Dino")
+        #expect(PiggyText.summary(bank) == "Tienes 70 pesos. Para Dino te faltan 110 pesos.")
+    }
+}

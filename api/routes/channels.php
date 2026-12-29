@@ -44,3 +44,8 @@ Broadcast::channel('savings', function ($user) {
 Broadcast::channel('wallet', function ($user) {
     return $user->isParent();
 });
+
+// The children's piggy banks.
+Broadcast::channel('piggy', function ($user) {
+    return $user->isParent();
+});
