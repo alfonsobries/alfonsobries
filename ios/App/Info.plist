@@ -55,6 +55,8 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Toma fotos para el chat y las cajas, escanea documentos y lee los códigos QR.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Confirma que son sus papás antes de mover el dinero de los niños.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Encuentra las impresoras de la casa para imprimir y escanear.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
@@ -63,6 +65,8 @@
 	<string>Usa tu ubicación para guardar dónde está la casa y, si lo prendes, tu historial de lugares.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Graba notas de voz para el chat.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Mueve las monedas del frasco cuando inclinas el teléfono.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Guarda imágenes en tus fotos.</string>
 	<key>UIApplicationSceneManifest</key>

@@ -1,6 +1,6 @@
 # iOS app
 
-A private SwiftUI app for two people: a chat, and small apps for the air conditioners, storage boxes, expenses, savings, family documents, printing, translations and the home VPN. The watch app controls the air conditioners.
+A private SwiftUI app for two people: a chat, and small apps for the air conditioners, storage boxes, expenses, savings, the children's banks, family documents, printing, translations and the home VPN. The watch app controls the air conditioners.
 
 ## Run it
 
@@ -23,7 +23,7 @@ Debug builds read `API_URL` and `API_TOKEN` from the environment, so a simulator
 
 - `App/Core`: API client, realtime, cache, session, push and presence
 - `App/Chat`: the assistant. `App/Machine`: the same thread, talking to a Mac through `companion/`
-- `App/Climate`, `App/Plugs`, `App/Boxes`, `App/Expenses`, `App/Savings`, `App/Wallet`, `App/Printing`, `App/Translator`, `App/VPN`: the small apps. VPN goes through `companion/` and only Alfonso sees it
+- `App/Climate`, `App/Plugs`, `App/Boxes`, `App/Expenses`, `App/Savings`, `App/Piggy`, `App/Wallet`, `App/Printing`, `App/Translator`, `App/VPN`: the small apps. VPN goes through `companion/` and only Alfonso sees it
 - `Watch`, `WatchWidget`: the watch app and its complication
 - `Widgets`: home screen widgets and Control Center controls for the VPN and the air conditioners. They read the API token and the Mac pairing from a keychain group the app shares with them
 
@@ -39,6 +39,16 @@ A document is drawn as a 3D object (`WalletModel`). Don't put a `contextMenu` on
 alive, and its scene stops the next one from being drawn. A `Menu` with a primary action doesn't.
 
 The phone's search finds the apps (`OpenAppIntent`) and the names of the documents (`Spotlight`), never what they say.
+
+## The children's banks
+
+Each child has an icon that opens their own bank (`App/Piggy`): the savings as coins in a jar, what they want to buy and how
+far they are, and where the money came from. They can look, listen and weigh a treat against a wish; everything that changes
+money or wishes goes through `ParentGate` (Face ID or the passcode) first.
+
+There is one balance per child, and every wish is measured against all of it. Amounts are whole pesos. Prices and
+savings are drawn with the same coin (`PiggyCoin`), so they can be compared by counting. The coins and the jar are models made
+in Blender (`Resources/Piggy`); `PiggyJar` gives them physics. In debug builds `PARENT_GATE=open` skips the parent check.
 
 ## Printing
 

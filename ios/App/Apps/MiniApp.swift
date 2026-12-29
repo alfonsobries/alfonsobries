@@ -6,6 +6,7 @@ enum MiniApp: String, CaseIterable, Identifiable {
     case boxes = "cajas"
     case expenses = "gastos"
     case savings = "ahorro"
+    case regina, andres
     case wallet = "wallet"
     case printing = "imprimir"
     case scanning = "escanear"
@@ -23,6 +24,8 @@ enum MiniApp: String, CaseIterable, Identifiable {
         case .boxes: "Cajas"
         case .expenses: "Gastos"
         case .savings: "Ahorro"
+        case .regina: "Regina"
+        case .andres: "Andrés"
         case .wallet: "Wallet"
         case .printing: "Imprimir"
         case .scanning: "Escanear"
@@ -40,6 +43,8 @@ enum MiniApp: String, CaseIterable, Identifiable {
         case .boxes: .iconCajas
         case .expenses: .iconGastos
         case .savings: .iconAhorro
+        case .regina: .iconRegina
+        case .andres: .iconAndres
         case .wallet: .iconWallet
         case .printing: .iconImprimir
         case .scanning: .iconEscanear
@@ -57,6 +62,8 @@ enum MiniApp: String, CaseIterable, Identifiable {
         case .boxes: .orange
         case .expenses: .green
         case .savings: SavingsColor.tint
+        case .regina: PiggyChild.regina.tint
+        case .andres: PiggyChild.andres.tint
         case .wallet: .indigo
         case .printing: .indigo
         case .scanning: .teal
@@ -77,6 +84,7 @@ extension MiniApp {
         case .boxes: ["bodega", "guardar", "etiquetas", "inventario"]
         case .expenses: ["dinero", "compras", "tarjeta", "presupuesto"]
         case .savings: ["dinero", "meta", "departamento"]
+        case .regina, .andres: ["banco", "alcancía", "ahorros", "frasco", "monedas", "domingo", "juguetes"]
         case .wallet: ["cartera", "documentos", "pasaporte", "visa", "INE", "licencia", "identificación"]
         case .printing: ["impresora", "fotos", "fotocopiar", "Canon", "Epson"]
         case .scanning: ["escáner", "digitalizar", "documentos", "PDF", "copias", "Epson"]

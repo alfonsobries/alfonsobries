@@ -97,7 +97,7 @@ final class WalletScene {
     @ObservationIgnored private var isHeld = false
     @ObservationIgnored private var time: Float = 0
     private static let radiansPerPoint: Float = 0.011
-    private static let light: EnvironmentResource? = studio()
+    static let light: EnvironmentResource? = studio()
 
     init() {
         let camera = PerspectiveCamera()
@@ -197,7 +197,7 @@ final class WalletScene {
     }
 }
 
-private extension Entity {
+extension Entity {
     func visit(_ action: (Entity) -> Void) {
         action(self)
         for child in children { child.visit(action) }

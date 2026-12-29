@@ -9,7 +9,7 @@ final class Tour: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = true
         guard let api = settings["TOUR_API"], let token = settings["TOUR_TOKEN"] else { throw XCTSkip("Needs a local API") }
-        app.launchEnvironment = ["API_URL": api, "API_TOKEN": token, "MACHINE_LINK": settings["TOUR_MACHINE"] ?? ""]
+        app.launchEnvironment = ["API_URL": api, "API_TOKEN": token, "MACHINE_LINK": settings["TOUR_MACHINE"] ?? "", "PARENT_GATE": "open"]
         if settings["TOUR_LARGE"] != nil { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"] }
         app.launch()
     }
@@ -33,6 +33,46 @@ final class Tour: XCTestCase {
         let icon = app.buttons[name].firstMatch
         XCTAssertTrue(icon.waitForExistence(timeout: 5))
         icon.tap()
+    }
+
+    func testPiggyBank() {
+        openApp("Regina")
+        shot("piggy", wait: 5)
+        app.swipeUp()
+        shot("piggy-middle")
+        app.swipeUp()
+        shot("piggy-history")
+        app.swipeDown()
+        app.swipeDown()
+        tap("Meter")
+        XCTAssertTrue(app.buttons["Sumar 100 pesos"].waitForExistence(timeout: 5))
+        app.buttons["Sumar 100 pesos"].tap()
+        tap("Vendió algo")
+        shot("piggy-add")
+        app.buttons["Meter $100"].tap()
+        shot("piggy-dropping", wait: 1.6)
+        XCTAssertTrue(app.staticTexts["$305"].waitForExistence(timeout: 5) || app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '$305'")).firstMatch.exists)
+        shot("piggy-enough", wait: 3)
+        app.swipeUp()
+        shot("piggy-dream-ready")
+    }
+
+    func testPiggyChoice() {
+        openApp("Andrés")
+        shot("piggy-andres", wait: 4)
+        app.swipeUp()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS '¿Qué prefiero?'")).firstMatch.tap()
+        shot("choice", wait: 1.5)
+        app.buttons["Helado, 40 pesos"].tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Helado, $40'")).firstMatch.tap()
+        shot("choice-treat", wait: 1.2)
+        shot("choice-eaten", wait: 4)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Dinosaurio, $180'")).firstMatch.tap()
+        shot("choice-dream", wait: 1.2)
+        tap("Cerrar")
+        tap("Editar, para papás")
+        tap("Editar Dinosaurio")
+        shot("wish-editor", wait: 1.5)
     }
 
     func testChat() {
