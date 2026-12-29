@@ -171,6 +171,35 @@ nonisolated struct PiggyChoice: Equatable, Sendable {
     }
 }
 
+/// What buying one wish does to another one. When there isn't enough yet, it is
+/// what happens once there is: buying it takes everything.
+nonisolated struct PiggyVersus: Equatable, Sendable {
+    let balance: Int
+    let price: Int
+    let other: Int
+
+    var canBuy: Bool { price <= balance }
+    var left: Int { max(0, balance - price) }
+    var missingOtherNow: Int { max(0, other - balance) }
+    var missingOther: Int { max(0, other - left) }
+
+    var spending: String {
+        canBuy ? "Usas \(PiggyText.pesos(price))." : "Primero te falta juntar \(PiggyText.pesos(price - balance))."
+    }
+
+    var remaining: String {
+        if left > 0 { return "Te quedan \(PiggyText.pesos(left))." }
+        return canBuy ? "Ya no te queda dinero." : "Cuando lo compres, ya no te queda dinero."
+    }
+
+    var effect: String {
+        if missingOther == 0 { return "¡También te alcanza para este!" }
+        if left == 0 { return "Para este empiezas otra vez desde cero. Cuesta \(PiggyText.pesos(other))." }
+        if missingOtherNow == 0 { return "Para este ya no te alcanza. Te van a faltar \(PiggyText.pesos(missingOther))." }
+        return "Para este te van a faltar \(PiggyText.pesos(missingOther)). Ahorita te faltan \(PiggyText.pesos(missingOtherNow))."
+    }
+}
+
 /// Amounts written the way they are said.
 nonisolated enum PiggyText {
     static func pesos(_ amount: Int) -> String { amount == 1 ? "1 peso" : "\(amount.formatted(.number.locale(Format.locale))) pesos" }

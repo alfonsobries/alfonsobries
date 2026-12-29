@@ -31,6 +31,35 @@ struct PiggyPlaces: View {
     }
 }
 
+/// One of two things to choose from, with the coins it takes.
+struct PiggyOptionCard<Picture: View, Coins: View>: View {
+    let name: String
+    let price: Int
+    let isChosen: Bool
+    let choose: () -> Void
+    @ViewBuilder let picture: Picture
+    @ViewBuilder let coins: Coins
+
+    var body: some View {
+        Button(action: choose) {
+            VStack(spacing: 8) {
+                picture
+                Text(name).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                Text(PiggyText.money(price)).font(.title3.weight(.heavy)).foregroundStyle(.tint)
+                coins
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 28, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(.tint, lineWidth: isChosen ? 4 : 0) }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.pressable)
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+}
+
 /// The ways to pay, as the buttons of a confirmation.
 struct PiggyPayButtons: View {
     let bank: PiggyBank?

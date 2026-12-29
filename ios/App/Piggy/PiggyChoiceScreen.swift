@@ -115,24 +115,7 @@ struct PiggyChoiceScreen: View {
     }
 
     private func card(_ which: Side, name: String, price: Int, @ViewBuilder picture: () -> some View, @ViewBuilder coins: () -> some View) -> some View {
-        Button {
-            withAnimation(.smooth) { side = which }
-        } label: {
-            VStack(spacing: 8) {
-                picture()
-                Text(name).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
-                Text(PiggyText.money(price)).font(.title3.weight(.heavy)).foregroundStyle(.tint)
-                coins()
-                Spacer(minLength: 0)
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 28, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(.tint, lineWidth: side == which ? 4 : 0) }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.pressable)
-        .accessibilityAddTraits(side == which ? .isSelected : [])
+        PiggyOptionCard(name: name, price: price, isChosen: side == which, choose: { withAnimation(.smooth) { side = which } }, picture: picture, coins: coins)
     }
 
     private var outcome: some View {

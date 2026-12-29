@@ -15,7 +15,7 @@ struct PiggyScreen: View {
     @State private var problem: String?
 
     enum Sheet: Identifiable {
-        case money(isIn: Bool), count, entry(PiggyEntry), newWish, wish(PiggyWish), choice(PiggyWish)
+        case money(isIn: Bool), count, entry(PiggyEntry), newWish, wish(PiggyWish), choice(PiggyWish), compare(PiggyWish, PiggyWish)
         var id: String {
             switch self {
             case let .money(isIn): "money-\(isIn)"
@@ -24,6 +24,7 @@ struct PiggyScreen: View {
             case .newWish: "wish"
             case let .wish(wish): "wish-\(wish.id)"
             case let .choice(wish): "choice-\(wish.id)"
+            case let .compare(first, second): "compare-\(first.id)-\(second.id)"
             }
         }
     }
@@ -66,6 +67,7 @@ struct PiggyScreen: View {
                 case .newWish: PiggyWishSheet(store: store, child: child, wish: nil)
                 case let .wish(wish): PiggyWishSheet(store: store, child: child, wish: wish)
                 case let .choice(wish): PiggyChoiceScreen(store: store, child: child, wish: wish)
+                case let .compare(first, second): PiggyCompareScreen(store: store, child: child, first: first, second: second)
                 }
             }
             .tint(child.tint).fontDesign(.rounded)
@@ -88,8 +90,11 @@ struct PiggyScreen: View {
                 if store.failure != nil { StaleBanner() }
                 jar(bank)
                 if let dream = bank.dream { dreamCard(dream, bank) } else { noDream }
-                if let dream = bank.dream { choiceButton(dream) }
                 let others = bank.pending.filter { $0.id != bank.dream?.id }
+                if let dream = bank.dream {
+                    if let other = others.first { compareButton(dream, other) }
+                    choiceButton(dream)
+                }
                 if !others.isEmpty || (isEditing && bank.dream != nil) { wishes(others, bank) }
                 if !bank.bought.isEmpty { shelf(bank.bought) }
                 if !bank.entries.isEmpty { history(bank) }
@@ -202,15 +207,26 @@ struct PiggyScreen: View {
     }
 
     private func choiceButton(_ dream: PiggyWish) -> some View {
-        Button { sheet = .choice(dream) } label: {
+        question("¿Qué prefiero?", "Comprar algo hoy o seguir ahorrando") { sheet = .choice(dream) } pictures: {
+            Text("🍬").font(.system(size: 38)).rotationEffect(.degrees(-10))
+            PiggyPicture(store: store, wish: dream, side: 50)
+        }
+    }
+
+    private func compareButton(_ dream: PiggyWish, _ other: PiggyWish) -> some View {
+        question("¿Cuál compro?", "Ver qué pasa si compro uno o el otro") { sheet = .compare(dream, other) } pictures: {
+            PiggyPicture(store: store, wish: dream, side: 46)
+            PiggyPicture(store: store, wish: other, side: 46)
+        }
+    }
+
+    private func question(_ title: String, _ detail: String, open: @escaping () -> Void, @ViewBuilder pictures: () -> some View) -> some View {
+        Button(action: open) {
             HStack(spacing: 14) {
-                HStack(spacing: -8) {
-                    Text("🍬").font(.system(size: 38)).rotationEffect(.degrees(-10))
-                    PiggyPicture(store: store, wish: dream, side: 50)
-                }
+                HStack(spacing: -8) { pictures() }.frame(minWidth: 88)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("¿Qué prefiero?").font(.title3.weight(.bold))
-                    Text("Comprar algo hoy o seguir ahorrando").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                    Text(title).font(.title3.weight(.bold))
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.headline).foregroundStyle(.tertiary)
@@ -231,7 +247,7 @@ struct PiggyScreen: View {
             ForEach(wishes) { wish in
                 let missing = bank.missing(for: wish)
                 HStack(spacing: 14) {
-                    Button { sheet = .choice(wish) } label: {
+                    Button { sheet = bank.dream.map { .compare($0, wish) } } label: {
                         HStack(spacing: 14) {
                             PiggyPicture(store: store, wish: wish, progress: bank.progress(wish), side: 62)
                             VStack(alignment: .leading, spacing: 5) {
@@ -246,7 +262,7 @@ struct PiggyScreen: View {
                         }
                         .contentShape(.rect)
                     }
-                    .buttonStyle(.pressable).accessibilityHint("Lo compara con algo de hoy")
+                    .buttonStyle(.pressable).accessibilityHint("Lo compara con lo que más quiere")
                     if isEditing {
                         pencil(wish)
                     } else if missing == 0 {
