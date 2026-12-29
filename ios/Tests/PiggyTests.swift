@@ -44,6 +44,5 @@ struct PiggyTests {
         #expect(bank.bought.map(\.name) == ["Carro"])
         bank.wishes[0].isMain = true
         #expect(bank.dream?.name == "Dino")
-        #expect(PiggyText.summary(bank) == "Tienes 70 pesos. Para Dino te faltan 110 pesos.")
     }
 }

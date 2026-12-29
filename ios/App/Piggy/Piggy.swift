@@ -3,7 +3,7 @@ import SwiftUI
 nonisolated enum PiggyChild: String, Codable, CaseIterable, Identifiable, Sendable {
     case regina, andres
 
-    enum Mood: String, Sendable { case happy, excited, proud, curious }
+    enum Mood: String, Sendable { case proud, curious }
 
     var id: String { rawValue }
     var name: String { self == .andres ? "Andrés" : "Regina" }
@@ -14,6 +14,9 @@ nonisolated enum PiggyChild: String, Codable, CaseIterable, Identifiable, Sendab
             ? [Color(red: 0.66, green: 0.88, blue: 1.00), Color(red: 0.38, green: 0.73, blue: 0.97)]
             : [Color(red: 1.00, green: 0.87, blue: 0.93), Color(red: 0.98, green: 0.68, blue: 0.80)]
     }
+
+    /// Its 3D character.
+    var model: String { self == .andres ? "boy" : "girl" }
 
     func face(_ mood: Mood) -> Image { Image("Piggy_\(rawValue)_\(mood.rawValue)") }
 }
@@ -133,18 +136,10 @@ nonisolated struct PiggyChoice: Equatable, Sendable {
     }
 }
 
-/// Amounts written the way they are said, for reading aloud too.
+/// Amounts written the way they are said.
 nonisolated enum PiggyText {
     static func pesos(_ amount: Int) -> String { amount == 1 ? "1 peso" : "\(amount.formatted(.number.locale(Format.locale))) pesos" }
     static func money(_ amount: Int) -> String { Format.money(Double(amount), cents: false) }
-
-    static func summary(_ bank: PiggyBank) -> String {
-        guard bank.balance > 0 else { return "Tu frasco está vacío. ¡Vamos a llenarlo!" }
-        let saved = "Tienes \(pesos(bank.balance))."
-        guard let dream = bank.dream else { return saved }
-        let missing = bank.missing(for: dream)
-        return missing == 0 ? "\(saved) ¡Ya te alcanza para \(dream.name)!" : "\(saved) Para \(dream.name) te faltan \(pesos(missing))."
-    }
 }
 
 /// The children's banks, shared live between both parents' phones.

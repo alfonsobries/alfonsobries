@@ -43,12 +43,12 @@ The phone's search finds the apps (`OpenAppIntent`) and the names of the documen
 ## The children's banks
 
 Each child has an icon that opens their own bank (`App/Piggy`): the savings as coins in a jar, what they want to buy and how
-far they are, and where the money came from. They can look, listen and weigh a treat against a wish; everything that changes
+far they are, and where the money came from. They can look and weigh a treat against a wish; everything that changes
 money or wishes goes through `ParentGate` (Face ID or the passcode) first.
 
 There is one balance per child, and every wish is measured against all of it. Amounts are whole pesos. Prices and
-savings are drawn with the same coin (`PiggyCoin`), so they can be compared by counting. The coins and the jar are models made
-in Blender (`Resources/Piggy`); `PiggyJar` gives them physics. In debug builds `PARENT_GATE=open` skips the parent check.
+savings are drawn with the same coin (`PiggyCoin`), so they can be compared by counting. The coins, the jar and the children are
+models made in Blender (`Resources/Piggy`); `PiggyJar` gives the coins physics and `PiggyKid` moves the joints. In debug builds `PARENT_GATE=open` skips the parent check.
 
 ## Printing
 

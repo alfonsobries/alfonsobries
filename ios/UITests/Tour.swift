@@ -50,7 +50,7 @@ final class Tour: XCTestCase {
         tap("Vendió algo")
         shot("piggy-add")
         app.buttons["Meter $100"].tap()
-        shot("piggy-dropping", wait: 1.6)
+        shot("piggy-dropping", wait: 0.9)
         XCTAssertTrue(app.staticTexts["$305"].waitForExistence(timeout: 5) || app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '$305'")).firstMatch.exists)
         shot("piggy-enough", wait: 3)
         app.swipeUp()
