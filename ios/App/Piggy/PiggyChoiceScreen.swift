@@ -140,7 +140,7 @@ struct PiggyChoiceScreen: View {
     private var outcome: some View {
         let text = said(side ?? .dream)
         return HStack(alignment: .top, spacing: 12) {
-            child.face(side == .dream ? .proud : .curious).resizable().scaledToFit().frame(width: 74).accessibilityHidden(true)
+            child.face(side == .dream ? .proud : .curious).resizable().scaledToFit().frame(width: 68, height: 92, alignment: .bottom).padding([.horizontal, .top], 6).background(LinearGradient(colors: child.sky, startPoint: .top, endPoint: .bottom), in: .rect(cornerRadius: 20, style: .continuous)).clipShape(.rect(cornerRadius: 20, style: .continuous)).accessibilityHidden(true)
             Text(text).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             PiggySpeaker(voice: voice, text: text)
         }
@@ -157,17 +157,7 @@ struct PiggyChoiceScreen: View {
         }
     }
 
-    private func said(_ side: Side) -> String {
-        switch side {
-        case .treat:
-            let what = choice.text(dream: wish.name, treat: treat.name)
-            guard choice.canBuy else { return what }
-            return "\(what) \(treat.lasts ? "\(treat.name) se queda contigo." : "\(treat.name) se acaba hoy.")"
-        case .dream:
-            return choice.missingNow == 0 ? "¡Ya te alcanza para \(wish.name)!" : "Si guardas tu dinero, te siguen faltando \(PiggyText.pesos(choice.missingNow)) para \(wish.name). Estás más cerca."
-        }
-    }
-
+    private func said(_ side: Side) -> String { side == .treat ? choice.text(treatLasts: treat.lasts) : choice.savingText }
     private func say(_ side: Side) { voice.say(said(side)) }
 
     private func choose(_ item: PiggyTreat) {

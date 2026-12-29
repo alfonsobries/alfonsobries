@@ -17,6 +17,8 @@ struct PiggyJar: View {
             content.camera = .virtual
             content.add(scene.stage)
         }
+        // New coins come into sight instead of being cut by the edge.
+        .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.1)], startPoint: .top, endPoint: .bottom) }
         .onTapGesture {
             scene.hop()
             onTouch()
@@ -58,7 +60,7 @@ final class PiggyJarScene {
         stage.addChild(camera)
 
         if let studio = WalletScene.light {
-            light.components.set(ImageBasedLightComponent(source: .single(studio), intensityExponent: 0.5))
+            light.components.set(ImageBasedLightComponent(source: .single(studio), intensityExponent: 1.0))
             stage.addChild(light)
         }
         let sun = DirectionalLight()
@@ -99,22 +101,25 @@ final class PiggyJarScene {
         if let jar = try? await Entity(named: "jar") {
             var glass = PhysicallyBasedMaterial()
             glass.baseColor.tint = .white
-            glass.roughness = 0.04
+            glass.roughness = 0.35
             glass.metallic = 0.0
-            glass.clearcoat = 1.0
-            glass.blending = .transparent(opacity: 0.16)
+            // Reflections ignore the opacity, so more than a hint hides the coins.
+            glass.specular = 0.02
+            glass.blending = .transparent(opacity: 0.2)
             var ring = PhysicallyBasedMaterial()
             ring.baseColor.tint = tint
             ring.roughness = 0.35
             paint(jar, "jar_glass", glass)
             paint(jar, "jar_ring", ring)
-            receiveLight(jar)
+            // The glass takes no room light: it would turn into milk.
+            if let ring = jar.findEntity(named: "jar_ring") { receiveLight(ring) }
             stage.addChild(jar)
         }
         shape = try? await ShapeResource.generateConvex(from: .generateCylinder(height: Self.half * 2, radius: 1))
         for coin in PiggyCoin.allCases {
             guard let model = try? await Entity(named: "coin\(coin.rawValue)") else { continue }
             receiveLight(model)
+            brighten(model)
             models[coin] = model
         }
         fill()
@@ -239,6 +244,19 @@ final class PiggyJarScene {
     private func paint(_ entity: Entity, _ name: String, _ material: any RealityKit.Material) {
         guard let part = entity.findEntity(named: name) else { return }
         part.visit { if var model = $0.components[ModelComponent.self] { model.materials = model.materials.map { _ in material }; $0.components.set(model) } }
+    }
+
+    /// Pure metal only shows the room around it, which here is dim.
+    private func brighten(_ entity: Entity) {
+        entity.visit { part in
+            guard var model = part.components[ModelComponent.self] else { return }
+            model.materials = model.materials.map { material in
+                guard var metal = material as? PhysicallyBasedMaterial else { return material }
+                metal.metallic = 0.35
+                return metal
+            }
+            part.components.set(model)
+        }
     }
 
     private func receiveLight(_ entity: Entity) {

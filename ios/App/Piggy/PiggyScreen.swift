@@ -191,7 +191,7 @@ struct PiggyScreen: View {
 
     private var noDream: some View {
         VStack(spacing: 12) {
-            child.face(.curious).resizable().scaledToFit().frame(height: 110).accessibilityHidden(true)
+            child.face(.curious).resizable().scaledToFit().frame(height: 110).padding([.horizontal, .top], 14).background(LinearGradient(colors: child.sky, startPoint: .top, endPoint: .bottom), in: .rect(cornerRadius: 28, style: .continuous)).accessibilityHidden(true)
             Text("¿Qué te gustaría comprar?").font(.title3.weight(.bold))
             Text("Elijan algo juntos y aquí se verá cuánto falta.").foregroundStyle(.secondary).multilineTextAlignment(.center)
             ParentButton(title: "Agregar", symbol: "plus") { ask("Agregar algo que quiere \(child.name)") { sheet = .newWish } }

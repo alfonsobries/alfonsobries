@@ -25,10 +25,10 @@ struct PiggyTests {
     @Test func tellsWhatSpendingDoesToTheDream() {
         let far = PiggyChoice(balance: 150, dream: 200, treat: 50)
         #expect(far.canBuy && far.missingNow == 50 && far.missingAfter == 100)
-        #expect(far.text(dream: "Muñeca", treat: "Dulce").contains("100 pesos"))
-        #expect(PiggyChoice(balance: 220, dream: 200, treat: 50).text(dream: "Muñeca", treat: "Dulce").hasPrefix("Hoy ya alcanza"))
-        #expect(PiggyChoice(balance: 250, dream: 200, treat: 50).text(dream: "Muñeca", treat: "Dulce").contains("los dos"))
-        #expect(PiggyChoice(balance: 30, dream: 200, treat: 50).text(dream: "Muñeca", treat: "Dulce").contains("Faltan 20 pesos"))
+        #expect(far.text(treatLasts: false) == "Ahorita te faltan 50 pesos. Si compras esto, te van a faltar 100 pesos. Y hoy mismo se acaba.")
+        #expect(PiggyChoice(balance: 220, dream: 200, treat: 50).text(treatLasts: true).hasPrefix("Ahorita ya te alcanza"))
+        #expect(PiggyChoice(balance: 250, dream: 200, treat: 50).text(treatLasts: true).contains("los dos"))
+        #expect(PiggyChoice(balance: 30, dream: 200, treat: 50).text(treatLasts: true) == "Todavía no te alcanza. Te faltan 20 pesos.")
     }
 
     @Test func picksTheDream() throws {

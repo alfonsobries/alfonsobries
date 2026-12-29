@@ -119,11 +119,17 @@ nonisolated struct PiggyChoice: Equatable, Sendable {
     var missingNow: Int { max(0, dream - balance) }
     var missingAfter: Int { max(0, dream - (balance - treat)) }
 
-    func text(dream name: String, treat other: String) -> String {
-        if !canBuy { return "Todavía no alcanza para \(other). Faltan \(PiggyText.pesos(treat - balance))." }
-        if missingAfter == 0 { return "¡Alcanza para los dos! \(other) y \(name)." }
-        if missingNow == 0 { return "Hoy ya alcanza para \(name). Si compras \(other), te van a faltar \(PiggyText.pesos(missingAfter))." }
-        return "Para \(name) te faltan \(PiggyText.pesos(missingNow)). Si compras \(other), te van a faltar \(PiggyText.pesos(missingAfter))."
+    /// Said without their names: "si compras helado" is not how anyone talks.
+    func text(treatLasts: Bool) -> String {
+        if !canBuy { return "Todavía no te alcanza. Te faltan \(PiggyText.pesos(treat - balance))." }
+        let ending = treatLasts ? "" : " Y hoy mismo se acaba."
+        if missingAfter == 0 { return "¡Te alcanza para los dos!" }
+        if missingNow == 0 { return "Ahorita ya te alcanza para lo que quieres. Si compras esto, te van a faltar \(PiggyText.pesos(missingAfter)).\(ending)" }
+        return "Ahorita te faltan \(PiggyText.pesos(missingNow)). Si compras esto, te van a faltar \(PiggyText.pesos(missingAfter)).\(ending)"
+    }
+
+    var savingText: String {
+        missingNow == 0 ? "¡Ya te alcanza!" : "Tus monedas se quedan en el frasco. Te faltan \(PiggyText.pesos(missingNow)), y cada moneda te acerca."
     }
 }
 
