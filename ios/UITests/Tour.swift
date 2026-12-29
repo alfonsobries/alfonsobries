@@ -57,6 +57,26 @@ final class Tour: XCTestCase {
         shot("piggy-dream-ready")
     }
 
+    func testPiggyCompare() {
+        openApp("Regina")
+        app.swipeUp()
+        shot("compare-door", wait: 2)
+        app.buttons.matching(NSPredicate(format: "label CONTAINS '¿Cuál compro?'")).firstMatch.tap()
+        shot("compare", wait: 2)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plumones' AND label CONTAINS 'pesos de 120 pesos'")).firstMatch.tap()
+        shot("compare-second", wait: 2.5)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Muñeca' AND label CONTAINS 'pesos de 300 pesos'")).firstMatch.tap()
+        shot("compare-first", wait: 2.5)
+        tap("Cambiar Muñeca por otro")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plumones' AND label CONTAINS 'pesos de 120 pesos'")).firstMatch.tap()
+        shot("compare-swapped", wait: 2.5)
+        // The bank below has a button with the same name.
+        app.buttons.matching(identifier: "Comprar Plumones").allElementsBoundByIndex.last?.tap()
+        app.buttons["Comprar por $120"].tap()
+        XCTAssertTrue(app.staticTexts["Lo compré con mi ahorro"].waitForExistence(timeout: 8))
+        shot("compare-bought", wait: 2.5)
+    }
+
     func testPiggyChoice() {
         openApp("Andrés")
         shot("piggy-andres", wait: 4)

@@ -47,6 +47,21 @@ struct PiggyTests {
         #expect(bank.payment(70).contains("$30") && bank.payment(70).contains("$40"))
     }
 
+    @Test func tellsWhatBuyingOneWishDoesToAnother() {
+        let near = PiggyVersus(balance: 205, price: 120, other: 300)
+        #expect(near.canBuy && near.left == 85 && near.missingOther == 215)
+        #expect(near.remaining == "Te quedan 85 pesos.")
+        #expect(near.effect == "Para este te van a faltar 215 pesos. Ahorita te faltan 95 pesos.")
+        #expect(PiggyVersus(balance: 305, price: 120, other: 300).effect == "Para este ya no te alcanza. Te van a faltar 115 pesos.")
+        #expect(PiggyVersus(balance: 500, price: 120, other: 300).effect == "¡También te alcanza para este!")
+        #expect(PiggyVersus(balance: 120, price: 120, other: 300).remaining == "Ya no te queda dinero.")
+
+        let far = PiggyVersus(balance: 205, price: 300, other: 120)
+        #expect(!far.canBuy && far.left == 0)
+        #expect(far.spending == "Primero te falta juntar 95 pesos.")
+        #expect(far.effect == "Para este empiezas otra vez desde cero. Cuesta 120 pesos.")
+    }
+
     @Test func picksTheDream() throws {
         let json = Data("""
         {"child":"andres","balance":70,"entries":[{"id":1,"amount":70,"emoji":"🎂","note":null,"happened_on":"2027-03-15","wish_id":null}],"wishes":[

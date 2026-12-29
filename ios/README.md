@@ -43,7 +43,7 @@ The phone's search finds the apps (`OpenAppIntent`) and the names of the documen
 ## The children's banks
 
 Each child has an icon that opens their own bank (`App/Piggy`): the savings as coins in a jar, what they want to buy and how
-far they are, and where the money came from. They can look and weigh a treat against a wish; everything that changes
+far they are, and where the money came from. They can look, weigh a treat against a wish, and see what buying one wish does to another; everything that changes
 money or wishes goes through `ParentGate` (Face ID or the passcode) first.
 
 Every movement says where the money is (`PiggyPlace`): with the parents, or in the child's own piggy bank at home, which can
