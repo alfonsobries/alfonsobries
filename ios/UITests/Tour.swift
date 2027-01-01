@@ -9,7 +9,7 @@ final class Tour: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = true
         guard let api = settings["TOUR_API"], let token = settings["TOUR_TOKEN"] else { throw XCTSkip("Needs a local API") }
-        app.launchEnvironment = ["API_URL": api, "API_TOKEN": token, "MACHINE_LINK": settings["TOUR_MACHINE"] ?? "", "PARENT_GATE": "open"]
+        app.launchEnvironment = ["API_URL": api, "API_TOKEN": token, "MACHINE_LINK": settings["TOUR_MACHINE"] ?? "", "PARENT_GATE": "open", "VOICE_SAMPLE": settings["TOUR_VOICE"] ?? ""]
         if settings["TOUR_LARGE"] != nil { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"] }
         app.launch()
     }
@@ -911,6 +911,46 @@ final class Tour: XCTestCase {
         shot("models-answer", wait: 1)
         app.navigationBars.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Corre pwd'")).firstMatch.tap()
         shot("models-title-menu", wait: 1)
+    }
+
+    /// A voice note to the Mac, sent, answered, played and there after
+    /// opening the chat again. VOICE_SAMPLE is the recording.
+    func testMachineVoice() throws {
+        guard settings["TOUR_MACHINE"]?.isEmpty == false else { throw XCTSkip("Needs a companion") }
+        tap("Asistente")
+        tap("Mac de prueba")
+        tap("Nota de voz")
+        shot("voice-recording", wait: 2)
+        tap("Enviar nota")
+        shot("voice-sent", wait: 1)
+        XCTAssertTrue(app.buttons["Copiar"].firstMatch.waitForExistence(timeout: 120))
+        shot("voice-answer", wait: 1)
+        tap("Escuchar nota de voz")
+        shot("voice-playing", wait: 1)
+
+        app.terminate()
+        app.launch()
+        tap("Asistente")
+        tap("Mac de prueba")
+        tap("Chats")
+        Thread.sleep(forTimeInterval: 2)
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Dime en una frase'")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Escuchar nota de voz"].waitForExistence(timeout: 10))
+        shot("voice-reopened", wait: 2)
+        tap("Escuchar nota de voz")
+        shot("voice-reopened-playing", wait: 1)
+    }
+
+    /// A note where nobody speaks never reaches the model. VOICE_SAMPLE is silence.
+    func testMachineSilentVoice() throws {
+        guard settings["TOUR_MACHINE"]?.isEmpty == false else { throw XCTSkip("Needs a companion") }
+        tap("Asistente")
+        tap("Mac de prueba")
+        tap("Nota de voz")
+        Thread.sleep(forTimeInterval: 1)
+        tap("Enviar nota")
+        XCTAssertTrue(app.staticTexts["Tu Mac no oyó que dijeras algo. Graba la nota otra vez."].waitForExistence(timeout: 20))
+        shot("voice-silent")
     }
 
     /// A photo is seen by the model and saved on the Mac.

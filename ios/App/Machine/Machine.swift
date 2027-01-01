@@ -83,6 +83,8 @@ final class Machine {
     /// Where the Mac keeps what the phone sends.
     private(set) var inbox: String?
     private(set) var maxUpload: Int?
+    /// Whether the Mac has what it takes to write down a voice note.
+    private(set) var hearsNotes = false
     private(set) var sessions: [MachineSession] = []
     private(set) var isSwitching = false
     var problem: String?
@@ -149,7 +151,7 @@ final class Machine {
         runningModel = nil
     }
 
-    private nonisolated struct Status: Decodable, Sendable { let model: Model; let models: Models?; let projects: [Project]; let inbox: String?; let maxUpload: Int? }
+    private nonisolated struct Status: Decodable, Sendable { let model: Model; let models: Models?; let projects: [Project]; let inbox: String?; let maxUpload: Int?; let voice: Bool? }
 
     func refresh(renewing: Bool = true) async {
         if !isPaired { await pair() }
@@ -161,6 +163,7 @@ final class Machine {
             projects = status.projects
             inbox = status.inbox
             maxUpload = status.maxUpload
+            hearsNotes = status.voice ?? false
             if let listed = status.models {
                 models = listed.models
                 defaultModel = listed.default
@@ -328,12 +331,24 @@ final class Machine {
     /// Saves a file on the Mac and says where it ended up.
     func upload(_ file: URL, name: String) async throws -> String {
         nonisolated struct Saved: Decodable { let path: String }
+        return try JSONDecoder().decode(Saved.self, from: await send(file, to: "companion/files", name: name, timeout: 60)).path
+    }
+
+    /// What a voice note says and where the Mac kept it; no text and no place
+    /// when nobody speaks in it.
+    nonisolated struct Note: Decodable, Equatable, Sendable { let path: String?; let text: String }
+
+    func write(down recording: URL, name: String) async throws -> Note {
+        try JSONDecoder().decode(Note.self, from: await send(recording, to: "companion/voice", name: name, timeout: 180))
+    }
+
+    private func send(_ file: URL, to path: String, name: String, timeout: TimeInterval) async throws -> Data {
         // Refused here because the Mac hangs up on one this big, which looks
         // like a lost connection.
         if let maxUpload, let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > maxUpload {
             throw APIError.rejected(status: 413, message: nil)
         }
-        var request = try request("POST", "companion/files", query: ["name": name], timeout: 60)
+        var request = try request("POST", path, query: ["name": name], timeout: timeout)
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         let (data, response): (Data, URLResponse)
         do {
@@ -344,7 +359,7 @@ final class Machine {
             throw APIError.offline
         }
         try Self.check(response)
-        return try JSONDecoder().decode(Saved.self, from: data).path
+        return data
     }
 
     /// Brings a file over, under its own name so it opens and shares as such.

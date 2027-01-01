@@ -39,7 +39,9 @@ nonisolated struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
     }
 
     struct Audio: Codable, Equatable, Sendable {
-        var url: URL
+        var url: URL?
+        /// Where the Mac keeps it, for the notes sent there.
+        var path: String?
         var duration: Double
         var transcript: String?
     }

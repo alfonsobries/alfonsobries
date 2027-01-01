@@ -26,6 +26,8 @@ struct Composer: View {
         }
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 26))
         .animation(.snappy(duration: 0.25), value: recorder.isRecording)
+        .sensoryFeedback(.impact(weight: .light), trigger: recorder.isRecording)
+        .onDisappear { recorder.cancel() }
         .animation(.snappy(duration: 0.25), value: draft.photos)
         .photosPicker(isPresented: $isPickingPhotos, selection: $picked, maxSelectionCount: max(1, Self.limit - draft.photos.count), matching: .images)
         .onChange(of: picked) { _, items in
@@ -73,13 +75,15 @@ struct Composer: View {
     @ViewBuilder private var trailing: some View {
         if isResponding {
             RoundButton(icon: "stop.fill", label: "Detener", action: stop)
-        } else if draft.isEmpty, acceptsAudio {
+        } else if draft.text.trimmed.isEmpty, acceptsAudio {
             Button("Nota de voz", systemImage: "mic") { record() }
                 .labelStyle(.iconOnly)
                 .font(.system(size: 19, weight: .medium))
                 .foregroundStyle(.primary)
                 .frame(width: 48, height: 52)
                 .contentShape(.rect)
+            // Photos and files can go alone or with a note about them.
+            if !draft.isEmpty { RoundButton(icon: "arrow.up", label: "Enviar", action: send) }
         } else {
             RoundButton(icon: "arrow.up", label: "Enviar", action: send).disabled(draft.isEmpty)
         }
@@ -134,6 +138,7 @@ struct Composer: View {
                 .labelStyle(.iconOnly).font(.system(size: 18, weight: .medium)).foregroundStyle(.primary)
                 .frame(width: 44, height: 52).contentShape(.rect)
             Waveform(levels: recorder.levels).frame(height: 26)
+            if recorder.isPaused { Text("En pausa").font(.subheadline).foregroundStyle(.secondary) }
             Text(Format.duration(recorder.duration)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
             RoundButton(icon: "arrow.up", label: "Enviar nota") {
                 if let recording = recorder.finish() {

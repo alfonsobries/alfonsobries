@@ -17,6 +17,13 @@ plist="$HOME/Library/LaunchAgents/$label.plist"
 log="$HOME/Library/Logs/alfonsobries-companion.log"
 port=48712
 opencode_port=48713
+voice_port=48714
+# Cohere Transcribe 2 Nano (Apache 2.0), always this exact version.
+voice_source="https://huggingface.co/ggml-org/cohere-transcribe-2.0-nano-GGUF/resolve/b136349f147af4160b079e667e00601eda37a4a8"
+voice_files=(
+  cohere-transcribe-2.0-nano-Q8_0.gguf f74c2d3aad7fd4d21a35d4f073c52f773174f23f08e45714310defbc5ca711b7
+  mmproj-cohere-transcribe-2.0-nano-Q8_0.gguf 8d63b09ac86cea21f190e35a3e7dabd0a1357499590fa9c7984c6e72c51ef90c
+)
 public_port=8712
 
 need() { command -v "$1" >/dev/null || { echo "Falta $1."; exit 1; } }
@@ -51,10 +58,27 @@ show_address() {
   tailscale status --json | /usr/bin/python3 -c 'import json,sys; print("MACHINE_URL=http://" + json.load(sys.stdin)["Self"]["DNSName"].rstrip(".") + ":" + sys.argv[1])' "$public_port"
 }
 
+# Without it everything else works, and the phone doesn't offer voice notes.
+download_voice() {
+  mkdir -p "$config/voice"
+  local name sum
+  for name sum in $voice_files; do
+    [ -f "$config/voice/$name" ] && continue
+    echo "Bajando $name"
+    curl -fL --progress-bar -C - --retry 3 -o "$config/voice/$name.part" "$voice_source/$name" || return 1
+    if ! echo "$sum  $config/voice/$name.part" | shasum -a 256 -c - >/dev/null; then
+      command rm -f "$config/voice/$name.part"
+      return 1
+    fi
+    mv "$config/voice/$name.part" "$config/voice/$name"
+  done
+}
+
 install_all() {
-  need ai; need opencode; need tailscale
+  need ai; need opencode; need tailscale; need llama-server
   [ -f "$config/password" ] || new_password
-  command cp "$here/companion.py" "$here/vpn.py" "$config/"
+  command cp "$here/companion.py" "$here/voice.py" "$here/vpn.py" "$config/"
+  download_voice || echo "No se bajó el modelo de voz. Corre install.sh otra vez para tener notas de voz."
   mkdir -p "${plist:h}"
   cat >"$plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -66,6 +90,7 @@ install_all() {
     <key>PATH</key><string>${$(command -v ai):h}:${$(command -v opencode):h}:${$(command -v tailscale):h}:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     <key>COMPANION_PORT</key><string>$port</string>
     <key>COMPANION_OPENCODE_PORT</key><string>$opencode_port</string>
+    <key>COMPANION_VOICE_PORT</key><string>$voice_port</string>
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
@@ -85,9 +110,9 @@ uninstall() {
   stop_agent
   tailscale serve --http=$public_port --set-path=/companion off 2>/dev/null || true
   tailscale serve --http=$public_port --set-path=/api off 2>/dev/null || true
-  command rm -f "$plist" "$config/companion.py" "$config/vpn.py" "$config/password" "$config/phones" "$config/phone.md" \
+  command rm -f "$plist" "$config/companion.py" "$config/voice.py" "$config/vpn.py" "$config/password" "$config/phones" "$config/phone.md" \
     "$config/vpn.json" "$config/manuf" "$config/deco_known_hosts" "$config/deco_askpass"
-  command rm -rf "$config/__pycache__"
+  command rm -rf "$config/__pycache__" "$config/voice"
   security delete-generic-password -s alfonsobries-deco >/dev/null 2>&1 || true
   security delete-generic-password -s alfonsobries-nordvpn >/dev/null 2>&1 || true
   rmdir "$config" 2>/dev/null || true

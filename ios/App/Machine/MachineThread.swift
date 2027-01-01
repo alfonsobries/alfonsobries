@@ -14,9 +14,10 @@ final class MachineThread: ChatThread {
     @ObservationIgnored private var transcript = MachineTranscript()
     @ObservationIgnored private var stream: Task<Void, Never>?
     @ObservationIgnored private var lastDraft: Draft?
-    @ObservationIgnored private var preparation: Task<[String], Error>?
+    @ObservationIgnored private var preparation: Task<Prepared, Error>?
     /// What already reached the Mac, so trying again doesn't repeat it.
     @ObservationIgnored private var uploaded: [UUID: String] = [:]
+    @ObservationIgnored private var notes: [URL: Machine.Note] = [:]
     @ObservationIgnored private var modelID: String?
     /// Where the page before the oldest one here starts.
     @ObservationIgnored private var olderCursor: String?
@@ -32,6 +33,7 @@ final class MachineThread: ChatThread {
     }
 
     override var acceptsFiles: Bool { true }
+    override var acceptsAudio: Bool { machine.hearsNotes }
 
     override func open() async {
         await machine.refresh()
@@ -49,7 +51,8 @@ final class MachineThread: ChatThread {
 
     override func send(_ draft: Draft) {
         lastDraft = draft
-        pinned = transcript.ask(draft.text.trimmed, pictures: draft.photos.map { .init(id: $0.id.uuidString, local: $0.data) }, files: draft.files.map { .init(path: $0.name) })
+        pinned = transcript.ask(draft.text.trimmed, pictures: draft.photos.map { .init(id: $0.id.uuidString, local: $0.data) }, files: draft.files.map { .init(path: $0.name) },
+                                audio: draft.recording.map { .init(url: $0.url, duration: $0.duration) })
         publish()
         Task { await deliver(draft) }
     }
@@ -83,17 +86,20 @@ final class MachineThread: ChatThread {
     private func deliver(_ draft: Draft) async {
         do {
             let task = Task {
-                try await wakeModel()
-                return try await upload(draft)
+                // Both take a moment, and neither needs the other.
+                async let awake: Void = wakeModel()
+                let said = try await words(of: draft)
+                try await awake
+                return Prepared(said: said, paths: try await upload(draft))
             }
             preparation = task
             defer { preparation = nil }
-            let paths = try await task.value
+            let ready = try await task.value
             preparation = nil
-            let question = MachineFiles.question(draft.text.trimmed, sent: paths)
+            let question = MachineFiles.question(ready.said, sent: ready.paths)
             transcript.sent(question)
             publish()
-            let id = try await session(titled: draft.text.trimmed.orNil ?? draft.files.first?.name ?? "")
+            let id = try await session(titled: ready.said.orNil ?? draft.files.first?.name ?? "")
             try await followModel(id)
             listen()
             // The answer starts right after the prompt; being connected first
@@ -111,6 +117,12 @@ final class MachineThread: ChatThread {
         } catch is CancellationError {
             transcript.fail("No se mandó a la Mac.")
             publish()
+        } catch is Unheard {
+            transcript.fail("Tu Mac no oyó que dijeras algo. Graba la nota otra vez.")
+            publish()
+        } catch is NotWritten {
+            transcript.fail("Tu Mac no pudo escuchar tu nota. Intenta otra vez.")
+            publish()
         } catch is ModelOff {
             transcript.fail("El modelo de tu Mac no prendió.")
             publish()
@@ -123,7 +135,32 @@ final class MachineThread: ChatThread {
         }
     }
 
+    private struct Prepared { let said: String; let paths: [String] }
     private struct ModelOff: Error {}
+    private struct Unheard: Error {}
+    private struct NotWritten: Error {}
+
+    /// What the person wrote, or what the Mac heard in their voice note.
+    private func words(of draft: Draft) async throws -> String {
+        guard let recording = draft.recording else { return draft.text.trimmed }
+        if machine.model == .on { working(on: "voice") }
+        let note: Machine.Note
+        if let known = notes[recording.url] {
+            note = known
+        } else {
+            let name = "Nota \(Date.now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted).dateTimeSeparator(.space))).m4a"
+            do {
+                note = try await machine.write(down: recording.url, name: name)
+            } catch let APIError.rejected(status, _) where status != 413 {
+                throw NotWritten()
+            }
+        }
+        guard let path = note.path, !note.text.isEmpty else { throw Unheard() }
+        notes[recording.url] = note
+        transcript.heard(note.text)
+        publish()
+        return MachineFiles.question(said: note.text, in: path, seconds: recording.duration)
+    }
 
     /// A chat answers with whichever model the Mac has on, also one started before the switch.
     private func followModel(_ id: String) async throws {

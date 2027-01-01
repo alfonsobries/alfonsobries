@@ -22,7 +22,7 @@ Debug builds read `API_URL` and `API_TOKEN` from the environment, so a simulator
 ## Layout
 
 - `App/Core`: API client, realtime, cache, session, push and presence
-- `App/Chat`: the assistant. `App/Machine`: the same thread, talking to a Mac through `companion/`
+- `App/Chat`: the assistant. `App/Machine`: the same thread, talking to a Mac through `companion/`. Voice notes work in both: the API writes down the assistant's, and the Mac its own. In debug builds `VOICE_SAMPLE` is a recording to use instead of the microphone
 - `App/Climate`, `App/Plugs`, `App/Boxes`, `App/Expenses`, `App/Savings`, `App/Piggy`, `App/Wallet`, `App/Printing`, `App/Translator`, `App/VPN`: the small apps. VPN goes through `companion/` and only Alfonso sees it
 - `Watch`, `WatchWidget`: the watch app and its complication
 - `Widgets`: home screen widgets and Control Center controls for the VPN and the air conditioners. They read the API token and the Mac pairing from a keychain group the app shares with them
