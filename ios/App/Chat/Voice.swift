@@ -1,5 +1,5 @@
 import AVFoundation
-import SwiftUI
+import UIKit
 
 @Observable
 final class VoiceRecorder {
@@ -14,6 +14,8 @@ final class VoiceRecorder {
     }
 
     private(set) var isRecording = false
+    /// A call or another app took the microphone. What was said is kept.
+    private(set) var isPaused = false
     private(set) var levels: [Float] = []
     private(set) var duration: TimeInterval = 0
 
@@ -21,6 +23,9 @@ final class VoiceRecorder {
     @ObservationIgnored private var meter: Task<Void, Never>?
 
     func start() async throws {
+        #if DEBUG
+        if let sample = Self.sample { return pretend(sample) }
+        #endif
         guard await AVAudioApplication.requestRecordPermission() else { throw Failure.denied }
         let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).m4a")
 
@@ -37,13 +42,12 @@ final class VoiceRecorder {
             throw Failure.unavailable
         }
 
-        levels = []
-        duration = 0
-        isRecording = true
+        began()
         meter = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(60))
                 guard let self, let recorder = self.recorder, !Task.isCancelled else { return }
+                guard recorder.isRecording else { self.isPaused = true; return }
                 recorder.updateMeters()
                 self.duration = recorder.currentTime
                 self.levels.append(max(0, 1 + recorder.averagePower(forChannel: 0) / 45))
@@ -52,9 +56,25 @@ final class VoiceRecorder {
         }
     }
 
+    private func began() {
+        levels = []
+        duration = 0
+        isPaused = false
+        isRecording = true
+        // The screen turning off would end a long note.
+        UIApplication.shared.isIdleTimerDisabled = true
+    }
+
     func finish() -> Draft.Recording? {
+        #if DEBUG
+        if let sample = Self.sample {
+            end()
+            return .init(url: sample, duration: (try? AVAudioPlayer(contentsOf: sample).duration) ?? 0)
+        }
+        #endif
         guard let recorder else { return nil }
-        let length = recorder.currentTime
+        // Stopped by something else, the recorder no longer knows its length.
+        let length = max(duration, recorder.currentTime)
         let url = recorder.url
         end()
         // Shorter than this is a tap by mistake.
@@ -72,49 +92,25 @@ final class VoiceRecorder {
         recorder?.stop()
         recorder = nil
         isRecording = false
+        UIApplication.shared.isIdleTimerDisabled = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
-}
 
-/// A voice note in the chat, with what it said underneath.
-struct AudioNote: View {
-    let audio: ChatMessage.Audio
-    @State private var player: AVPlayer?
-    @State private var isPlaying = false
+    #if DEBUG
+    /// A recording to use instead of the microphone, which simulators lack.
+    private static var sample: URL? { ProcessInfo.processInfo.environment["VOICE_SAMPLE"]?.orNil.map { URL(filePath: $0) } }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button(action: toggle) {
-                HStack(spacing: 10) {
-                    Image(systemName: isPlaying ? "pause.fill" : "play.fill").contentTransition(.symbolEffect(.replace)).frame(width: 20)
-                    Text("Nota de voz")
-                    Text(Format.duration(audio.duration)).foregroundStyle(.secondary).monospacedDigit()
-                }
-                .font(.subheadline.weight(.medium))
-                .frame(minHeight: 28)
+    private func pretend(_: URL) {
+        began()
+        meter = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(60))
+                guard let self, self.isRecording else { return }
+                self.duration += 0.06
+                self.levels.append(Float(abs(sin(self.duration * 5) * cos(self.duration * 1.7))))
+                if self.levels.count > 120 { self.levels.removeFirst() }
             }
-            .buttonStyle(.plain)
-            if let transcript = audio.transcript?.orNil { Text(transcript) }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 22))
-        .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification)) { note in
-            guard (note.object as? AVPlayerItem) === player?.currentItem else { return }
-            isPlaying = false
-            player?.seek(to: .zero)
-        }
-        .onDisappear { player?.pause(); isPlaying = false }
     }
-
-    private func toggle() {
-        if isPlaying {
-            player?.pause()
-        } else {
-            try? AVAudioSession.sharedInstance().setCategory(.playback)
-            if player == nil { player = AVPlayer(url: audio.url) }
-            player?.play()
-        }
-        isPlaying.toggle()
-    }
+    #endif
 }

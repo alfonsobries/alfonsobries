@@ -4,8 +4,8 @@
 Keeps an OpenCode server running for the conversations and answers what
 OpenCode can't: which models there are and which one is loaded, switching,
 downloading and deleting them through the `ai` command, which folders there are
-to work in, and files going to and from the phone. Both listen
-on localhost only; `install.sh` publishes them to the tailnet.
+to work in, files going to and from the phone, and what a voice note says. Both
+listen on localhost only; `install.sh` publishes them to the tailnet.
 """
 
 import base64
@@ -24,10 +24,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
+import voice
 import vpn
 
 PORT = int(os.environ.get("COMPANION_PORT", "48712"))
 OPENCODE_PORT = int(os.environ.get("COMPANION_OPENCODE_PORT", "48713"))
+VOICE_PORT = int(os.environ.get("COMPANION_VOICE_PORT", "48714"))
 MODEL_HEALTH = os.environ.get("COMPANION_MODEL_HEALTH", "http://127.0.0.1:9931/health")
 AI = os.environ.get("COMPANION_AI", "ai")
 PROJECTS = Path(os.environ.get("COMPANION_PROJECTS", str(Path.home() / "Projects")))
@@ -39,8 +41,11 @@ PASSWORD_FILE = Path(os.environ.get("COMPANION_PASSWORD_FILE", str(Path.home() /
 PHONES_FILE = Path(os.environ.get("COMPANION_PHONES_FILE", str(PASSWORD_FILE.parent / "phones")))
 INBOX = Path(os.environ.get("COMPANION_INBOX", str(Path.home() / "iPhone")))
 
+VOICE_MODEL = Path(os.environ.get("COMPANION_VOICE_MODEL", str(PASSWORD_FILE.parent / "voice")))
+
 MAX_PROJECTS = 15
 MAX_UPLOAD = 512 * 1024 * 1024
+VOICE_NOTES = "Notas de voz"
 
 # Only the server the phone talks to gets this; OpenCode on the Mac is as usual.
 INSTRUCTIONS = f"""# The person is on their phone
@@ -52,6 +57,9 @@ It shows as a card they can open and save. Link only files that exist, and only 
 ones they asked for or that you made for them.
 
 Files they send are saved in {INBOX}, and their message says where each one is.
+
+What they say in a voice note reaches you already written by a speech model, so a
+word may be wrong: read it for what they meant. Don't open the recording.
 """
 
 # The exit codes of `ai`.
@@ -60,6 +68,7 @@ IN_USE = 4
 
 switching = threading.Lock()
 home = vpn.Home()
+transcriber = voice.Transcriber(VOICE_MODEL, VOICE_PORT)
 
 
 def is_model_ready():
@@ -155,13 +164,14 @@ def make_folder(name):
     return {"path": str(folder), "name": folder.name, "kind": "workspace"}
 
 
-def save_upload(name, source, length):
+def save_upload(name, source, length, folder=None):
     """Keeps every file: a repeated name gets a number."""
+    folder = folder or INBOX
     name = Path(name.replace("\0", "")).name.lstrip(".") or "archivo"
-    INBOX.mkdir(parents=True, exist_ok=True)
+    folder.mkdir(parents=True, exist_ok=True)
     number = 1
     while True:
-        target = INBOX / (name if number == 1 else f"{Path(name).stem}-{number}{Path(name).suffix}")
+        target = folder / (name if number == 1 else f"{Path(name).stem}-{number}{Path(name).suffix}")
         try:
             output = open(target, "xb")
             break
@@ -222,6 +232,7 @@ def make_handler(password):
                     "projects": projects(),
                     "inbox": str(INBOX),
                     "maxUpload": MAX_UPLOAD,
+                    "voice": transcriber.is_installed(),
                 })
             if route == "/companion/file":
                 return self.send_file(Path(self.argument("path")).expanduser())
@@ -261,6 +272,27 @@ def make_handler(password):
                 self.close_connection = True
                 return self.reply(500, {})
 
+        def receive_voice(self, length):
+            """Keeps the recording and says what it says. One without words isn't kept."""
+            if length > MAX_UPLOAD:
+                self.close_connection = True
+                return self.reply(413, {})
+            try:
+                path = save_upload(self.argument("name"), self.rfile, length, INBOX / VOICE_NOTES)
+            except OSError:
+                self.close_connection = True
+                return self.reply(500, {})
+            text = ""
+            try:
+                text = transcriber.transcribe(path)
+            except (voice.Failure, OSError, subprocess.SubprocessError) as error:
+                print(f"voice: {error}", file=sys.stderr, flush=True)
+                return self.reply(500, {})
+            finally:
+                if not text:
+                    path.unlink(missing_ok=True)
+            return self.reply(200, {"path": str(path) if text else None, "text": text})
+
         def do_POST(self):
             length = int(self.headers.get("Content-Length") or 0)
             if not self.is_allowed():
@@ -270,6 +302,8 @@ def make_handler(password):
             route = urlsplit(self.path).path
             if route == "/companion/files":
                 return self.receive_file(length)
+            if route == "/companion/voice":
+                return self.receive_voice(length)
             self.rfile.read(length)
             name = self.argument("name")
             if route == "/companion/folders":
@@ -383,6 +417,7 @@ def main():
     server.serve_forever()
     stopping.set()
     keeper.join()
+    transcriber.stop()
 
 
 if __name__ == "__main__":

@@ -11,6 +11,28 @@ private func events() throws -> [MachineEvent] {
 
 @MainActor
 @Suite struct MachineTranscriptTests {
+    @Test func aVoiceNoteComesBackAsOne() throws {
+        let said = MachineFiles.question(said: "Revisa el build.\n\nY avísame.", in: "/Users/a/iPhone/Notas de voz/Nota 1.m4a", seconds: 12.4)
+        let question = MachineFiles.question(said, sent: ["/Users/a/iPhone/plano.pdf"])
+        let (rest, files) = MachineFiles.read(question: question)
+        let (text, note) = MachineFiles.readNote(rest)
+        #expect(text == "Revisa el build.\n\nY avísame.")
+        #expect(note == .init(path: "/Users/a/iPhone/Notas de voz/Nota 1.m4a", duration: 12, transcript: text))
+        #expect(files.map(\.path) == ["/Users/a/iPhone/plano.pdf"])
+        #expect(MachineFiles.readNote("Lo dije en una nota de voz").note == nil)
+    }
+
+    @Test func aVoiceNoteKeepsItsRecordingWhileItIsSent() throws {
+        var transcript = MachineTranscript()
+        let local = URL(filePath: "/tmp/nota.m4a")
+        _ = transcript.ask("", pictures: [], audio: .init(url: local, duration: 3.2))
+        transcript.heard("Hola")
+        #expect(transcript.messages[0].audio?.transcript == "Hola")
+        transcript.sent(MachineFiles.question(said: "Hola", in: "/Users/a/nota.m4a", seconds: 3.2))
+        #expect(transcript.messages[0].audio == .init(url: local, path: "/Users/a/nota.m4a", duration: 3, transcript: "Hola"))
+        #expect(transcript.messages[0].text.isEmpty)
+    }
+
     @Test func buildsOneAnswerOutOfAWholeRun() throws {
         var transcript = MachineTranscript()
         _ = transcript.ask("¿Qué hay aquí?", pictures: [])

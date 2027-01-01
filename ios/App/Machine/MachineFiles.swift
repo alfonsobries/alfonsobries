@@ -18,6 +18,18 @@ nonisolated enum MachineFiles {
         return (String(question[..<range.lowerBound]).trimmed, paths.map { ChatMessage.File(path: $0) })
     }
 
+    /// The model reads what was said, and that it was said: a word may be wrong.
+    static func question(said text: String, in path: String, seconds: TimeInterval) -> String {
+        "\(text)\n\nLo dije en una nota de voz de \(max(1, Int(seconds.rounded()))) s, guardada en esta Mac:\n- \(path)"
+    }
+
+    /// Takes the recording back out of a question without its list of files.
+    static func readNote(_ question: String) -> (text: String, note: ChatMessage.Audio?) {
+        guard let match = question.firstMatch(of: /\n\nLo dije en una nota de voz de (\d+) s, guardada en esta Mac:\n- (\/[^\n]+)$/) else { return (question, nil) }
+        let text = String(question[..<match.range.lowerBound])
+        return (text, .init(path: String(match.2), duration: Double(match.1) ?? 0, transcript: text))
+    }
+
     /// Marks what was a link, to tell the lines that held nothing else.
     private static let mark = "\u{E000}"
 

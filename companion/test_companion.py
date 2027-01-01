@@ -33,7 +33,7 @@ class CompanionTest(unittest.TestCase):
         with mock.patch.object(companion, "run_ai") as run, mock.patch.object(companion, "make_folder") as make:
             routes = [("GET", "/companion/status"), ("POST", "/companion/model/start"), ("POST", "/companion/model/stop"),
                       ("POST", "/companion/model/use?name=a"), ("POST", "/companion/models/pull?name=a"),
-                      ("POST", "/companion/models/remove?name=a"), ("POST", "/companion/folders?name=a")]
+                      ("POST", "/companion/models/remove?name=a"), ("POST", "/companion/folders?name=a"), ("POST", "/companion/voice?name=a.m4a")]
             for method, path in routes:
                 self.assertEqual(self.request(method, path, password=None)[0], 401)
                 self.assertEqual(self.request(method, path, password="wrong")[0], 401)
@@ -61,10 +61,11 @@ class CompanionTest(unittest.TestCase):
 
     def test_reports_the_model(self):
         listed = {"default": "a", "running": None, "models": []}
-        with mock.patch.object(companion, "projects", return_value=[]), mock.patch.object(companion, "models", return_value=listed):
+        with mock.patch.object(companion, "projects", return_value=[]), mock.patch.object(companion, "models", return_value=listed), \
+                mock.patch.object(companion.transcriber, "is_installed", return_value=True):
             for ready, state in [(True, "on"), (False, "off")]:
                 with mock.patch.object(companion, "is_model_ready", return_value=ready):
-                    self.assertEqual(self.request("GET", "/companion/status"), (200, {"model": state, "models": listed, "projects": [], "inbox": str(companion.INBOX), "maxUpload": companion.MAX_UPLOAD}))
+                    self.assertEqual(self.request("GET", "/companion/status"), (200, {"model": state, "models": listed, "projects": [], "inbox": str(companion.INBOX), "maxUpload": companion.MAX_UPLOAD, "voice": True}))
 
     def test_starting_fails_when_the_model_does_not_come_up(self):
         with mock.patch.object(companion, "run_ai", return_value=mock.Mock(returncode=0)) as run, \
@@ -161,6 +162,28 @@ class CompanionTest(unittest.TestCase):
             self.assertEqual(self.raw("GET", "/companion/file?path=/etc/hosts", password="wrong")[0], 401)
             for path in [folder, f"{folder}/nada.txt", "relativo.txt", ""]:
                 self.assertEqual(self.raw("GET", f"/companion/file?path={quote(path)}")[0], 404)
+
+
+    def test_a_voice_note_is_kept_with_what_it_says(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(companion, "INBOX", Path(folder) / "iPhone"), \
+                mock.patch.object(companion, "transcriber") as transcriber:
+            transcriber.transcribe.return_value = "Prende la luz"
+            status, body = self.raw("POST", "/companion/voice?name=nota.m4a", b"audio")
+            note = json.loads(body)
+            self.assertEqual((status, note["text"]), (200, "Prende la luz"))
+            self.assertEqual(Path(note["path"]), companion.INBOX / "Notas de voz" / "nota.m4a")
+            self.assertEqual(Path(note["path"]).read_bytes(), b"audio")
+
+    def test_a_note_without_words_or_that_failed_leaves_nothing(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(companion, "INBOX", Path(folder) / "iPhone"), \
+                mock.patch.object(companion, "transcriber") as transcriber:
+            transcriber.transcribe.return_value = ""
+            status, body = self.raw("POST", "/companion/voice?name=nota.m4a", b"audio")
+            self.assertEqual((status, json.loads(body)), (200, {"path": None, "text": ""}))
+            transcriber.transcribe.side_effect = companion.voice.Failure("off")
+            with mock.patch("sys.stderr"):
+                self.assertEqual(self.raw("POST", "/companion/voice?name=nota.m4a", b"audio")[0], 500)
+            self.assertEqual(list((companion.INBOX / "Notas de voz").iterdir()), [])
 
 
 if __name__ == "__main__":

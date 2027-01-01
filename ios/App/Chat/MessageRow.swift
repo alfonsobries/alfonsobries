@@ -172,6 +172,7 @@ struct Thinking: View {
         switch activity {
         case "model": "Prendiendo el modelo"
         case "upload": "Mandando a tu Mac"
+        case "voice": "Escuchando tu nota"
         case "web_search": "Buscando en la web"
         case "record_expenses": "Anotando el gasto"
         case "update_expense", "delete_expense": "Corrigiendo el gasto"

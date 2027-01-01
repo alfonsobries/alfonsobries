@@ -161,7 +161,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Tests
-        run: python3 -m unittest test_companion
+        run: python3 -m unittest test_companion test_voice test_vpn
 
   docs:
     name: Docs (Markdown)

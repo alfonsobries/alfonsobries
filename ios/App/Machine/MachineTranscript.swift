@@ -50,11 +50,12 @@ nonisolated struct MachineTranscript: Sendable {
     /// Where each streamed block landed: message, kind and position.
     private var slots: [String: Int] = [:]
 
-    mutating func ask(_ text: String, pictures: [ChatMessage.Picture], files: [ChatMessage.File] = []) -> String {
+    mutating func ask(_ text: String, pictures: [ChatMessage.Picture], files: [ChatMessage.File] = [], audio: ChatMessage.Audio? = nil) -> String {
         let id = UUID().uuidString
         var question = ChatMessage(id: id, role: .user, pictures: pictures)
         question.text = text
         question.files = files.isEmpty ? nil : files
+        question.audio = audio
         messages.append(question)
         slots = [:]
         messages.append(ChatMessage(id: "answer-\(id)", role: .assistant, status: .pending))
@@ -67,6 +68,12 @@ nonisolated struct MachineTranscript: Sendable {
         messages[messages.count - 1].activity = activity
     }
 
+    /// Shown as soon as it is written, before the model has it.
+    mutating func heard(_ text: String) {
+        guard let index = messages.lastIndex(where: { $0.role == .user }) else { return }
+        messages[index].audio?.transcript = text
+    }
+
     /// The files now have a place on the Mac, where their cards open them from.
     mutating func sent(_ question: String) {
         guard let index = messages.lastIndex(where: { $0.role == .user }) else { return }
@@ -77,8 +84,15 @@ nonisolated struct MachineTranscript: Sendable {
     /// A photo is already on screen, so its file isn't listed.
     private static func question(_ message: ChatMessage, _ text: String) -> ChatMessage {
         var message = message
-        let (written, files) = MachineFiles.read(question: text)
-        message.text = written
+        let (rest, files) = MachineFiles.read(question: text)
+        let (written, note) = MachineFiles.readNote(rest)
+        if var note {
+            note.url = message.audio?.url
+            message.audio = note
+            message.text = ""
+        } else {
+            message.text = written
+        }
         let listed = files.dropLast(min(files.count, message.pictures.count))
         message.files = listed.isEmpty ? nil : Array(listed)
         return message
@@ -126,6 +140,7 @@ nonisolated struct MachineTranscript: Sendable {
         for index in rebuilt.indices where index < messages.count && messages[index].role == rebuilt[index].role {
             rebuilt[index].id = messages[index].id
             if rebuilt[index].pictures.isEmpty { rebuilt[index].pictures = messages[index].pictures }
+            rebuilt[index].audio?.url = messages[index].audio?.url
         }
 
         // A summary between two steps of an answer doesn't end it.
